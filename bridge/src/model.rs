@@ -1,0 +1,635 @@
+//! The JSON state sent to the web app, and its conversion from the game's protobuf frames.
+//!
+//! The web app never sees the protobuf schema: when CIG changes it, only this file follows.
+
+use std::collections::BTreeMap;
+
+use sc_telemetry_client::TrackedContract;
+use sc_telemetry_proto::v1 as pb;
+use serde::Serialize;
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum GameState {
+    #[default]
+    Unknown,
+    FrontEnd,
+    Loading,
+    InGame,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum Deployment {
+    #[default]
+    Unknown,
+    Retracted,
+    Deploying,
+    Deployed,
+    Retracting,
+}
+
+impl Deployment {
+    pub fn is_out_or_deploying(self) -> bool {
+        matches!(self, Self::Deployed | Self::Deploying)
+    }
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum MasterMode {
+    #[default]
+    Unknown,
+    Navigation,
+    Scm,
+    Stealth,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum LightLevel {
+    #[default]
+    Unknown,
+    Off,
+    Nominal,
+    Minor,
+    Major,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum QuantumState {
+    #[default]
+    Unknown,
+    Off,
+    Idle,
+    Aligning,
+    Traveling,
+    Cooldown,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Light {
+    pub level: LightLevel,
+    pub flashing: bool,
+}
+
+impl Light {
+    pub fn new(level: LightLevel) -> Self {
+        Self { level, flashing: false }
+    }
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Power {
+    pub powerplants: bool,
+    pub engines: bool,
+    pub weapons: bool,
+    pub coolers: bool,
+    pub life_support: bool,
+    pub gravity_generators: bool,
+    pub sensors: bool,
+    pub shield_generators: bool,
+    pub shield_emitters: bool,
+}
+
+impl Power {
+    /// Shields count as powered when generators and emitters are both on.
+    pub fn shields(&self) -> bool {
+        self.shield_generators && self.shield_emitters
+    }
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+pub struct Shields {
+    /// Overall level, 0..1.
+    pub level: f64,
+    /// Health of each face, 0..1, in the game's order: front, back, left, right.
+    /// 1 value = bubble, 2 = front/back, 4 = quadrants.
+    pub faces: Vec<f64>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+pub struct Doors {
+    pub open: Option<bool>,
+    pub locked: Option<bool>,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Default)]
+pub struct Assist {
+    /// The pilot can toggle it.
+    pub available: bool,
+    /// It is in effect.
+    pub active: bool,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Assists {
+    pub coupled: Assist,
+    pub esp: Assist,
+    pub gravity_compensation: Assist,
+    pub g_safe: Assist,
+    pub cruise: Assist,
+    pub speed_limiter: Assist,
+    pub proximity_assist: Assist,
+    pub stability: Assist,
+    pub core: Assist,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Instruments {
+    /// m/s
+    pub speed: f64,
+    /// m above sea level, only near a planet.
+    pub altitude: Option<f64>,
+    pub radar_altitude: f64,
+    pub vertical_speed: f64,
+    /// 0..360
+    pub heading: f64,
+    pub g_force: Option<f64>,
+    pub g_peak: Option<f64>,
+    pub boost_engaged: bool,
+    pub boost_reserves: f64,
+    pub boost_critical: bool,
+    /// kg/m³
+    pub atmospheric_density: f64,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Quantum {
+    pub state: QuantumState,
+    pub spool: f64,
+    pub calibration: f64,
+    pub destination: Option<String>,
+    pub eta_seconds: Option<f64>,
+    /// m
+    pub remaining_distance: Option<f64>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Vehicle {
+    pub name: String,
+    pub class_name: String,
+    pub manufacturer: String,
+    /// 0..1, absent when the game has no health source for the vehicle.
+    pub health: Option<f64>,
+    pub shields: Option<Shields>,
+    pub power: Option<Power>,
+    pub doors: Option<Doors>,
+    pub gear: Deployment,
+    pub landed: bool,
+    pub master_mode: MasterMode,
+    pub master_mode_spooled: bool,
+    pub lights_on: bool,
+    /// Keys: PWR, WPN, THR, SHLD, COOL, QDRV, RADR, PROX, HIT, MISL.
+    pub annunciators: BTreeMap<&'static str, Light>,
+    pub instruments: Instruments,
+    pub assists: Option<Assists>,
+    /// 0..1
+    pub hydrogen_fuel: f64,
+    /// 0..1, absent without quantum fuel.
+    pub quantum_fuel: Option<f64>,
+    pub quantum: Option<Quantum>,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Default)]
+pub struct Level {
+    pub current: f64,
+    pub max: f64,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Pilot {
+    pub player_name: String,
+    pub health: Option<Level>,
+    pub oxygen: Option<Level>,
+    pub hunger: Option<Level>,
+    pub thirst: Option<Level>,
+    pub body_temperature: Option<f64>,
+    pub heart_rate: f64,
+    pub gravity: f64,
+    pub external_temperature: f64,
+    pub radiation_rate: f64,
+    pub breathable_atmosphere: bool,
+    /// Outermost first: system, planet, moon, place.
+    pub location: Vec<String>,
+    pub jurisdiction: Option<String>,
+    pub armistice_zone: bool,
+    pub crime_stat: u32,
+    pub uec: i64,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Contract {
+    pub title: String,
+    pub giver: Option<String>,
+    pub objective: Option<String>,
+    pub objectives_completed: u32,
+    pub objectives_total: u32,
+    /// UTC milliseconds since the Unix epoch.
+    pub ends_at_ms: Option<i64>,
+}
+
+/// One frame, reduced to what the web app shows.
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub sequence: u64,
+    pub game_state: GameState,
+    pub menu_open: bool,
+    pub vehicle: Option<Vehicle>,
+    pub seat_name: Option<String>,
+    pub pilot: Option<Pilot>,
+    pub contract: Option<Contract>,
+}
+
+// MARK: - Conversion from protobuf
+
+impl Snapshot {
+    /// Converts one frame. `contract` is the tracked contract the official client keeps across
+    /// frames (the game sends its details once per revision).
+    pub fn from_frame(frame: &pb::TelemetryStreamResponse, contract: Option<&TrackedContract>) -> Self {
+        let actor = frame.actor.as_ref();
+        let state = actor.and_then(|a| a.state.as_ref());
+        Self {
+            sequence: frame.header.as_ref().map_or(0, |h| h.sequence),
+            game_state: frame.game.as_ref().map_or(GameState::Unknown, |g| game_state(g.state())),
+            menu_open: frame.game.as_ref().is_some_and(|g| g.menu_open),
+            vehicle: frame.vehicle.as_ref().and_then(|v| v.state.as_ref()).map(Vehicle::from_pb),
+            seat_name: state.map(|s| s.seat_name.clone()).filter(|s| !s.is_empty()),
+            pilot: actor.map(Pilot::from_pb),
+            contract: contract.and_then(|c| c.details.as_deref()).map(Contract::from_pb),
+        }
+    }
+}
+
+fn game_state(s: pb::GameState) -> GameState {
+    match s {
+        pb::GameState::FrontEnd => GameState::FrontEnd,
+        pb::GameState::Loading => GameState::Loading,
+        pb::GameState::InGame => GameState::InGame,
+        _ => GameState::Unknown,
+    }
+}
+
+fn deployment(s: pb::VehicleComponentDeploymentState) -> Deployment {
+    use pb::VehicleComponentDeploymentState as D;
+    match s {
+        D::Retracted => Deployment::Retracted,
+        D::Deploying => Deployment::Deploying,
+        D::Deployed => Deployment::Deployed,
+        D::Retracting => Deployment::Retracting,
+        _ => Deployment::Unknown,
+    }
+}
+
+fn light(s: pb::vehicle_annunciator::AnnunciatorState) -> Light {
+    use pb::vehicle_annunciator::AnnunciatorState as A;
+    let (level, flashing) = match s {
+        A::Nominal => (LightLevel::Nominal, false),
+        A::Off => (LightLevel::Off, false),
+        A::MinorOn => (LightLevel::Minor, false),
+        A::MinorFlashing => (LightLevel::Minor, true),
+        A::MajorOn => (LightLevel::Major, false),
+        A::MajorFlashing => (LightLevel::Major, true),
+        _ => (LightLevel::Unknown, false),
+    };
+    Light { level, flashing }
+}
+
+fn assist(a: Option<&pb::Availability>) -> Assist {
+    a.map_or_else(Assist::default, |a| Assist { available: a.enabled, active: a.active })
+}
+
+fn location_name(l: &pb::LocationName) -> String {
+    if l.display_name.is_empty() { l.id.clone() } else { l.display_name.clone() }
+}
+
+fn level(g: Option<&pb::Gauge>) -> Option<Level> {
+    g.map(|g| Level { current: f64::from(g.current), max: f64::from(g.max) })
+}
+
+impl Vehicle {
+    fn from_pb(s: &pb::VehicleState) -> Self {
+        let flight = s.flight.as_ref();
+        let instruments = flight.and_then(|f| f.instruments.as_ref());
+        Self {
+            name: if s.name.is_empty() { s.class_name.clone() } else { s.name.clone() },
+            class_name: s.class_name.clone(),
+            manufacturer: s.manufacturer.clone(),
+            health: s.health.map(f64::from),
+            shields: s.shields.as_ref().map(|sh| Shields {
+                level: f64::from(sh.level),
+                faces: sh.faces.iter().copied().map(f64::from).collect(),
+            }),
+            power: s.power.as_ref().map(|p| Power {
+                powerplants: p.powerplants,
+                engines: p.engines,
+                weapons: p.weapons,
+                coolers: p.coolers,
+                life_support: p.life_support,
+                gravity_generators: p.gravity_generators,
+                sensors: p.sensors,
+                shield_generators: p.shield_generators,
+                shield_emitters: p.shield_emitters,
+            }),
+            doors: s.doors.as_ref().map(|d| Doors {
+                open: match d.open_state() {
+                    pb::vehicle_door_state::DoorOpenState::Opened => Some(true),
+                    pb::vehicle_door_state::DoorOpenState::Closed => Some(false),
+                    _ => None,
+                },
+                locked: match d.lock_state() {
+                    pb::vehicle_door_state::DoorLockState::Locked => Some(true),
+                    pb::vehicle_door_state::DoorLockState::Unlocked => Some(false),
+                    _ => None,
+                },
+            }),
+            gear: flight
+                .and_then(|f| f.state.as_ref())
+                .filter(|st| st.gear.is_some())
+                .map_or(Deployment::Unknown, |st| deployment(st.gear())),
+            landed: flight.and_then(|f| f.state.as_ref()).is_some_and(|st| st.is_landed),
+            master_mode: s.master_mode.as_ref().map_or(MasterMode::Unknown, |m| match m.mode() {
+                pb::VehicleMasterMode::Navigation => MasterMode::Navigation,
+                pb::VehicleMasterMode::Scm => MasterMode::Scm,
+                pb::VehicleMasterMode::Stealth => MasterMode::Stealth,
+                _ => MasterMode::Unknown,
+            }),
+            master_mode_spooled: s.master_mode.as_ref().is_none_or(|m| m.spooled),
+            lights_on: s.lights_enabled,
+            annunciators: s.annunciators.as_ref().map_or_else(BTreeMap::new, |a| {
+                BTreeMap::from([
+                    ("PWR", light(a.pwr())),
+                    ("WPN", light(a.wpn())),
+                    ("THR", light(a.thr())),
+                    ("SHLD", light(a.shld())),
+                    ("COOL", light(a.cool())),
+                    ("QDRV", light(a.qdrv())),
+                    ("RADR", light(a.radr())),
+                    ("PROX", light(a.prox())),
+                    ("HIT", light(a.hit())),
+                    ("MISL", light(a.misl())),
+                ])
+            }),
+            instruments: instruments.map_or_else(Instruments::default, |i| Instruments {
+                speed: f64::from(i.speed),
+                altitude: i.altitude.map(f64::from),
+                radar_altitude: f64::from(i.radar_altitude),
+                vertical_speed: f64::from(i.vertical_speed_indicator),
+                heading: f64::from(i.heading),
+                g_force: i.g_meter.as_ref().map(|g| f64::from(g.current)),
+                g_peak: i.g_meter.as_ref().map(|g| f64::from(g.max)),
+                boost_engaged: i.boost.as_ref().is_some_and(|b| b.engaged),
+                boost_reserves: i.boost.as_ref().map_or(0.0, |b| f64::from(b.reserves)),
+                boost_critical: i.boost.as_ref().is_some_and(|b| b.critical),
+                atmospheric_density: f64::from(i.atmospheric_density),
+            }),
+            assists: flight.and_then(|f| f.settings.as_ref()).map(|f| Assists {
+                coupled: assist(f.ifcs_coupled.as_ref()),
+                esp: assist(f.ifcs_esp.as_ref()),
+                gravity_compensation: assist(f.ifcs_gravity_compensation.as_ref()),
+                g_safe: assist(f.ifcs_g_safe.as_ref()),
+                cruise: assist(f.ifcs_cruise_mode.as_ref()),
+                speed_limiter: assist(f.ifcs_speed_limiter.as_ref()),
+                proximity_assist: assist(f.ifcs_proximity_assist.as_ref()),
+                stability: assist(f.ifcs_stability.as_ref()),
+                core: assist(f.ifcs_core.as_ref()),
+            }),
+            hydrogen_fuel: instruments.map_or(0.0, |i| f64::from(i.hydrogen_fuel)),
+            quantum_fuel: instruments.and_then(|i| i.quantum_fuel).map(f64::from),
+            quantum: s.quantum_travel.as_ref().map(|q| Quantum {
+                state: match q.state() {
+                    pb::QuantumTravelState::Off => QuantumState::Off,
+                    pb::QuantumTravelState::Idle => QuantumState::Idle,
+                    pb::QuantumTravelState::Aligning => QuantumState::Aligning,
+                    pb::QuantumTravelState::Traveling => QuantumState::Traveling,
+                    pb::QuantumTravelState::Cooldown => QuantumState::Cooldown,
+                    _ => QuantumState::Unknown,
+                },
+                spool: f64::from(q.spool_ratio),
+                calibration: f64::from(q.calibration_ratio),
+                destination: q.destination.as_ref().map(location_name),
+                eta_seconds: q.eta_seconds.map(f64::from),
+                remaining_distance: q.remaining_distance_m,
+            }),
+        }
+    }
+}
+
+impl Pilot {
+    fn from_pb(a: &pb::ActorFrame) -> Self {
+        let vitals = a.vitals.as_ref();
+        let state = a.state.as_ref();
+        let env = a.environment.as_ref();
+        let location = state.and_then(|s| s.location.as_ref());
+        Self {
+            player_name: state.map(|s| s.player_name.clone()).unwrap_or_default(),
+            health: level(vitals.and_then(|v| v.health.as_ref())),
+            oxygen: level(vitals.and_then(|v| v.oxygen.as_ref())),
+            hunger: level(vitals.and_then(|v| v.hunger.as_ref())),
+            thirst: level(vitals.and_then(|v| v.thirst.as_ref())),
+            body_temperature: vitals.and_then(|v| v.body_temperature.as_ref()).map(|g| f64::from(g.current)),
+            heart_rate: vitals.map_or(0.0, |v| f64::from(v.heart_rate)),
+            gravity: vitals.map_or(0.0, |v| f64::from(v.gravity)),
+            external_temperature: env.map_or(0.0, |e| f64::from(e.external_temperature)),
+            radiation_rate: env.map_or(0.0, |e| f64::from(e.ambient_radiation_rate)),
+            breathable_atmosphere: env.is_some_and(|e| e.breathable_atmosphere),
+            location: location.map(|l| l.hierarchy.iter().map(location_name).collect()).unwrap_or_default(),
+            jurisdiction: location.and_then(|l| l.jurisdiction.as_ref()).map(location_name),
+            armistice_zone: location.is_some_and(|l| l.armistice_zone),
+            crime_stat: state.map_or(0, |s| s.crime_stat),
+            uec: state.map_or(0, |s| s.uec_balance),
+        }
+    }
+}
+
+impl Contract {
+    fn from_pb(d: &pb::ContractDetails) -> Self {
+        Self {
+            title: d.title.clone(),
+            giver: Some(d.giver_name.clone()).filter(|g| !g.is_empty()),
+            objective: d.current_objective.as_ref().map(|o| o.text.clone()),
+            objectives_completed: d.objectives_completed,
+            objectives_total: d.objectives_total,
+            ends_at_ms: d.ends_at_unix_ms,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sc_telemetry_client::ContractLatch;
+
+    fn vehicle_frame() -> pb::TelemetryStreamResponse {
+        pb::TelemetryStreamResponse {
+            header: Some(pb::FrameHeader { sequence: 42, game_time_unix_ms: 0 }),
+            game: Some(pb::GameFrame { state: pb::GameState::InGame as i32, ..Default::default() }),
+            vehicle: Some(pb::VehicleFrame {
+                state: Some(pb::VehicleState {
+                    name: "Anvil Asgard".into(),
+                    class_name: "ANVL_Asgard".into(),
+                    health: Some(0.5),
+                    shields: Some(pb::VehicleShields { level: 0.75, faces: vec![1.0, 0.5, 0.25, 0.0] }),
+                    power: Some(pb::VehiclePowerState {
+                        powerplants: true,
+                        weapons: true,
+                        shield_generators: true,
+                        ..Default::default()
+                    }),
+                    doors: Some(pb::VehicleDoorState {
+                        open_state: pb::vehicle_door_state::DoorOpenState::Opened as i32,
+                        lock_state: pb::vehicle_door_state::DoorLockState::Unlocked as i32,
+                    }),
+                    master_mode: Some(pb::VehicleMasterModeState { mode: pb::VehicleMasterMode::Scm as i32, spooled: false }),
+                    flight: Some(pb::VehicleFlight {
+                        state: Some(pb::VehicleFlightState {
+                            gear: Some(pb::VehicleComponentDeploymentState::Deploying as i32),
+                            ..Default::default()
+                        }),
+                        settings: Some(pb::VehicleFlightSettings {
+                            ifcs_coupled: Some(pb::Availability { enabled: true, active: false }),
+                            ..Default::default()
+                        }),
+                        instruments: Some(pb::VehicleFlightInstruments {
+                            speed: 120.0,
+                            altitude: Some(1500.0),
+                            g_meter: Some(pb::Gauge { current: 2.5, max: 4.0 }),
+                            quantum_fuel: Some(0.5),
+                            ..Default::default()
+                        }),
+                    }),
+                    annunciators: Some(pb::VehicleAnnunciator {
+                        misl: pb::vehicle_annunciator::AnnunciatorState::MajorFlashing as i32,
+                        ..Default::default()
+                    }),
+                    quantum_travel: Some(pb::VehicleQuantumTravel {
+                        state: pb::QuantumTravelState::Traveling as i32,
+                        destination: Some(pb::LocationName { id: "arccorp".into(), display_name: "ArcCorp".into() }),
+                        eta_seconds: Some(12.0),
+                        remaining_distance_m: Some(3e9),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn maps_a_vehicle_frame() {
+        let s = Snapshot::from_frame(&vehicle_frame(), None);
+        assert_eq!(s.sequence, 42);
+        assert_eq!(s.game_state, GameState::InGame);
+        let v = s.vehicle.expect("vehicle");
+        assert_eq!(v.name, "Anvil Asgard");
+        assert_eq!(v.health, Some(0.5));
+        assert_eq!(v.shields.unwrap().faces, vec![1.0, 0.5, 0.25, 0.0]);
+        let power = v.power.unwrap();
+        assert!(power.weapons);
+        assert!(!power.shields(), "shields need generators and emitters");
+        assert_eq!(v.doors, Some(Doors { open: Some(true), locked: Some(false) }));
+        assert_eq!(v.master_mode, MasterMode::Scm);
+        assert!(!v.master_mode_spooled);
+        assert_eq!(v.gear, Deployment::Deploying);
+        assert_eq!(v.instruments.speed, 120.0);
+        assert_eq!(v.instruments.altitude, Some(1500.0));
+        assert_eq!(v.instruments.g_peak, Some(4.0));
+        assert_eq!(v.assists.unwrap().coupled, Assist { available: true, active: false });
+        assert_eq!(v.quantum_fuel, Some(0.5));
+        assert_eq!(v.annunciators["MISL"], Light { level: LightLevel::Major, flashing: true });
+        let q = v.quantum.unwrap();
+        assert_eq!(q.state, QuantumState::Traveling);
+        assert_eq!(q.destination.as_deref(), Some("ArcCorp"));
+        assert_eq!(q.remaining_distance, Some(3e9));
+    }
+
+    #[test]
+    fn optional_fields_stay_empty() {
+        let frame = pb::TelemetryStreamResponse {
+            vehicle: Some(pb::VehicleFrame {
+                state: Some(pb::VehicleState { class_name: "RSI_Aurora_MR".into(), ..Default::default() }),
+            }),
+            ..Default::default()
+        };
+        let v = Snapshot::from_frame(&frame, None).vehicle.unwrap();
+        assert_eq!(v.name, "RSI_Aurora_MR");
+        assert_eq!(v.health, None);
+        assert_eq!(v.shields, None);
+        assert_eq!(v.gear, Deployment::Unknown);
+        assert_eq!(v.instruments.altitude, None);
+        assert_eq!(v.quantum, None);
+    }
+
+    #[test]
+    fn maps_pilot_and_contract_through_the_official_latch() {
+        let frame = pb::TelemetryStreamResponse {
+            actor: Some(pb::ActorFrame {
+                vitals: Some(pb::ActorVitals {
+                    health: Some(pb::Gauge { current: 50.0, max: 100.0 }),
+                    heart_rate: 90.0,
+                    ..Default::default()
+                }),
+                state: Some(pb::ActorState {
+                    crime_stat: 2,
+                    uec_balance: 1000,
+                    location: Some(pb::ActorLocation {
+                        hierarchy: vec![
+                            pb::LocationName { id: "stanton".into(), display_name: "Stanton".into() },
+                            pb::LocationName { id: "stanton1".into(), display_name: String::new() },
+                        ],
+                        jurisdiction: Some(pb::LocationName { id: "uee".into(), display_name: "UEE".into() }),
+                        armistice_zone: true,
+                    }),
+                    tracked_contract: Some(pb::ActorContract {
+                        revision: 1,
+                        details: Some(pb::ContractDetails {
+                            title: "Livraison".into(),
+                            objectives_completed: 1,
+                            objectives_total: 4,
+                            current_objective: Some(pb::ContractObjective { text: "Aller à Area18".into() }),
+                            ends_at_unix_ms: Some(1_000_000),
+                            ..Default::default()
+                        }),
+                    }),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut latch = ContractLatch::default();
+        latch.absorb(&frame);
+        let s = Snapshot::from_frame(&frame, latch.current());
+        let p = s.pilot.unwrap();
+        assert_eq!(p.health, Some(Level { current: 50.0, max: 100.0 }));
+        assert_eq!(p.oxygen, None);
+        assert_eq!(p.location, vec!["Stanton", "stanton1"]);
+        assert_eq!(p.jurisdiction.as_deref(), Some("UEE"));
+        assert!(p.armistice_zone);
+        assert_eq!(p.crime_stat, 2);
+        let c = s.contract.unwrap();
+        assert_eq!(c.title, "Livraison");
+        assert_eq!(c.objective.as_deref(), Some("Aller à Area18"));
+        assert_eq!(c.ends_at_ms, Some(1_000_000));
+    }
+
+    #[test]
+    fn serializes_in_camel_case() {
+        let json = serde_json::to_value(Snapshot::from_frame(&vehicle_frame(), None)).unwrap();
+        assert_eq!(json["gameState"], "inGame");
+        assert_eq!(json["vehicle"]["masterMode"], "scm");
+        assert_eq!(json["vehicle"]["instruments"]["gPeak"], 4.0);
+        assert_eq!(json["vehicle"]["annunciators"]["MISL"]["level"], "major");
+        assert_eq!(json["vehicle"]["quantum"]["etaSeconds"], 12.0);
+    }
+}

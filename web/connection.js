@@ -1,0 +1,136 @@
+// WebSocket link to the bridge, with automatic reconnection, and the app state it feeds.
+
+import { explain } from './actions.js';
+
+const CODE_KEY = 'staros.accessCode';
+
+/** The access code: from the URL (#k=123456, kept so a home-screen shortcut keeps it) or saved. */
+export function accessCode() {
+  const fromHash = new URLSearchParams(location.hash.slice(1)).get('k');
+  if (fromHash) {
+    localStorage.setItem(CODE_KEY, fromHash.trim());
+    return fromHash.trim();
+  }
+  return localStorage.getItem(CODE_KEY) ?? '';
+}
+
+export function saveAccessCode(code) {
+  localStorage.setItem(CODE_KEY, code.trim());
+  // Keep it in the URL so "Add to Home Screen" saves it too.
+  history.replaceState(null, '', `#k=${encodeURIComponent(code.trim())}`);
+}
+
+/**
+ * State shared with the UI:
+ * - link: 'connecting' | 'open' | 'closed' | 'needCode'
+ * - status: the bridge's link to the game ({state: 'connected' | 'connecting' | 'disconnected' |
+ *   'wrongPassphrase' | 'demo', error?})
+ * - actions: Set of action names the game accepts now
+ * - snapshot: the latest frame (see bridge/src/model.rs), or null
+ * - feedback: {text, isError, id} after an action, or null
+ */
+export class Connection {
+  constructor() {
+    this.state = { link: 'connecting', status: null, actions: new Set(), snapshot: null, feedback: null };
+    this.listeners = new Set();
+    this.pending = new Map();
+    this.nextId = 1;
+    this.retryDelay = 500;
+    this.connect();
+    document.addEventListener('visibilitychange', () => {
+      // iPadOS freezes background tabs: reconnect at once when the app comes back.
+      if (document.visibilityState === 'visible' && this.state.link === 'closed') this.connect();
+    });
+  }
+
+  subscribe(listener) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  set(patch) {
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) listener(this.state);
+  }
+
+  connect() {
+    clearTimeout(this.retryTimer);
+    const code = accessCode();
+    if (!code) {
+      this.set({ link: 'needCode' });
+      return;
+    }
+    this.socket?.close();
+    const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+    const socket = new WebSocket(`${scheme}://${location.host}/ws?k=${encodeURIComponent(code)}`);
+    this.socket = socket;
+    this.set({ link: 'connecting' });
+    socket.onmessage = (event) => this.receive(JSON.parse(event.data));
+    socket.onclose = () => {
+      if (this.socket !== socket) return;
+      if (this.state.link === 'needCode') return;
+      this.set({ link: 'closed', snapshot: null });
+      this.retryTimer = setTimeout(() => this.connect(), this.retryDelay);
+      this.retryDelay = Math.min(this.retryDelay * 2, 5000);
+      for (const [, resolve] of this.pending) resolve({ outcome: 'notConnected', message: '' });
+      this.pending.clear();
+    };
+  }
+
+  receive(message) {
+    switch (message.type) {
+      case 'auth':
+        if (message.ok) {
+          this.retryDelay = 500;
+          this.set({ link: 'open' });
+        } else {
+          this.set({ link: 'needCode' });
+        }
+        break;
+      case 'status':
+        this.set({ status: message.data });
+        break;
+      case 'actions':
+        this.set({ actions: new Set(message.data.map((a) => a.name)) });
+        break;
+      case 'snapshot':
+        this.set({ snapshot: message.data });
+        break;
+      case 'result': {
+        const resolve = this.pending.get(message.id);
+        this.pending.delete(message.id);
+        resolve?.(message.data);
+        break;
+      }
+    }
+  }
+
+  /**
+   * Sends one action to the game. Only call it from a control the player taps: CIG's licence
+   * requires every action to come from a deliberate player input, never from telemetry updates.
+   */
+  async trigger(action) {
+    if (!action) {
+      this.showFeedback('Action non disponible dans cette version du jeu', true);
+      return;
+    }
+    if (this.socket?.readyState !== WebSocket.OPEN) {
+      this.showFeedback('Relais non connecté', true);
+      return;
+    }
+    const id = this.nextId++;
+    const reply = new Promise((resolve) => this.pending.set(id, resolve));
+    this.socket.send(JSON.stringify({ type: 'trigger', id, action }));
+    const { outcome, message } = await reply;
+    if (outcome !== 'ok') this.showFeedback(explain(outcome, message), true);
+  }
+
+  showFeedback(text, isError) {
+    clearTimeout(this.feedbackTimer);
+    const feedback = { text, isError, id: Date.now() };
+    this.set({ feedback });
+    this.feedbackTimer = setTimeout(() => {
+      if (this.state.feedback === feedback) this.set({ feedback: null });
+    }, 3000);
+  }
+}

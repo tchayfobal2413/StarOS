@@ -1,0 +1,36 @@
+[package]
+name = "staros-bridge"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "StarOS bridge: relays Star Citizen's local telemetry to the StarOS web app on your home network. Unofficial and independent, not affiliated with Cloud Imperium Games."
+publish = false
+
+[dependencies]
+# Official Star Citizen SDK crates (Star Citizen Developer Terms and Licence, see LICENSE-StarCitizen-SDK.txt).
+sc-telemetry-client = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }
+sc-telemetry-proto = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }
+
+anyhow = "1"
+axum = { version = "0.8", features = ["ws"] }
+clap = { version = "4", features = ["derive"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+mime_guess = "2"
+qrcode = { version = "0.14", default-features = false }
+rand = "0.9"
+rust-embed = "8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+toml = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+sc-telemetry-mock = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

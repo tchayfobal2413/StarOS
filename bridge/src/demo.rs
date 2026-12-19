@@ -1,0 +1,376 @@
+//! Simulated Anvil Asgard, to try the web app without the game (`--demo`).
+//! Actions change the simulated state; raising the gear with the engines on takes off, and a
+//! quantum jump runs every minute in flight.
+
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
+
+use crate::{
+    hub::{ActionInfo, Publisher, Status, TriggerReply},
+    model::*,
+};
+
+pub const ACTIONS: [&str; 28] = [
+    "v_power_set_on", "v_power_set_off", "v_power_toggle",
+    "v_power_set_weapons_on", "v_power_set_weapons_off", "v_power_toggle_weapons",
+    "v_power_set_shields_on", "v_power_set_shields_off", "v_power_toggle_shields",
+    "v_power_set_thrusters_on", "v_power_set_thrusters_off", "v_power_toggle_thrusters",
+    "v_flightready",
+    "v_open_all_doors", "v_close_all_doors", "v_toggle_all_doors",
+    "v_lock_all_doors", "v_unlock_all_doors", "v_toggle_all_doorlocks",
+    "v_deploy_landing_system", "v_retract_landing_system", "v_toggle_landing_system",
+    "v_master_mode_set_nav", "v_master_mode_set_scm", "v_master_mode_cycle",
+    "v_lights_on", "v_lights_off", "v_lights",
+];
+
+pub struct Demo {
+    pub vehicle: Vehicle,
+    pub pilot: Pilot,
+    pub contract: Contract,
+    sequence: u64,
+    airborne_ticks: u64,
+}
+
+impl Default for Demo {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+fn on(available: bool, active: bool) -> Assist {
+    Assist { available, active }
+}
+
+impl Demo {
+    pub fn new() -> Self {
+        let annunciators = ["PWR", "WPN", "THR", "SHLD", "COOL", "QDRV", "RADR", "PROX", "HIT", "MISL"]
+            .into_iter()
+            .map(|k| (k, Light::new(LightLevel::Nominal)))
+            .collect::<BTreeMap<_, _>>();
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as i64);
+        Self {
+            vehicle: Vehicle {
+                name: "Anvil Asgard".into(),
+                class_name: "ANVL_Asgard".into(),
+                manufacturer: "Anvil Aerospace".into(),
+                health: Some(0.92),
+                shields: Some(Shields { level: 0.85, faces: vec![0.9, 0.7, 0.85, 0.95] }),
+                power: Some(Power {
+                    powerplants: true,
+                    engines: true,
+                    weapons: true,
+                    coolers: true,
+                    life_support: true,
+                    gravity_generators: true,
+                    sensors: true,
+                    shield_generators: true,
+                    shield_emitters: true,
+                }),
+                doors: Some(Doors { open: Some(false), locked: Some(true) }),
+                gear: Deployment::Deployed,
+                landed: true,
+                master_mode: MasterMode::Navigation,
+                master_mode_spooled: true,
+                lights_on: false,
+                annunciators,
+                instruments: Instruments {
+                    altitude: Some(1250.0),
+                    heading: 312.0,
+                    g_force: Some(1.0),
+                    g_peak: Some(1.4),
+                    boost_reserves: 1.0,
+                    atmospheric_density: 1.05,
+                    ..Default::default()
+                },
+                assists: Some(Assists {
+                    coupled: on(true, true),
+                    esp: on(true, true),
+                    gravity_compensation: on(true, true),
+                    g_safe: on(true, true),
+                    cruise: on(true, false),
+                    speed_limiter: on(true, false),
+                    proximity_assist: on(true, true),
+                    stability: on(true, true),
+                    core: on(true, true),
+                }),
+                hydrogen_fuel: 0.78,
+                quantum_fuel: Some(0.64),
+                quantum: Some(Quantum { state: QuantumState::Idle, ..Default::default() }),
+            },
+            pilot: Pilot {
+                player_name: "Pilote démo".into(),
+                health: Some(Level { current: 92.0, max: 100.0 }),
+                oxygen: Some(Level { current: 100.0, max: 100.0 }),
+                hunger: Some(Level { current: 64.0, max: 100.0 }),
+                thirst: Some(Level { current: 48.0, max: 100.0 }),
+                body_temperature: Some(36.8),
+                heart_rate: 74.0,
+                gravity: 1.0,
+                external_temperature: 31.0,
+                breathable_atmosphere: true,
+                location: vec!["Stanton".into(), "Hurston".into(), "Lorville".into()],
+                jurisdiction: Some("Hurston Dynamics".into()),
+                armistice_zone: true,
+                uec: 1_284_500,
+                ..Default::default()
+            },
+            contract: Contract {
+                title: "Transport de troupes".into(),
+                giver: Some("Bureau de sécurité de Lorville".into()),
+                objective: Some("Déposer l'escouade au point de rendez-vous".into()),
+                objectives_completed: 1,
+                objectives_total: 3,
+                ends_at_ms: Some(now_ms + 45 * 60 * 1000),
+            },
+            sequence: 0,
+            airborne_ticks: 0,
+        }
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            sequence: self.sequence,
+            game_state: GameState::InGame,
+            menu_open: false,
+            vehicle: Some(self.vehicle.clone()),
+            seat_name: Some("Pilote".into()),
+            pilot: Some(self.pilot.clone()),
+            contract: Some(self.contract.clone()),
+        }
+    }
+
+    /// Advances the simulation by one frame (50 ms).
+    pub fn tick(&mut self) {
+        self.sequence += 1;
+        let powered = self.vehicle.power.as_ref().is_some_and(|p| p.powerplants);
+        self.fly(powered);
+        let v = &mut self.vehicle;
+        let shields_on = powered && v.power.as_ref().is_some_and(Power::shields);
+        if let Some(shields) = v.shields.as_mut() {
+            for face in &mut shields.faces {
+                *face = (*face + if shields_on { 0.002 } else { -0.01 }).clamp(0.0, 1.0);
+            }
+            shields.level = shields.faces.iter().sum::<f64>() / shields.faces.len().max(1) as f64;
+        }
+        if !v.master_mode_spooled && self.sequence % 40 == 0 {
+            v.master_mode_spooled = true;
+        }
+        if self.sequence % 30 == 0 {
+            v.gear = match v.gear {
+                Deployment::Deploying => Deployment::Deployed,
+                Deployment::Retracting => Deployment::Retracted,
+                other => other,
+            };
+        }
+        if let Some(power) = v.power.clone() {
+            let level = |on: bool| Light::new(if on && powered { LightLevel::Nominal } else { LightLevel::Off });
+            v.annunciators.insert("PWR", Light::new(if power.powerplants { LightLevel::Nominal } else { LightLevel::Off }));
+            v.annunciators.insert("WPN", level(power.weapons));
+            v.annunciators.insert("THR", level(power.engines));
+            let low = v.shields.as_ref().is_some_and(|s| s.level < 0.25);
+            v.annunciators.insert(
+                "SHLD",
+                if power.shields() && powered {
+                    Light { level: if low { LightLevel::Minor } else { LightLevel::Nominal }, flashing: low }
+                } else {
+                    Light::new(LightLevel::Off)
+                },
+            );
+        }
+    }
+
+    fn fly(&mut self, powered: bool) {
+        let t = self.sequence as f64 / 20.0;
+        let v = &mut self.vehicle;
+        let flying = powered && v.power.as_ref().is_some_and(|p| p.engines) && v.gear == Deployment::Retracted;
+        v.landed = !flying && v.gear != Deployment::Retracted;
+        self.pilot.heart_rate = 72.0 + 6.0 * (t / 3.0).sin() + if flying { 12.0 } else { 0.0 };
+        let i = &mut v.instruments;
+        if !flying {
+            self.airborne_ticks = 0;
+            i.speed = (i.speed - 8.0).max(0.0);
+            i.vertical_speed = 0.0;
+            i.g_force = Some(1.0);
+            v.quantum = Some(Quantum { state: if powered { QuantumState::Idle } else { QuantumState::Off }, ..Default::default() });
+            return;
+        }
+        self.airborne_ticks += 1;
+        let phase = self.airborne_ticks % 1200;
+        let arccorp = Some("ArcCorp".to_owned());
+        v.quantum = Some(match phase {
+            200..300 => {
+                let p = (phase - 200) as f64 / 100.0;
+                Quantum { state: QuantumState::Aligning, spool: (p * 1.5).min(1.0), calibration: p, destination: arccorp, ..Default::default() }
+            }
+            300..700 => {
+                let left = (700 - phase) as f64 / 20.0;
+                v.quantum_fuel = v.quantum_fuel.map(|f| (f - 0.0002).max(0.0));
+                Quantum {
+                    state: QuantumState::Traveling,
+                    spool: 1.0,
+                    calibration: 1.0,
+                    destination: arccorp,
+                    eta_seconds: Some(left),
+                    remaining_distance: Some(left * 1.4e9),
+                }
+            }
+            700..800 => Quantum { state: QuantumState::Cooldown, spool: (800 - phase) as f64 / 100.0, ..Default::default() },
+            _ => Quantum { state: QuantumState::Idle, ..Default::default() },
+        });
+        let traveling = v.quantum.as_ref().is_some_and(|q| q.state == QuantumState::Traveling);
+        let target = if traveling { 60_000_000.0 } else if v.master_mode == MasterMode::Scm { 190.0 } else { 900.0 };
+        i.speed += (target - i.speed) * if traveling { 0.2 } else { 0.03 };
+        i.heading = (i.heading + 0.15) % 360.0;
+        i.vertical_speed = 12.0 * (t / 5.0).sin();
+        i.altitude = if traveling { None } else { Some((i.altitude.unwrap_or(1250.0) + i.vertical_speed / 20.0).max(0.0)) };
+        i.radar_altitude = i.altitude.map_or(0.0, |a| (a - 1100.0).max(0.0));
+        i.atmospheric_density = i.altitude.map_or(0.0, |a| (1.2 * (-a / 8000.0).exp()).max(0.0));
+        let g = 1.0 + 0.6 * (t / 2.0).sin().abs();
+        i.g_force = Some(g);
+        i.g_peak = Some(i.g_peak.unwrap_or(1.0).max(g));
+        v.hydrogen_fuel = (v.hydrogen_fuel - 0.00002).max(0.0);
+        self.pilot.location = if traveling { vec!["Stanton".into()] } else { vec!["Stanton".into(), "Hurston".into()] };
+        self.pilot.armistice_zone = false;
+    }
+
+    /// Applies an action like the game would. Returns false for an unknown action.
+    pub fn apply(&mut self, action: &str) -> bool {
+        let v = &mut self.vehicle;
+        let mut power = v.power.clone().unwrap_or_default();
+        let set_mode = |v: &mut Vehicle, mode: MasterMode| {
+            if v.master_mode != mode {
+                v.master_mode = mode;
+                v.master_mode_spooled = false;
+            }
+        };
+        match action {
+            "v_power_set_on" => power.powerplants = true,
+            "v_power_set_off" => power.powerplants = false,
+            "v_power_toggle" => power.powerplants = !power.powerplants,
+            "v_flightready" => {
+                power.powerplants = true;
+                power.engines = true;
+            }
+            "v_power_set_weapons_on" => power.weapons = true,
+            "v_power_set_weapons_off" => power.weapons = false,
+            "v_power_toggle_weapons" => power.weapons = !power.weapons,
+            "v_power_set_shields_on" | "v_power_set_shields_off" | "v_power_toggle_shields" => {
+                let on = match action {
+                    "v_power_set_shields_on" => true,
+                    "v_power_set_shields_off" => false,
+                    _ => !power.shields(),
+                };
+                power.shield_generators = on;
+                power.shield_emitters = on;
+            }
+            "v_power_set_thrusters_on" => power.engines = true,
+            "v_power_set_thrusters_off" => power.engines = false,
+            "v_power_toggle_thrusters" => power.engines = !power.engines,
+            "v_open_all_doors" => set_door(v, Some(true), None),
+            "v_close_all_doors" => set_door(v, Some(false), None),
+            "v_toggle_all_doors" => {
+                let open = v.doors.as_ref().and_then(|d| d.open).unwrap_or(false);
+                set_door(v, Some(!open), None);
+            }
+            "v_lock_all_doors" => set_door(v, None, Some(true)),
+            "v_unlock_all_doors" => set_door(v, None, Some(false)),
+            "v_toggle_all_doorlocks" => {
+                let locked = v.doors.as_ref().and_then(|d| d.locked).unwrap_or(false);
+                set_door(v, None, Some(!locked));
+            }
+            "v_deploy_landing_system" => v.gear = Deployment::Deploying,
+            "v_retract_landing_system" => v.gear = Deployment::Retracting,
+            "v_toggle_landing_system" => {
+                v.gear = if v.gear.is_out_or_deploying() { Deployment::Retracting } else { Deployment::Deploying };
+            }
+            "v_master_mode_set_nav" => set_mode(v, MasterMode::Navigation),
+            "v_master_mode_set_scm" => set_mode(v, MasterMode::Scm),
+            "v_master_mode_cycle" => {
+                let next = if v.master_mode == MasterMode::Navigation { MasterMode::Scm } else { MasterMode::Navigation };
+                set_mode(v, next);
+            }
+            "v_lights_on" => v.lights_on = true,
+            "v_lights_off" => v.lights_on = false,
+            "v_lights" => v.lights_on = !v.lights_on,
+            _ => return false,
+        }
+        v.power = Some(power);
+        true
+    }
+}
+
+fn set_door(v: &mut Vehicle, open: Option<bool>, locked: Option<bool>) {
+    let doors = v.doors.get_or_insert_with(Doors::default);
+    if open.is_some() {
+        doors.open = open;
+    }
+    if locked.is_some() {
+        doors.locked = locked;
+    }
+}
+
+pub async fn run(mut publisher: Publisher) {
+    let mut demo = Demo::new();
+    publisher.status.send_replace(Status::Demo);
+    publisher.actions.send_replace(Arc::new(
+        ACTIONS.iter().map(|a| ActionInfo { name: (*a).into(), category: "demo".into(), holdable: false }).collect(),
+    ));
+    let mut ticker = tokio::time::interval(Duration::from_millis(50));
+    loop {
+        tokio::select! {
+            _ = ticker.tick() => {
+                demo.tick();
+                publisher.publish(Some(&demo.snapshot()));
+            }
+            command = publisher.commands.recv() => {
+                let Some(command) = command else { return };
+                let reply = if demo.apply(&command.action) {
+                    TriggerReply::new("ok", "")
+                } else {
+                    TriggerReply::new("unknownAction", command.action.clone())
+                };
+                let _ = command.reply.send(reply);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn applies_actions() {
+        let mut demo = Demo::new();
+        assert!(demo.apply("v_power_set_shields_off"));
+        assert!(!demo.vehicle.power.as_ref().unwrap().shields());
+        assert!(demo.apply("v_open_all_doors"));
+        assert_eq!(demo.vehicle.doors.as_ref().unwrap().open, Some(true));
+        assert!(demo.apply("v_master_mode_set_scm"));
+        assert_eq!(demo.vehicle.master_mode, MasterMode::Scm);
+        assert!(!demo.vehicle.master_mode_spooled);
+        assert!(!demo.apply("v_self_destruct"));
+    }
+
+    #[test]
+    fn takes_off_and_jumps() {
+        let mut demo = Demo::new();
+        demo.apply("v_retract_landing_system");
+        let (mut flew, mut jumped) = (false, false);
+        for _ in 0..2000 {
+            demo.tick();
+            flew |= demo.vehicle.instruments.speed > 100.0;
+            jumped |= demo.vehicle.quantum.as_ref().is_some_and(|q| q.state == QuantumState::Traveling);
+        }
+        assert!(flew && jumped);
+        assert!(!demo.vehicle.landed);
+    }
+
+    #[test]
+    fn every_listed_action_is_handled() {
+        for action in ACTIONS {
+            assert!(Demo::new().apply(action), "{action}");
+        }
+    }
+}
