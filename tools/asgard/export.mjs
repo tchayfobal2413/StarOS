@@ -2,6 +2,7 @@
 // Usage (from the repository root, needs the playwright package):
 //   node tools/asgard/export.mjs            → web/models/anvil-asgard.glb (tools/asgard/asgard.js)
 //   node tools/asgard/export.mjs polaris    → web/models/rsi-polaris.glb (tools/polaris/polaris.js)
+//   node tools/asgard/export.mjs f7c        → web/models/f7c-hornet-mk-ii.glb (tools/f7c/f7c.js)
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -12,6 +13,7 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 const SHIPS = {
   asgard: { module: '/tools/asgard/asgard.js', build: 'buildAsgard', file: 'anvil-asgard.glb' },
   polaris: { module: '/tools/polaris/polaris.js', build: 'buildPolaris', file: 'rsi-polaris.glb' },
+  f7c: { module: '/tools/f7c/f7c.js', build: 'buildF7C', file: 'f7c-hornet-mk-ii.glb' },
 };
 const ship = SHIPS[process.argv[2] ?? 'asgard'];
 if (!ship) throw new Error(`modèle inconnu : ${process.argv[2]} (${Object.keys(SHIPS).join(', ')})`);
