@@ -32,7 +32,7 @@ Un appui sur une destination (Everus Harbor, Port Tressler…) trace la route da
 
 ## Modèles 3D
 
-L'Asgard est fourni : un modèle low-poly original (`web/models/anvil-asgard.glb`, environ 700 Ko, texture de panneaux incluse), modélisé à partir des vues publiques du wiki Star Citizen par `tools/asgard/asgard.js` (`node tools/asgard/export.mjs` pour le régénérer). Rampe, train et réacteurs sont animés. Le RSI Polaris aussi (`web/models/rsi-polaris.glb`, environ 640 Ko, modélisé de la même façon d'après les vues et plans publics du wiki par `tools/polaris/polaris.js` ; `node tools/asgard/export.mjs polaris` pour le régénérer), avec sa rampe ventrale et son train. Et l'Anvil F7C Hornet Mk II (`web/models/f7c-hornet-mk-ii.glb`, environ 460 Ko, par `tools/f7c/f7c.js` ; `node tools/asgard/export.mjs f7c`), avec sa verrière qui s'ouvre avec les portes et son train. Pour les autres vaisseaux, la web app affiche une forme stylisée. Pour un vrai modèle, pose un fichier `.glb` (ou `.gltf`) dans le dossier `models` des réglages (bouton *Dossier des réglages* de la fenêtre), nommé d'après le vaisseau : `anvil-asgard.glb`, `asgard.glb`, `aegis-gladius.glb`… Il s'affiche quand tu es aux commandes de ce vaisseau.
+L'Asgard est fourni : un modèle low-poly original (`web/models/anvil-asgard.glb`, environ 700 Ko, texture de panneaux incluse), modélisé à partir des vues publiques du wiki Star Citizen par `tools/asgard/asgard.js` (`node tools/asgard/export.mjs` pour le régénérer). Rampe, train et réacteurs sont animés. Le RSI Polaris aussi (`web/models/rsi-polaris.glb`, environ 640 Ko, modélisé de la même façon d'après les vues et plans publics du wiki par `tools/polaris/polaris.js` ; `node tools/asgard/export.mjs polaris` pour le régénérer), avec sa rampe ventrale et son train. Et l'Anvil F7C Hornet Mk II (`web/models/f7c-hornet-mk-ii.glb`, environ 460 Ko, par `tools/f7c/f7c.js` ; `node tools/asgard/export.mjs f7c`), avec sa verrière qui s'ouvre avec les portes et son train. Et le Drake Corsair (`web/models/drake-corsair.glb`, environ 520 Ko, par `tools/corsair/corsair.js` ; `node tools/asgard/export.mjs corsair`), avec sa porte cargo arrière, son train, et ses ailes qui se replient vers le haut quand le train sort. Pour les autres vaisseaux, la web app affiche une forme stylisée. Pour un vrai modèle, pose un fichier `.glb` (ou `.gltf`) dans le dossier `models` des réglages (bouton *Dossier des réglages* de la fenêtre), nommé d'après le vaisseau : `anvil-asgard.glb`, `asgard.glb`, `aegis-gladius.glb`… Il s'affiche quand tu es aux commandes de ce vaisseau.
 
 Un fichier `.json` du même nom (facultatif) règle l'orientation et les pièces mobiles :
 
@@ -41,6 +41,8 @@ Un fichier `.json` du même nom (facultatif) règle l'orientation et les pièces
   "ramp": { "node": "Ramp", "axis": "x", "angle": -100 },
   "gear": { "clip": "LandingGear" } }
 ```
+
+`ramp` et `gear` acceptent aussi une liste, pour bouger plusieurs pièces chacune à sa façon (voir `web/models/drake-corsair.json` : jambes du train et ailes repliées).
 
 N'utilise que des modèles que tu as le droit d'utiliser (pas d'assets extraits du jeu).
 

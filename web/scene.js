@@ -112,7 +112,8 @@ export class ShipScene {
    * Shows a glTF/GLB model in place of the stylized ship, or the stylized ship again with no url.
    * options (from the model's .json file, all optional):
    * - rotateX/rotateY/rotateZ: degrees to turn the model so its nose points away from the default camera
-   * - ramp / gear: {node | nodes, axis: 'x'|'y'|'z', angle: degrees} rotates named parts when open/deployed,
+   * - ramp / gear: {node | nodes, axis: 'x'|'y'|'z', angle: degrees} rotates named parts when open/deployed
+   *   (a list of these moves several parts, each its own way: gear legs and folding wings),
    *   or {clip: 'name'} plays an animation of the file; clips named like ramp/door or gear/landing
    *   are used on their own.
    * Throws if the file can't be loaded.
@@ -389,6 +390,11 @@ class LoadedModel {
     this.mixer = new THREE.AnimationMixer(model);
     const clips = gltf.animations ?? [];
     const part = (config, pattern) => {
+      if (Array.isArray(config)) {
+        // Several parts, each with its own nodes, axis and angle (e.g. gear legs and folding wings).
+        const parts = config.map((c) => part(c, pattern)).filter((p) => p?.nodes);
+        return parts.length ? { nodes: parts.flatMap((p) => p.nodes) } : null;
+      }
       if (config?.clip || !config) {
         const clip = clips.find((c) => (config?.clip ? c.name === config.clip : pattern.test(c.name)));
         if (clip) {
@@ -403,7 +409,8 @@ class LoadedModel {
       const nodes = names.map((n) => model.getObjectByName(n)).filter(Boolean);
       if (!nodes.length) return null;
       const axis = AXES[config.axis ?? 'x'] ?? AXES.x;
-      return { nodes: nodes.map((n) => ({ n, base: n.quaternion.clone() })), axis, angle: deg(config.angle ?? -90) };
+      const angle = deg(config.angle ?? -90);
+      return { nodes: nodes.map((n) => ({ n, base: n.quaternion.clone(), axis, angle })) };
     };
     // Engine exhausts: materials named like "EngineGlow" light up with engine power.
     this.glows = [];
@@ -435,8 +442,8 @@ class LoadedModel {
         moving.action.time = value * moving.clip.duration;
         changed = true;
       } else {
-        for (const { n, base } of moving.nodes) {
-          n.quaternion.copy(base).multiply(this.turn.setFromAxisAngle(moving.axis, moving.angle * value));
+        for (const { n, base, axis, angle } of moving.nodes) {
+          n.quaternion.copy(base).multiply(this.turn.setFromAxisAngle(axis, angle * value));
         }
       }
     }
