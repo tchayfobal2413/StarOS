@@ -45,6 +45,8 @@ pub struct Demo {
     sequence: u64,
     airborne_ticks: u64,
     pub weapons: Weapons,
+    /// Character out of the ship (`--demo-on-foot`): no vehicle or weapons frame.
+    pub on_foot: bool,
 }
 
 impl Default for Demo {
@@ -127,6 +129,8 @@ impl Demo {
                 gravity: 1.0,
                 external_temperature: 31.0,
                 breathable_atmosphere: true,
+                pressure: 101.3,
+                radiation_rate: 0.02,
                 location: vec!["Stanton".into(), "Hurston".into(), "Lorville".into()],
                 jurisdiction: Some("Hurston Dynamics".into()),
                 armistice_zone: true,
@@ -143,6 +147,7 @@ impl Demo {
             },
             sequence: 0,
             airborne_ticks: 0,
+            on_foot: false,
             weapons: Weapons { preset_index: 1, decoys: Some(24), noise: Some(12), ..Weapons::default() },
         }
     }
@@ -152,11 +157,13 @@ impl Demo {
             sequence: self.sequence,
             game_state: GameState::InGame,
             menu_open: false,
-            vehicle: Some(self.vehicle.clone()),
-            seat_name: Some("Pilote".into()),
+            vehicle: (!self.on_foot).then(|| self.vehicle.clone()),
+            seat_name: (!self.on_foot).then(|| "Pilote".into()),
+            locomotion: if self.on_foot { Locomotion::OnFoot } else { Locomotion::Seated },
+            crew_role: if self.on_foot { CrewRole::Unknown } else { CrewRole::Pilot },
             pilot: Some(self.pilot.clone()),
             contract: Some(self.contract.clone()),
-            weapons: Some(self.weapons.clone()),
+            weapons: (!self.on_foot).then(|| self.weapons.clone()),
         }
     }
 
@@ -374,8 +381,8 @@ fn set_door(v: &mut Vehicle, open: Option<bool>, locked: Option<bool>) {
     }
 }
 
-pub async fn run(mut publisher: Publisher) {
-    let mut demo = Demo::new();
+pub async fn run(mut publisher: Publisher, on_foot: bool) {
+    let mut demo = Demo { on_foot, ..Demo::new() };
     publisher.status.send_replace(Status::Demo);
     publisher.actions.send_replace(Arc::new(
         ACTIONS.iter().map(|a| ActionInfo { name: (*a).into(), category: "demo".into(), holdable: false }).collect(),
@@ -415,6 +422,14 @@ mod tests {
         assert_eq!(demo.vehicle.master_mode, MasterMode::Scm);
         assert!(!demo.vehicle.master_mode_spooled);
         assert!(!demo.apply("v_self_destruct"));
+    }
+
+    #[test]
+    fn on_foot_hides_the_ship() {
+        let snapshot = Demo { on_foot: true, ..Demo::new() }.snapshot();
+        assert!(snapshot.vehicle.is_none() && snapshot.weapons.is_none());
+        assert_eq!(snapshot.locomotion, Locomotion::OnFoot);
+        assert_eq!(Demo::new().snapshot().locomotion, Locomotion::Seated);
     }
 
     #[test]

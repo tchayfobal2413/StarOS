@@ -18,6 +18,28 @@ pub enum GameState {
     InGame,
 }
 
+/// What the player's character is doing: the web app shows the ship when seated in one, the
+/// character otherwise.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum Locomotion {
+    #[default]
+    Unknown,
+    OnFoot,
+    Eva,
+    Seated,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum CrewRole {
+    #[default]
+    Unknown,
+    Pilot,
+    Gunner,
+    Crew,
+}
+
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum Deployment {
@@ -219,6 +241,8 @@ pub struct Pilot {
     pub external_temperature: f64,
     pub radiation_rate: f64,
     pub breathable_atmosphere: bool,
+    pub pressure: f64,
+    pub intoxication: i32,
     /// Outermost first: system, planet, moon, place.
     pub location: Vec<String>,
     pub jurisdiction: Option<String>,
@@ -272,6 +296,8 @@ pub struct Snapshot {
     pub menu_open: bool,
     pub vehicle: Option<Vehicle>,
     pub seat_name: Option<String>,
+    pub locomotion: Locomotion,
+    pub crew_role: CrewRole,
     pub pilot: Option<Pilot>,
     pub contract: Option<Contract>,
     pub weapons: Option<Weapons>,
@@ -291,6 +317,18 @@ impl Snapshot {
             menu_open: frame.game.as_ref().is_some_and(|g| g.menu_open),
             vehicle: frame.vehicle.as_ref().and_then(|v| v.state.as_ref()).map(Vehicle::from_pb),
             seat_name: state.map(|s| s.seat_name.clone()).filter(|s| !s.is_empty()),
+            locomotion: state.map_or(Locomotion::Unknown, |s| match s.locomotion() {
+                pb::ActorLocomotionState::OnFoot => Locomotion::OnFoot,
+                pb::ActorLocomotionState::Eva => Locomotion::Eva,
+                pb::ActorLocomotionState::Seated => Locomotion::Seated,
+                pb::ActorLocomotionState::Unspecified => Locomotion::Unknown,
+            }),
+            crew_role: state.map_or(CrewRole::Unknown, |s| match s.crew_role() {
+                pb::ActorCrewRole::Pilot => CrewRole::Pilot,
+                pb::ActorCrewRole::Gunner => CrewRole::Gunner,
+                pb::ActorCrewRole::Crew => CrewRole::Crew,
+                pb::ActorCrewRole::Unspecified => CrewRole::Unknown,
+            }),
             pilot: actor.map(Pilot::from_pb),
             contract: contract.and_then(|c| c.details.as_deref()).map(Contract::from_pb),
             weapons: frame.weapons.as_ref().map(Weapons::from_pb),
@@ -474,6 +512,8 @@ impl Pilot {
             external_temperature: env.map_or(0.0, |e| f64::from(e.external_temperature)),
             radiation_rate: env.map_or(0.0, |e| f64::from(e.ambient_radiation_rate)),
             breathable_atmosphere: env.is_some_and(|e| e.breathable_atmosphere),
+            pressure: vitals.map_or(0.0, |v| f64::from(v.pressure)),
+            intoxication: vitals.map_or(0, |v| v.intoxication_level),
             location: location.map(|l| l.hierarchy.iter().map(location_name).collect()).unwrap_or_default(),
             jurisdiction: location.and_then(|l| l.jurisdiction.as_ref()).map(location_name),
             armistice_zone: location.is_some_and(|l| l.armistice_zone),

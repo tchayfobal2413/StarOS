@@ -50,6 +50,8 @@ export const MASTER_MODES = { navigation: 'v_master_mode_set_nav', scm: 'v_maste
 
 const NEVER = /attack|fire|shoot|trigger|missile_launch|launch_missile|eject|self_destruct|selfdestruct/;
 // Weapon power stays in the Énergie panel.
+/** Actions the app never offers: firing, ejecting, self-destruct. */
+export const isNeverOffered = (name) => NEVER.test(name);
 const isWeaponAction = (name) =>
   /weapon|gimbal|countermeasure|decoy|noise|preset/.test(name) && !NEVER.test(name) && !name.startsWith('v_power');
 

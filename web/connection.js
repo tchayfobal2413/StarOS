@@ -91,7 +91,10 @@ export class Connection {
         this.set({ status: message.data });
         break;
       case 'actions':
-        this.set({ actions: new Set(message.data.map((a) => a.name)) });
+        this.set({
+          actions: new Set(message.data.map((a) => a.name)),
+          categories: new Map(message.data.map((a) => [a.name, a.category])),
+        });
         break;
       case 'snapshot':
         this.set({ snapshot: message.data });

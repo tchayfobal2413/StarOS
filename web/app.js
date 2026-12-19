@@ -12,6 +12,7 @@ import { ShipScene, shieldValue } from './scene.js';
 import { modelFor } from './models.js';
 import { Icon } from './icons.js';
 import { loadGroups, learnGroup, groupCount } from './presets.js';
+import { CharacterView } from './character.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
@@ -28,14 +29,18 @@ function App() {
   const state = useConnection();
   if (state.link === 'needCode') return html`<${CodeScreen} />`;
   const vehicle = state.snapshot?.vehicle ?? null;
+  // The game sends the vehicle only while the player sits at its controls: out of it, show the character.
+  const onFoot = !vehicle && !!state.snapshot?.pilot;
   return html`
     <div class="app">
       <${TopBar} state=${state} />
       <${Banner} state=${state} />
-      <main>
-        <${Viewport} state=${state} vehicle=${vehicle} />
-        <${Sidebar} state=${state} vehicle=${vehicle} />
-      </main>
+      ${onFoot ? html`
+        <main class="scroll"><${CharacterView} state=${state} onTrigger=${(action) => connection.trigger(action)} /></main>` : html`
+        <main>
+          <${Viewport} state=${state} vehicle=${vehicle} />
+          <${Sidebar} state=${state} vehicle=${vehicle} />
+        </main>`}
       <${Toast} feedback=${state.feedback} />
     </div>`;
 }
@@ -110,7 +115,7 @@ function TopBar({ state }) {
   return html`
     <header>
       <div>
-        <h1>${vehicle?.name ?? 'Aucun vaisseau'}</h1>
+        <h1>${vehicle?.name ?? (state.snapshot?.pilot ? state.snapshot.pilot.playerName || 'Personnage' : 'Aucun vaisseau')}</h1>
         <p>${subtitle}</p>
       </div>
       <span class="pill ${color}">● ${label}</span>

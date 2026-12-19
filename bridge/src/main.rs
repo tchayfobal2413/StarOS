@@ -23,6 +23,9 @@ struct Args {
     /// Run a simulated Anvil Asgard instead of connecting to the game.
     #[arg(long)]
     demo: bool,
+    /// Demo with the character on foot, out of the ship (implies --demo).
+    #[arg(long)]
+    demo_on_foot: bool,
     /// Web app port (default: from the settings file, 8080).
     #[arg(long)]
     port: Option<u16>,
@@ -69,8 +72,8 @@ async fn run(args: Args) -> anyhow::Result<()> {
     let port = args.port.unwrap_or(config.port);
 
     let (publisher, hub) = hub::channel();
-    let source_label = if args.demo {
-        tokio::spawn(demo::run(publisher));
+    let source_label = if args.demo || args.demo_on_foot {
+        tokio::spawn(demo::run(publisher, args.demo_on_foot));
         "démo (Asgard simulé)".to_owned()
     } else {
         let addr = args.game.clone().unwrap_or_else(|| config.game_address.clone());
