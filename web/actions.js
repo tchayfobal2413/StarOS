@@ -19,6 +19,15 @@ export const DOOR_LOCKS = { on: 'v_lock_all_doors', off: 'v_unlock_all_doors', t
 export const GEAR = { on: 'v_deploy_landing_system', off: 'v_retract_landing_system', toggle: 'v_toggle_landing_system' };
 export const LIGHTS = { on: 'v_lights_on', off: 'v_lights_off', toggle: 'v_lights' };
 export const FLIGHT_READY = 'v_flightready';
+
+/**
+ * Master switch: one game action per tap. On = Flight Ready (power, systems and engines up, or
+ * plain power on when the game doesn't offer it); off = ship power off, which shuts every system.
+ */
+export function masterAction(wantOn, available) {
+  if (wantOn && available.has(FLIGHT_READY)) return FLIGHT_READY;
+  return resolve(POWER_GROUPS[0], wantOn, available);
+}
 export const MASTER_MODES = { navigation: 'v_master_mode_set_nav', scm: 'v_master_mode_set_scm' };
 
 /**

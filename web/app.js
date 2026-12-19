@@ -24,7 +24,6 @@ function useConnection() {
 
 function App() {
   const state = useConnection();
-  const [tab, setTab] = useState('ship');
   if (state.link === 'needCode') return html`<${CodeScreen} />`;
   const vehicle = state.snapshot?.vehicle ?? null;
   return html`
@@ -34,25 +33,11 @@ function App() {
       <main>
         <${Viewport} state=${state} vehicle=${vehicle} />
         <aside>
-          <nav class="tabs">
-            ${[['ship', 'Vaisseau'], ['flight', 'Vol'], ['pilot', 'Pilote']].map(([id, label]) => html`
-              <button class=${tab === id ? 'active' : ''} onClick=${() => setTab(id)}>${label}</button>`)}
-          </nav>
           <div class="panels">
-            ${tab === 'ship' && html`
-              <${StatusPanel} vehicle=${vehicle} />
-              <${PowerPanel} vehicle=${vehicle} actions=${state.actions} />
-              <${ControlsPanel} vehicle=${vehicle} actions=${state.actions} />
-              ${state.link === 'open' && state.actions.size === 0 && state.status?.state === 'connected' && html`
-                <p class="warning">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}`}
-            ${tab === 'flight' && html`
-              <${QuantumPanel} vehicle=${vehicle} />
-              <${InstrumentsPanel} vehicle=${vehicle} />
-              <${AssistsPanel} vehicle=${vehicle} />`}
-            ${tab === 'pilot' && html`
-              <${ContractPanel} contract=${state.snapshot?.contract} />
-              <${PilotPanel} pilot=${state.snapshot?.pilot} />
-              <${LocationPanel} pilot=${state.snapshot?.pilot} />`}
+            <${PowerPanel} vehicle=${vehicle} actions=${state.actions} />
+            <${ControlsPanel} vehicle=${vehicle} actions=${state.actions} />
+            ${state.link === 'open' && state.actions.size === 0 && state.status?.state === 'connected' && html`
+              <p class="warning">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
             <p class="legal">Projet non officiel, non affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
           </div>
         </aside>
@@ -167,7 +152,7 @@ function Viewport({ state, vehicle }) {
       ${vehicle?.shields && html`<${ShieldReadout} shields=${vehicle.shields} />`}
       ${vehicle && html`<${FlightHUD} instruments=${vehicle.instruments} />`}
       ${vehicle?.quantum && ['aligning', 'traveling'].includes(vehicle.quantum.state) && html`<${QuantumBanner} quantum=${vehicle.quantum} />`}
-      ${vehicle && html`<${Annunciators} lights=${vehicle.annunciators} />`}
+      ${vehicle && html`<${StatusStrip} vehicle=${vehicle} />`}
     </section>`;
 }
 
@@ -207,14 +192,16 @@ function QuantumBanner({ quantum: q }) {
     </div>`;
 }
 
-const LAMPS = ['PWR', 'WPN', 'THR', 'SHLD', 'COOL', 'QDRV', 'RADR', 'PROX', 'HIT', 'MISL'];
-function Annunciators({ lights }) {
+
+/** Ship state under the 3D view: hull, shields, fuel and speed. */
+function StatusStrip({ vehicle: v }) {
   return html`
-    <div class="overlay lamps">
-      ${LAMPS.map((name) => {
-        const light = lights?.[name];
-        return html`<span class="lamp ${light?.level ?? 'unknown'} ${light?.flashing ? 'flashing' : ''}">${name}</span>`;
-      })}
+    <div class="overlay status">
+      <${Bar} label="Coque" value=${v.health} />
+      <${Bar} label="Boucliers" value=${v.shields?.level} />
+      <${Bar} label="Hydrogène" value=${v.hydrogenFuel} />
+      <${Bar} label="Quantum" value=${v.quantumFuel} />
+      <${Row} label="Vitesse" value=${F.speed(v.instruments?.speed)} />
     </div>`;
 }
 
@@ -245,20 +232,18 @@ function SystemButton({ icon, label, on, enabled, onPress }) {
     </button>`;
 }
 
-const NoVehicle = () => html`<p class="muted">Installe-toi aux commandes d'un véhicule.</p>`;
-
-// MARK: - "Vaisseau" tab
-
-function StatusPanel({ vehicle: v }) {
+/** Master power switch: lights up the whole ship, or shuts it all down. */
+function MasterSwitch({ on, actions }) {
+  const action = on == null ? null : A.masterAction(!on, actions);
   return html`
-    <${Panel} title="État">
-      <${Bar} label="Coque" value=${v?.health} />
-      <${Bar} label="Boucliers" value=${v?.shields?.level} />
-      <${Bar} label="Hydrogène" value=${v?.hydrogenFuel} />
-      <${Bar} label="Quantum" value=${v?.quantumFuel} />
-      <${Row} label="Vitesse" value=${F.speed(v?.instruments?.speed)} />
-    <//>`;
+    <button class="master ${on ? 'on' : ''}" role="switch" aria-checked=${!!on} disabled=${!action}
+            onClick=${() => connection.trigger(action)}>
+      <span class="master-label">${on ? 'Vaisseau sous tension' : 'Vaisseau éteint'}<small>${on ? 'Tout éteindre' : 'Tout allumer (Flight Ready)'}</small></span>
+      <span class="knob-track"><span class="knob"></span></span>
+    </button>`;
 }
+
+// MARK: - Ship panels
 
 function PowerPanel({ vehicle: v, actions }) {
   const power = v?.power;
@@ -266,12 +251,13 @@ function PowerPanel({ vehicle: v, actions }) {
     <${Panel} title="Énergie">
       <div class="grid">
         ${A.POWER_GROUPS.map((g) => {
-          const on = power ? g.isOn(power) : null;
+          // With the main power off, every other system is off too, whatever its own switch.
+          const on = power ? g.isOn(power) && (g.id === 'ship' || power.powerplants) : null;
           return html`<${SystemButton} icon=${g.icon} label=${g.label} on=${on} enabled=${on != null && A.canUse(g, actions)}
                         onPress=${() => connection.trigger(A.resolve(g, !on, actions))} />`;
         })}
       </div>
-      ${actions.has(A.FLIGHT_READY) && html`<button class="wide" onClick=${() => connection.trigger(A.FLIGHT_READY)}>⚡ Flight Ready</button>`}
+      <${MasterSwitch} on=${power ? power.powerplants : null} actions=${actions} />
       <p class="muted small">Le jeu n'expose que l'allumage et l'extinction par système, pas la répartition fine de l'énergie.</p>
     <//>`;
 }
@@ -301,114 +287,6 @@ function ControlsPanel({ vehicle: v, actions }) {
                         onClick=${() => connection.trigger(A.MASTER_MODES[mode])}>${label}${spooling ? '…' : ''}</button>`;
         })}
       </div>
-    <//>`;
-}
-
-// MARK: - "Vol" tab
-
-const QUANTUM_LABELS = { off: 'Éteint', idle: 'Prêt', aligning: 'Alignement', traveling: 'En saut', cooldown: 'Refroidissement', unknown: '—' };
-
-function QuantumPanel({ vehicle: v }) {
-  const q = v?.quantum;
-  if (!q) return html`<${Panel} title="Quantique"><p class="muted">${v ? 'Pas de moteur quantique sur ce véhicule.' : "Installe-toi aux commandes d'un véhicule."}</p><//>`;
-  return html`
-    <${Panel} title="Quantique">
-      <${Row} label="État" value=${QUANTUM_LABELS[q.state] ?? q.state} />
-      ${q.destination && html`<${Row} label="Destination" value=${q.destination} />`}
-      ${q.state === 'aligning' && html`<${Bar} label="Spool" value=${q.spool} /><${Bar} label="Calibration" value=${q.calibration} />`}
-      ${q.state === 'traveling' && q.etaSeconds != null && html`<${Row} label="Arrivée dans" value=${F.duration(q.etaSeconds)} />`}
-      ${q.state === 'traveling' && q.remainingDistance != null && html`<${Row} label="Distance restante" value=${F.distance(q.remainingDistance)} />`}
-      <${Bar} label="Carburant quantique" value=${v.quantumFuel} />
-    <//>`;
-}
-
-function InstrumentsPanel({ vehicle: v }) {
-  const i = v?.instruments;
-  if (!i) return html`<${Panel} title="Instruments"><${NoVehicle} /><//>`;
-  return html`
-    <${Panel} title="Instruments">
-      <${Row} label="Vitesse" value=${F.speed(i.speed)} />
-      <${Row} label="Cap" value=${F.heading(i.heading)} />
-      ${i.altitude != null
-        ? html`<${Row} label="Altitude" value=${F.distance(i.altitude)} />
-               <${Row} label="Hauteur sol" value=${F.distance(i.radarAltitude)} />
-               <${Row} label="Vitesse verticale" value=${F.verticalSpeed(i.verticalSpeed)} />
-               <${Row} label="Densité atmosphère" value=${`${F.decimal(i.atmosphericDensity, 2)} kg/m³`} />`
-        : html`<${Row} label="Altitude" value="Espace" />`}
-      ${i.gForce != null && html`<${Row} label="Facteur de charge" value=${`${F.gForce(i.gForce)} (max ${F.gForce(i.gPeak ?? i.gForce)})`} />`}
-      <${Bar} label=${i.boostCritical ? 'Boost (critique)' : 'Réserve de boost'} value=${i.boostReserves} />
-      <${Bar} label="Hydrogène" value=${v.hydrogenFuel} />
-    <//>`;
-}
-
-const ASSISTS = [
-  ['coupled', 'Couplé'], ['gSafe', 'G-Safe'], ['esp', 'ESP'], ['gravityCompensation', 'Compensation G'],
-  ['cruise', 'Croisière'], ['speedLimiter', 'Limiteur'], ['proximityAssist', 'Anticollision'],
-  ['stability', 'Stabilité'], ['core', 'IFCS'],
-];
-
-function AssistsPanel({ vehicle: v }) {
-  const a = v?.assists;
-  return html`
-    <${Panel} title="Assistances de vol">
-      ${a ? html`
-        <div class="assists">
-          ${ASSISTS.map(([key, label]) => html`
-            <span class="assist ${a[key].active ? 'active' : ''} ${a[key].available ? '' : 'unavailable'}">● ${label}</span>`)}
-        </div>
-        <p class="muted small">Affichage seulement pour l'instant.</p>` : html`<${NoVehicle} />`}
-    <//>`;
-}
-
-// MARK: - "Pilote" tab
-
-function ContractPanel({ contract: c }) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  if (!c) return html`<${Panel} title="Contrat suivi"><p class="muted">Aucun contrat suivi. Suis un contrat dans le mobiGlas pour l'afficher ici.</p><//>`;
-  const left = c.endsAtMs != null ? (c.endsAtMs - Date.now()) / 1000 : null;
-  return html`
-    <${Panel} title="Contrat suivi">
-      <h3>${c.title}</h3>
-      ${c.giver && html`<p class="muted small">${c.giver}</p>`}
-      ${c.objective && html`<p>🎯 ${c.objective}</p>`}
-      ${c.objectivesTotal > 0 && html`<${Bar} label=${`Objectifs ${c.objectivesCompleted}/${c.objectivesTotal}`} value=${c.objectivesCompleted / c.objectivesTotal} />`}
-      ${left != null && html`<${Row} label="Temps restant" value=${F.duration(left)} />`}
-    <//>`;
-}
-
-function PilotPanel({ pilot: p }) {
-  if (!p) return html`<${Panel} title="Pilote"><p class="muted">Pas encore de données sur le personnage.</p><//>`;
-  const ratio = (l) => (l && l.max > 0 ? l.current / l.max : null);
-  return html`
-    <${Panel} title="Pilote">
-      ${p.playerName && html`<${Row} label="Nom" value=${p.playerName} />`}
-      <${Bar} label="Santé" value=${ratio(p.health)} />
-      <${Bar} label="Oxygène" value=${ratio(p.oxygen)} />
-      <${Bar} label="Faim" value=${ratio(p.hunger)} />
-      <${Bar} label="Soif" value=${ratio(p.thirst)} />
-      <${Row} label="Rythme cardiaque" value=${`${Math.round(p.heartRate)} bpm`} />
-      ${p.bodyTemperature != null && html`<${Row} label="Température corporelle" value=${F.temperature(p.bodyTemperature)} />`}
-      <${Row} label="Température extérieure" value=${F.temperature(p.externalTemperature)} />
-      <${Row} label="Gravité" value=${F.gForce(p.gravity)} />
-      <${Row} label="Air respirable" value=${p.breathableAtmosphere ? 'Oui' : 'Non'} />
-      ${p.radiationRate > 0 && html`<${Row} label="Radiations" value=${F.decimal(p.radiationRate, 2)} />`}
-      <${Row} label="Solde" value=${F.uec(p.uec)} />
-    <//>`;
-}
-
-function LocationPanel({ pilot: p }) {
-  if (!p) return html`<${Panel} title="Position et loi"><p class="muted">Position inconnue.</p><//>`;
-  return html`
-    <${Panel} title="Position et loi">
-      <${Row} label="Lieu" value=${p.location.length ? p.location.join(' › ') : 'Inconnu'} />
-      <${Row} label="Juridiction" value=${p.jurisdiction ?? 'Aucune'} />
-      <${Row} label="Zone d'armistice" value=${p.armisticeZone ? 'Oui' : 'Non'} />
-      <div class="row"><span>CrimeStat</span><b class="stars">${[1, 2, 3, 4, 5].map((n) => html`<i class=${n <= p.crimeStat ? 'lit' : ''}>★</i>`)}</b></div>
-      <p class="muted small">La télémétrie donne des noms de lieux, pas de coordonnées.</p>
     <//>`;
 }
 
