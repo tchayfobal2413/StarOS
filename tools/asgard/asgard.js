@@ -6,17 +6,100 @@
 // "Gear_*" (folded = as stored; turning +90° about X deploys them). Materials named
 // "EngineGlow" light up with engine power.
 
+/** Deterministic random numbers, so the texture is the same at every export. */
+function random(seed) {
+  return () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+/**
+ * Hull panel texture covering TILE × TILE metres: irregular panels, panel lines, rivets and a
+ * little wear. White, so the material colour tints it.
+ */
+const TILE = 8;
+function panelTexture(THREE) {
+  const size = 512;
+  const px = size / TILE;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d');
+  const rnd = random(7);
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, size, size);
+  // Split the tile into panels, at least 0.8 m on a side.
+  const panels = [];
+  const split = (x, y, w, h, depth) => {
+    const canSplitX = w > 1.6 * px;
+    const canSplitY = h > 1.6 * px;
+    if (depth > 4 || (!canSplitX && !canSplitY) || (depth > 1 && rnd() < 0.25)) {
+      panels.push([x, y, w, h]);
+      return;
+    }
+    if (canSplitX && (!canSplitY || w > h || rnd() < 0.3)) {
+      const cut = Math.round((0.3 + 0.4 * rnd()) * w);
+      split(x, y, cut, h, depth + 1);
+      split(x + cut, y, w - cut, h, depth + 1);
+    } else {
+      const cut = Math.round((0.3 + 0.4 * rnd()) * h);
+      split(x, y, w, cut, depth + 1);
+      split(x, y + cut, w, h - cut, depth + 1);
+    }
+  };
+  split(0, 0, size, size, 0);
+  for (const [x, y, w, h] of panels) {
+    const tone = 236 + Math.floor(rnd() * 19);
+    g.fillStyle = `rgb(${tone},${tone},${tone})`;
+    g.fillRect(x, y, w, h);
+    // Soft wear toward the bottom of some panels.
+    if (rnd() < 0.35) {
+      const wear = g.createLinearGradient(0, y, 0, y + h);
+      wear.addColorStop(0, 'rgba(0,0,0,0)');
+      wear.addColorStop(1, 'rgba(60,55,50,0.10)');
+      g.fillStyle = wear;
+      g.fillRect(x, y, w, h);
+    }
+    // Rivets in the corners.
+    g.fillStyle = 'rgba(0,0,0,0.28)';
+    for (const [cx, cy] of [[x + 5, y + 5], [x + w - 5, y + 5], [x + 5, y + h - 5], [x + w - 5, y + h - 5]]) {
+      g.beginPath();
+      g.arc(cx, cy, 1.3, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  // Panel lines (drawn on both edges so the tile repeats seamlessly).
+  g.strokeStyle = 'rgba(20,22,26,0.4)';
+  g.lineWidth = 2;
+  for (const [x, y, w, h] of panels) g.strokeRect(x, y, w, h);
+  // Fine grain.
+  for (let i = 0; i < 9000; i++) {
+    g.fillStyle = `rgba(0,0,0,${0.02 + rnd() * 0.04})`;
+    g.fillRect(rnd() * size, rnd() * size, 1, 1);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1 / TILE, 1 / TILE);
+  texture.anisotropy = 4;
+  return texture;
+}
+
 export function buildAsgard(THREE) {
+  const panels = panelTexture(THREE);
   const mat = (name, color, extra = {}) =>
-    new THREE.MeshStandardMaterial({ name, color, metalness: 0.35, roughness: 0.55, ...extra });
+    new THREE.MeshPhysicalMaterial({ name, color, metalness: 0.3, roughness: 0.55, ...extra });
   const M = {
-    hull: mat('Hull', 0xdcdcd6),
-    panel: mat('Panel', 0x3a3d42, { metalness: 0.5, roughness: 0.6 }),
-    black: mat('Black', 0x16181b, { metalness: 0.4, roughness: 0.7 }),
-    gold: mat('Trim', 0xc9a24a, { metalness: 0.8, roughness: 0.3 }),
-    glass: mat('Glass', 0x10202c, { metalness: 0.2, roughness: 0.05, emissive: 0x0a2233 }),
+    hull: mat('Hull', 0xe4e3dd, { map: panels, metalness: 0.1, roughness: 0.48, clearcoat: 0.35, clearcoatRoughness: 0.35 }),
+    panel: mat('Panel', 0x3b3e43, { map: panels, metalness: 0.55, roughness: 0.55 }),
+    black: mat('Black', 0x17191c, { metalness: 0.5, roughness: 0.75 }),
+    gold: mat('Trim', 0xd0a650, { metalness: 1, roughness: 0.32 }),
+    glass: mat('Glass', 0x0c1922, { metalness: 0.6, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, emissive: 0x06141c }),
     glow: mat('EngineGlow', 0x9fe8ff, { emissive: 0x5ad7ff, emissiveIntensity: 1.5 }),
-    gear: mat('Gear', 0x4a4d52, { metalness: 0.6, roughness: 0.5 }),
+    gear: mat('Gear', 0x4a4d52, { metalness: 0.7, roughness: 0.45 }),
+    navRed: mat('NavRed', 0xff3030, { emissive: 0xff2020, emissiveIntensity: 2 }),
+    navGreen: mat('NavGreen', 0x30ff60, { emissive: 0x20ff50, emissiveIntensity: 2 }),
+    navWhite: mat('NavWhite', 0xffffff, { emissive: 0xfff4e0, emissiveIntensity: 2 }),
   };
 
   const root = new THREE.Group();
@@ -65,6 +148,20 @@ export function buildAsgard(THREE) {
     m.position.set(x, y, z);
     return m;
   };
+  /** A section seen from the front: polygon of [x, y] points, extruded along z from z0 to z1. */
+  const prism = (points, z0, z1, material, name, bevel = 0.2, parent) => {
+    const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+    const b = Math.min(bevel, (z1 - z0) / 3);
+    const g = new THREE.ExtrudeGeometry(shape, {
+      depth: Math.max(z1 - z0 - 2 * b, 0.01), bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelSegments: 1,
+    });
+    g.translate(0, 0, z0 + b);
+    return mesh(g, material, name, parent);
+  };
+  const coffin = (w, h) => [
+    [-w * 0.3, h / 2], [w * 0.3, h / 2], [w / 2, h * 0.18], [w / 2, -h * 0.22],
+    [w * 0.32, -h / 2], [-w * 0.32, -h / 2], [-w / 2, -h * 0.22], [-w / 2, h * 0.18],
+  ];
   const mirror = (points) => points.map(([a, b]) => [-a, b]).reverse();
   const both = (fn) => { fn(1); fn(-1); };
 
@@ -111,6 +208,22 @@ export function buildAsgard(THREE) {
   box(2.2, 0.5, 4, 0, 3.4, -9, M.panel, 'DeckHatch');
   box(0.15, 0.55, 4, 0.8, 3.4, -9, M.gold);
 
+  // Wing leading edges, dark; navigation lights at the wing tips and on the tail.
+  both((s) => {
+    const edge = box(0.35, 0.5, 7.4, 12 * s, 1.85, 5.9, M.panel);
+    edge.rotation.y = 1.23 * s;
+    mesh(new THREE.SphereGeometry(0.22, 10, 6), s > 0 ? M.navGreen : M.navRed, s > 0 ? 'NavLightR' : 'NavLightL')
+      .position.set(15.75 * s, 1.85, 2.7);
+  });
+  mesh(new THREE.SphereGeometry(0.2, 10, 6), M.navWhite, 'NavLightTail').position.set(0, 3.5, -21.3);
+
+  // Vents along the sides of the rear body, and antennas on the deck.
+  both((s) => {
+    for (let i = 0; i < 7; i++) box(0.2, 0.12, 1.6, 8.92 * s, -0.6 + i * 0.32, -16.5, M.black);
+    for (let i = 0; i < 5; i++) box(0.2, 1.5, 0.14, 9.82 * s, -1.6, 3 + i * 0.5, M.black);
+    cylinder(0.05, 1.4, 2.4 * s, 4.0, -14 - (s > 0 ? 0 : 2), M.black, 'y', null, root, 6);
+  });
+
   // MARK: Rear wing roots carrying the rear engine pods.
   both((s) => {
     const root2 = [[6, -1.5], [13.2, -4.5], [13.2, -8.5], [8.4, -12.5], [6, -12.5]].map(([x, z]) => [x * s, z]);
@@ -134,6 +247,9 @@ export function buildAsgard(THREE) {
   profile([[18, -1.4], [24.3, -0.9], [24.3, 1.3], [22.5, 2.6], [17.5, 3.0]], 2.1, M.black, 'Cockpit', 0.25);
   profile([[22.6, 1.05], [24.35, -0.4], [24.35, 1.1], [22.7, 2.45]], 1.5, M.glass, 'Canopy', 0.05);
   plate([[-1.4, 22.2], [1.4, 22.2], [1.4, 19.4], [-1.4, 19.4]], 2.9, 3.15, M.glass, 'CanopyTop', 0.05);
+  // Canopy frame: centre strut and cross bar.
+  box(0.18, 2.0, 0.2, 0, 0.35, 24.3, M.black, 'CanopyStrut');
+  box(2.9, 0.16, 0.2, 0, 0.45, 24.32, M.black);
   const chin = new THREE.Group();
   chin.name = 'ChinTurret';
   chin.position.set(0, -4.6, 18.6);
@@ -161,14 +277,18 @@ export function buildAsgard(THREE) {
     g.name = name;
     g.position.set(x, y, z);
     root.add(g);
-    const half = [[0, l / 2], [w / 2 - 0.4, l / 2], [w / 2, l / 2 - 0.8], [w / 2, -l / 2], [0, -l / 2]];
-    plate([...mirror(half.slice(1)), ...half.slice(1)].reverse(), -h / 2, h / 2, M.hull, null, 0.3, g);
-    // Black intake grille at the front and dark side panels.
-    box(w * 0.8, h * 0.75, 0.4, 0, 0, l / 2 + 0.05, M.black, null, g);
-    for (let i = 0; i < 4; i++) box(w * 0.66, 0.12, 0.45, 0, -h * 0.25 + i * (h * 0.17), l / 2 + 0.12, M.panel, null, g);
-    box(w + 0.1, h * 0.45, l * 0.45, 0, -h * 0.15, -l * 0.12, M.panel, null, g);
-    // Two exhaust rings at the back.
-    box(w * 0.9, h * 0.8, 0.6, 0, 0, -l / 2 - 0.2, M.black, null, g);
+    // Hexagonal "coffin" section, white, with a dark band along the sides.
+    prism(coffin(w, h), -l / 2, l / 2 - 0.4, M.hull, null, 0.3, g);
+    prism(coffin(w + 0.12, h * 0.5).map(([x, y]) => [x, y - h * 0.12]), -l * 0.38, l * 0.18, M.panel, null, 0.08, g);
+    // Intake: dark frame, inset grille and slats at the front.
+    prism(coffin(w * 0.94, h * 0.94), l / 2 - 0.5, l / 2, M.black, null, 0.08, g);
+    prism(coffin(w * 0.74, h * 0.76), l / 2 - 0.2, l / 2 + 0.05, M.panel, null, 0.04, g);
+    for (let i = 0; i < 6; i++) box(w * 0.6, 0.1, 0.3, 0, -h * 0.28 + i * (h * 0.11), l / 2 + 0.1, M.black, null, g);
+    // Top access hatch and a small sensor.
+    box(w * 0.36, 0.08, l * 0.3, 0, h / 2 + 0.02, l * 0.12, M.panel, null, g);
+    cylinder(0.06, 0.9, w * 0.2, h / 2 + 0.45, -l * 0.25, M.black, 'y', null, g, 6);
+    // Nozzle block at the back.
+    prism(coffin(w * 0.88, h * 0.86), -l / 2 - 0.45, -l / 2 + 0.1, M.black, null, 0.08, g);
     for (const ey of [-h * 0.2, h * 0.2]) {
       cylinder(0.75, 0.3, 0, ey, -l / 2 - 0.55, M.glow, 'z', 'Exhaust', g, 20);
       cylinder(0.45, 0.32, 0, ey, -l / 2 - 0.57, M.black, 'z', null, g, 16);
