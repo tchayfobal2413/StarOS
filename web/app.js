@@ -203,7 +203,6 @@ function StatusStrip({ vehicle: v }) {
       <${Bar} label="Boucliers" value=${v.shields?.level} />
       <${Bar} label="Hydrogène" value=${v.hydrogenFuel} />
       <${Bar} label="Quantum" value=${v.quantumFuel} />
-      <${Row} label="Vitesse" value=${F.speed(v.instruments?.speed)} />
     </div>`;
 }
 
@@ -211,10 +210,6 @@ function StatusStrip({ vehicle: v }) {
 
 function Panel({ title, children }) {
   return html`<section class="panel"><h2>${title}</h2>${children}</section>`;
-}
-
-function Row({ label, value }) {
-  return html`<div class="row"><span>${label}</span><b>${value}</b></div>`;
 }
 
 function Bar({ label, value }) {
