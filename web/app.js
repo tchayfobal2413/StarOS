@@ -234,15 +234,42 @@ function SystemButton({ icon, label, on, enabled, onPress }) {
     </button>`;
 }
 
+/**
+ * A two-position switch that fills its whole button: the knob covers the active half.
+ * `options` are [left, right] as { label, hint }; `side` is 0, 1 or null (unknown). One tap = one action.
+ */
+function Slider({ options, side, tone = 'accent', busy = false, enabled, label, onPress }) {
+  return html`
+    <button class="slider ${tone} ${side === 1 ? 'right' : ''} ${side == null ? 'unknown' : ''} ${busy ? 'busy' : ''}"
+            role="switch" aria-checked=${side === 1} aria-label=${label} disabled=${!enabled} onClick=${onPress}>
+      <span class="slider-knob"></span>
+      ${options.map((o, i) => html`
+        <span class="slider-opt ${side === i ? 'active' : ''}">${o.label}${o.hint && html`<small>${o.hint}</small>`}</span>`)}
+    </button>`;
+}
+
 /** Master power switch: lights up the whole ship, or shuts it all down. */
 function MasterSwitch({ on, actions }) {
   const action = on == null ? null : A.masterAction(!on, actions);
   return html`
-    <button class="master ${on ? 'on' : ''}" role="switch" aria-checked=${!!on} disabled=${!action}
-            onClick=${() => connection.trigger(action)}>
-      <span class="master-label">${on ? 'Vaisseau sous tension' : 'Vaisseau éteint'}<small>${on ? 'Tout éteindre' : 'Tout allumer (Flight Ready)'}</small></span>
-      <span class="knob-track"><span class="knob"></span></span>
-    </button>`;
+    <${Slider} tone="power" side=${on == null ? null : on ? 1 : 0} enabled=${!!action}
+      label=${on ? 'Tout éteindre' : 'Tout allumer'}
+      options=${[{ label: 'Éteint', hint: on ? 'Tout éteindre' : null }, { label: 'Sous tension', hint: on ? null : 'Flight Ready' }]}
+      onPress=${() => connection.trigger(action)} />`;
+}
+
+/** NAV / SCM switch: each tap asks for the other mode. */
+function ModeSwitch({ vehicle: v, actions }) {
+  const modes = ['navigation', 'scm'];
+  const index = modes.indexOf(v?.masterMode);
+  const side = index < 0 ? null : index;
+  const target = side == null ? null : A.MASTER_MODES[modes[1 - side]];
+  const busy = side != null && v?.masterModeSpooled === false;
+  return html`
+    <${Slider} side=${side} busy=${busy} enabled=${!!target && actions.has(target)}
+      label=${side === 1 ? 'Passer en NAV' : 'Passer en SCM'}
+      options=${[{ label: 'NAV', hint: 'Navigation' }, { label: 'SCM', hint: 'Combat' }]}
+      onPress=${() => connection.trigger(target)} />`;
 }
 
 // MARK: - Ship panels
@@ -280,15 +307,7 @@ function ControlsPanel({ vehicle: v, actions }) {
         <${SystemButton} icon="gear" label="Train" on=${gearOut} enabled=${!!v && A.canUse(A.GEAR, actions)} onPress=${two(A.GEAR, gearOut)} />
         <${SystemButton} icon="lights" label="Lumières" on=${lights} enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />
       </div>
-      <div class="modes">
-        <span class="muted">Mode</span>
-        ${[['navigation', 'NAV'], ['scm', 'SCM']].map(([mode, label]) => {
-          const current = v?.masterMode === mode;
-          const spooling = current && v?.masterModeSpooled === false;
-          return html`<button class="mode ${current ? 'on' : ''}" disabled=${!v || current || !actions.has(A.MASTER_MODES[mode])}
-                        onClick=${() => connection.trigger(A.MASTER_MODES[mode])}>${label}${spooling ? '…' : ''}</button>`;
-        })}
-      </div>
+      <${ModeSwitch} vehicle=${v} actions=${actions} />
     <//>`;
 }
 

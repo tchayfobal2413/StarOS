@@ -121,7 +121,7 @@ aside {
 /* Icons and chamfered cockpit-style buttons. */
 svg.icon { width: 1em; height: 1em; flex: none; vertical-align: -0.15em; }
 svg.icon.big { width: 44px; height: 44px; color: var(--accent); opacity: 0.6; }
-.chamfer, .system, .mode, .master {
+.chamfer, .system, .mode {
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
 }
 .panel h3 { font-size: 16px; }
@@ -159,50 +159,49 @@ svg.icon.big { width: 44px; height: 44px; color: var(--accent); opacity: 0.6; }
 }
 .system.on svg.icon { color: var(--accent); filter: drop-shadow(0 0 4px rgba(79, 195, 255, 0.8)); }
 .system.unknown { opacity: 0.6; }
-.system:active:not(:disabled), .master:active:not(:disabled), .mode:active:not(:disabled) { transform: scale(0.97); }
+.system:active:not(:disabled), .mode:active:not(:disabled) { transform: scale(0.97); }
 button:disabled { opacity: 0.4; cursor: default; }
-.master {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
+/* Two-position switch filling its whole button (power, NAV/SCM): the knob covers the active half. */
+.slider {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  min-height: 56px;
+  padding: 4px;
   border-radius: 2px;
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.03);
-  text-align: left;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-size: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  --tone: var(--accent);
+  --tone-bg: rgba(79, 195, 255, 0.85);
 }
-.master.on { border-color: rgba(61, 220, 132, 0.5); background: rgba(61, 220, 132, 0.1); }
-.master-label { display: flex; flex-direction: column; }
-.master-label small { font-weight: 500; font-size: 11px; color: var(--muted); letter-spacing: 0.04em; text-transform: none; }
-.knob-track {
-  flex: none;
-  width: 56px;
-  height: 32px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.12);
-  position: relative;
-  transition: background 0.2s;
-}
-.master.on .knob-track { background: var(--green); }
-.knob {
+.slider.power { --tone: var(--green); --tone-bg: rgba(61, 220, 132, 0.9); }
+.slider-knob {
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 26px;
-  height: 26px;
-  border-radius: 2px;
-  background: #dfe7f2;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
-  transition: transform 0.2s;
+  top: 4px; bottom: 4px; left: 4px;
+  width: calc(50% - 4px);
+  background: var(--tone-bg);
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  transition: transform 0.25s cubic-bezier(.3, .7, .2, 1), background 0.25s;
 }
-.master.on .knob { transform: translateX(24px); }
-.modes { display: flex; align-items: center; gap: 8px; }
-.modes .muted { margin-right: auto; }
+.slider.right .slider-knob { transform: translateX(100%); }
+.slider.power:not(.right) .slider-knob { background: #3a4456; }
+.slider.right { border-color: color-mix(in srgb, var(--tone) 55%, transparent); }
+.slider.unknown .slider-knob { opacity: 0; }
+.slider.busy .slider-knob { animation: spool 0.9s ease-in-out infinite alternate; }
+@keyframes spool { from { opacity: 1; } to { opacity: 0.45; } }
+.slider-opt {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--muted);
+  transition: color 0.25s;
+}
+.slider-opt small { font-size: 10px; font-weight: 600; letter-spacing: 0.06em; opacity: 0.8; margin-top: 2px; }
+.slider-opt.active { color: #06121c; }
+.slider.power:not(.right) .slider-opt.active { color: var(--text); }
+.slider:active:not(:disabled) { transform: scale(0.985); }
 .mode {
   min-width: 72px;
   padding: 9px 14px;
