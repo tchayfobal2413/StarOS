@@ -170,6 +170,7 @@ impl Demo {
             seat_name: (!self.on_foot).then(|| "Pilote".into()),
             locomotion: if self.on_foot { Locomotion::OnFoot } else { Locomotion::Seated },
             crew_role: if self.on_foot { CrewRole::Unknown } else { CrewRole::Pilot },
+            operator_mode: (!self.on_foot).then(|| "flight".into()),
             pilot: Some(self.pilot.clone()),
             contract: Some(self.contract.clone()),
             weapons: (!self.on_foot).then(|| self.weapons.clone()),

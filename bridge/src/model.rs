@@ -298,6 +298,9 @@ pub struct Snapshot {
     pub seat_name: Option<String>,
     pub locomotion: Locomotion,
     pub crew_role: CrewRole,
+    /// What the seat is doing: flight, combat, turret, missile, scanning, mining, salvage, … (see mining.rs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operator_mode: Option<String>,
     pub pilot: Option<Pilot>,
     pub contract: Option<Contract>,
     pub weapons: Option<Weapons>,
@@ -329,11 +332,32 @@ impl Snapshot {
                 pb::ActorCrewRole::Crew => CrewRole::Crew,
                 pb::ActorCrewRole::Unspecified => CrewRole::Unknown,
             }),
+            operator_mode: state.and_then(|s| s.operator_mode).and_then(operator_mode),
             pilot: actor.map(Pilot::from_pb),
             contract: contract.and_then(|c| c.details.as_deref()).map(Contract::from_pb),
             weapons: frame.weapons.as_ref().map(Weapons::from_pb),
         }
     }
+}
+
+fn operator_mode(value: i32) -> Option<String> {
+    use pb::ActorOperatorMode as M;
+    let name = match M::try_from(value).ok()? {
+        M::Unspecified => return None,
+        M::Inactive => "inactive",
+        M::Flight => "flight",
+        M::Combat => "combat",
+        M::Turret => "turret",
+        M::Missile => "missile",
+        M::Scanning => "scanning",
+        M::Mining => "mining",
+        M::QuantumNavigation => "quantum",
+        M::Refuel => "refuel",
+        M::Salvage => "salvage",
+        #[allow(unreachable_patterns)]
+        _ => "other",
+    };
+    Some(name.to_owned())
 }
 
 fn game_state(s: pb::GameState) -> GameState {

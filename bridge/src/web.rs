@@ -32,6 +32,12 @@
 //!   the saved tiles come as {"type":"layout","data":{...}}.
 //! - server → app: {"type":"app","data":{"version":"0.2.28","update":"0.2.29"|null}} at connection
 //!   and when the desktop app finds a newer version.
+//!   Mining: {"type":"miningMode","id":n,"mode":"auto"|"on"|"off"}, {"type":"miningClear","id":n},
+//!   {"type":"miningRefresh","id":n}; each answered by a result.
+//!   {"type":"miningMarket","id":n,"mineral":"Quantainium"} is answered by
+//!   {"type":"miningMarket","id":n,"data":Market|null,"error":string|null} (UEX prices, see mining.rs).
+//! Mining status (seat, readings read on screen, table) comes as {"type":"mining","data":...}; the
+//! signature table itself is at /mining.json.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -58,6 +64,7 @@ use crate::{
     layout::{Layout, Layouts},
     power::{Model as PowerModel, Power, Settings as PowerSettings},
     hub::{Command, Hub, TriggerReply},
+    mining::{Mining, Mode},
     nav::{DestinationIn, Nav},
 };
 
@@ -73,6 +80,7 @@ struct AppState {
     hub: Hub,
     nav: Arc<Nav>,
     catalog: Arc<catalog::Store>,
+    mining: Arc<Mining>,
     hathor: Arc<Hathor>,
     layouts: Arc<Layouts>,
     power: Arc<Power>,
@@ -91,6 +99,7 @@ pub fn router(
     hub: Hub,
     nav: Arc<Nav>,
     catalog: Arc<catalog::Store>,
+    mining: Arc<Mining>,
     hathor: Arc<Hathor>,
     layouts: Arc<Layouts>,
     power: Arc<Power>,
@@ -103,11 +112,12 @@ pub fn router(
     Router::new()
         .route("/ws", get(websocket))
         .route("/catalog.json", get(catalog_file))
+        .route("/mining.json", get(mining_file))
         .route("/models/index.json", get(model_list))
         .route("/models/{file}", get(model_file))
         .route("/local/show", post(show))
         .fallback(static_file)
-        .with_state(AppState { hub, nav, catalog, hathor, layouts, power, access_code, update, models: Arc::new(models), clients, on_show })
+        .with_state(AppState { hub, nav, catalog, mining, hathor, layouts, power, access_code, update, models: Arc::new(models), clients, on_show })
 }
 
 /// From this PC only: another copy of the bridge asks this one to show its window, then quits.
@@ -182,6 +192,12 @@ async fn catalog_file(State(state): State<AppState>) -> Response {
     ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-cache")], json.to_string()).into_response()
 }
 
+/// Public game data (Star Citizen Wiki): the mining signatures.
+async fn mining_file(State(state): State<AppState>) -> Response {
+    let json = state.mining.json();
+    ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-cache")], json.to_string()).into_response()
+}
+
 async fn static_file(uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
     let path = if path.is_empty() { "index.html" } else { path };
@@ -207,7 +223,7 @@ async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, 
         if authorized {
             state.clients.fetch_add(1, Ordering::Relaxed);
         }
-        client(socket, state.hub, state.nav, state.catalog, state.hathor, state.layouts, state.power, state.update, authorized).await;
+        client(socket, state.hub, state.nav, state.catalog, state.mining, state.hathor, state.layouts, state.power, state.update, authorized).await;
         if authorized {
             state.clients.fetch_sub(1, Ordering::Relaxed);
         }
@@ -237,6 +253,10 @@ enum Incoming {
     CatalogRefresh { id: u64 },
     AfkStart { id: u64, minutes: u32 },
     AfkStop { id: u64 },
+    MiningMode { id: u64, mode: Mode },
+    MiningClear { id: u64 },
+    MiningRefresh { id: u64 },
+    MiningMarket { id: u64, mineral: String },
 }
 
 fn text(value: serde_json::Value) -> Message {
@@ -248,6 +268,7 @@ async fn client(
     mut hub: Hub,
     nav: Arc<Nav>,
     catalog: Arc<catalog::Store>,
+    mining: Arc<Mining>,
     hathor: Arc<Hathor>,
     layouts: Arc<Layouts>,
     power: Arc<Power>,
@@ -265,6 +286,7 @@ async fn client(
     let mut hathor_state = hathor.subscribe();
     let mut power_state = power.subscribe();
     let mut layout_state = layouts.subscribe();
+    let mut mining_state = mining.subscribe();
 
     // First messages: current state.
     let hello = [
@@ -278,6 +300,7 @@ async fn client(
         Message::Text(power_state.borrow_and_update().as_ref().into()),
         Message::Text(layout_state.borrow_and_update().as_ref().into()),
         app_message(&update.borrow_and_update()),
+        Message::Text(mining_state.borrow_and_update().as_ref().into()),
     ];
     for message in hello {
         if socket.send(message).await.is_err() {
@@ -286,6 +309,7 @@ async fn client(
     }
 
     let (replies_tx, mut replies) = mpsc::channel::<(u64, TriggerReply)>(16);
+    let (others_tx, mut others) = mpsc::channel::<serde_json::Value>(8);
     loop {
         let outgoing = tokio::select! {
             changed = hub.snapshot.changed() => {
@@ -320,6 +344,11 @@ async fn client(
                 if changed.is_err() { break; }
                 Message::Text(layout_state.borrow_and_update().as_ref().into())
             }
+            changed = mining_state.changed() => {
+                if changed.is_err() { break; }
+                Message::Text(mining_state.borrow_and_update().as_ref().into())
+            }
+            Some(message) = others.recv() => text(message),
             changed = nav_state.changed() => {
                 if changed.is_err() { break; }
                 Message::Text(nav_state.borrow_and_update().as_ref().into())
@@ -347,7 +376,7 @@ async fn client(
                             });
                             continue;
                         }
-                        handle(&body, &hub, &nav, &catalog, &replies_tx).await;
+                        handle(&body, &hub, &nav, &catalog, &mining, &replies_tx, &others_tx).await;
                         continue;
                     }
                     Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
@@ -441,14 +470,29 @@ async fn handle(
     hub: &Hub,
     nav: &Arc<Nav>,
     catalog: &Arc<catalog::Store>,
+    mining: &Arc<Mining>,
     replies: &mpsc::Sender<(u64, TriggerReply)>,
+    others: &mpsc::Sender<serde_json::Value>,
 ) {
     let (id, action, hold_ms) = match serde_json::from_str::<Incoming>(body) {
         Ok(Incoming::Trigger { id, action, hold_ms }) => (id, action, hold_ms),
+        Ok(Incoming::MiningMarket { id, mineral }) => {
+            let mining = mining.clone();
+            let others = others.clone();
+            tokio::spawn(async move {
+                let message = match mining.market(&mineral).await {
+                    Ok(market) => serde_json::json!({ "type": "miningMarket", "id": id, "data": market, "error": null }),
+                    Err(error) => serde_json::json!({ "type": "miningMarket", "id": id, "data": null, "error": error }),
+                };
+                let _ = others.send(message).await;
+            });
+            return;
+        }
         Ok(other) => {
             // Destination messages: answered in the background (a macro takes a few seconds).
             let nav = nav.clone();
             let catalog = catalog.clone();
+            let mining = mining.clone();
             let replies = replies.clone();
             tokio::spawn(async move {
                 let (id, reply) = match other {
@@ -469,7 +513,19 @@ async fn handle(
                         catalog.refresh().await;
                         (id, TriggerReply::new("ok", ""))
                     }
-                    Incoming::Trigger { .. } => unreachable!(),
+                    Incoming::MiningMode { id, mode } => {
+                        mining.set_mode(mode);
+                        (id, TriggerReply::new("ok", ""))
+                    }
+                    Incoming::MiningClear { id } => {
+                        mining.clear_readings();
+                        (id, TriggerReply::new("ok", ""))
+                    }
+                    Incoming::MiningRefresh { id } => {
+                        mining.refresh(true).await;
+                        (id, TriggerReply::new("ok", ""))
+                    }
+                    Incoming::Trigger { .. } | Incoming::MiningMarket { .. } => unreachable!(),
                 };
                 let _ = replies.send((id, reply)).await;
             });

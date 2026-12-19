@@ -66,6 +66,15 @@ L'Anti-AFK se lance depuis les *Réglages* (15 min, 30 min, 1 h ou 2 h) ; tant q
 Le bouton *Hathor* en haut de l'écran ouvre le suivi d'un site laser Hathor (Ruptura, Attritus, Lamina, Vivere…) : coche PAF-I, PAF-II, PAF-III, l'OLP puis le bunker de contrôle, et appuie sur *Laser tiré* au moment du tir. Un minuteur de 2 h démarre (le bouton du haut affiche le temps restant), avec une alerte et un bip sur l'iPad quand les premiers cailloux réapparaissent (45 min) et 5 min avant la fin. Touche l'écran une fois pour que Safari autorise le son. Le suivi est gardé par le relais : il survit à un rechargement de la page. Les durées (2 h, 45 min, 5 min) sont réglables : ce sont des valeurs de joueurs, pas des chiffres officiels.
 
 À gauche, une scène animée originale dessinée d'après les vues publiques des sites (pas d'images du jeu) : l'OLP en orbite (anneau à rayons, aiguille d'émission), les trois tours PAF dont la parabole pivote vers l'OLP quand l'étape est cochée, le bunker, sous une géante gazeuse. Une fois le bunker coché, l'émetteur de l'OLP se charge ; à *Laser tiré*, le rayon descend jusqu'au sol (impact, onde de choc, débris, poussière), puis le champ de roches reste incandescent pendant le minuteur.
+## Minage (page Minage)
+
+Pour savoir ce qu'on scanne sans rien taper : au poste de minage, le HUD affiche la signature du groupe de rochers (signature d'un rocher × nombre de rochers, ex. 4 × 4 270 = **17 080** → 4 rochers de Fer). Le relais lit ce nombre sur l'écran du PC et l'iPad affiche aussitôt le type de roche, le nombre de rochers, la composition possible (fourchettes min–max, qualité), la résistance, l'instabilité, quelques lieux où on la trouve, les meilleures raffineries et où vendre (raffiné et brut).
+
+- **Ouverture automatique** : la page s'ouvre quand tu passes en mode minage ou scan (le seul renseignement minage que donne le SDK de CIG). En *Auto*, l'écran n'est lu que dans ces modes ; *Toujours* lit dès que Star Citizen est au premier plan ; *Arrêt* coupe la lecture (la saisie manuelle reste possible).
+- **Lecture de l'écran** : capture Windows Graphics Capture de l'écran du jeu, puis OCR intégré à Windows (`Windows.Media.Ocr`), environ 2 fois par seconde, seulement quand Star Citizen est au premier plan. Seuls les nombres qui correspondent à une signature connue sont gardés (30 derniers). Rien n'est envoyé au jeu, rien n'est lu en mémoire : c'est de la lecture d'écran, comme les overlays communautaires.
+- **Plein écran** : si la capture reste noire en plein écran exclusif, passe le jeu en *Fenêtré sans bordure* (même rendu en 2560×1440).
+- **Données** : signatures et compositions viennent du [Star Citizen Wiki](https://api.star-citizen.wiki/) (données extraites du jeu, version indiquée sur la page). Une table est intégrée à l'exe ; le relais la retélécharge au plus une fois par jour (bouton ⟳) et la garde dans `staros-mining.json`. Prix et raffineries : [UEX](https://uexcorp.space/) (communautaire, mis en cache 30 min).
+- Le PC doit pouvoir joindre `api.star-citizen.wiki` et `api.uexcorp.space`.
 
 ## Modèles 3D
 
@@ -98,6 +107,7 @@ cargo test
 - Catalogue UEX : communautaire, un lieu récent peut manquer ou porter un autre nom que dans la Star Map (modifie alors la « Recherche » du favori).
 - Macro Star Map : dépend de l'interface du jeu, à recalibrer si un patch la modifie. Windows uniquement.
 - Position : noms de lieux seulement, pas de coordonnées.
+- Minage : la lecture de l'écran dépend du HUD du jeu (police, position) et n'existe que sous Windows ; un patch peut changer les signatures avant la mise à jour du wiki. La saisie manuelle et la table de référence restent disponibles.
 - Le modèle 3D est une forme stylisée originale (les assets du jeu ne peuvent pas être réutilisés).
 
 Chaque action part d'un appui volontaire du joueur ; seul l'anti-AFK, quand tu l'actives, répète l'ouverture de la mobiGlas. La télémétrie reste sur ton réseau local.

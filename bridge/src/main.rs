@@ -18,8 +18,10 @@ mod game;
 mod hathor;
 mod hub;
 mod layout;
+mod mining;
 mod model;
 mod nav;
+mod ocr;
 mod power;
 #[cfg(windows)]
 mod update;
@@ -231,6 +233,24 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
         let catalog = catalog.clone();
         tokio::spawn(async move { catalog.refresh().await });
     }
+    let mining_path = config_path.parent().map(|dir| dir.join(mining::MINING_FILE)).unwrap_or_else(|| mining::MINING_FILE.into());
+    let mining = mining::Mining::load(mining_path);
+    {
+        let mining = mining.clone();
+        tokio::spawn(async move { mining.refresh(false).await });
+    }
+    {
+        // The seat's mode (mining, scanning…) turns the screen reading on and off in auto mode.
+        let mining = mining.clone();
+        let mut snapshots = hub.snapshot.clone();
+        tokio::spawn(async move {
+            while snapshots.changed().await.is_ok() {
+                let mode = snapshots.borrow_and_update().as_deref().and_then(mining::operator_mode);
+                mining.set_operator(mode);
+            }
+        });
+    }
+    ocr::spawn(mining.clone(), args.demo || args.demo_on_foot);
     let status = hub.status.clone();
     let mut passphrase_note = None;
     let source = if args.demo || args.demo_on_foot {
@@ -265,7 +285,7 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     let bridge = Bridge { port, access_code, status, clients: clients.clone(), config_path, source, passphrase_note, update };
     let models = bridge.models_dir();
     let _ = std::fs::create_dir_all(&models);
-    let app = web::router(hub, nav, catalog, hathor, layouts, power, code_rx, update_rx, models, clients, on_show);
+    let app = web::router(hub, nav, catalog, mining, hathor, layouts, power, code_rx, update_rx, models, clients, on_show);
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await {
             tracing::error!(%error, "serveur web arrêté");

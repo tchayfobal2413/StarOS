@@ -19,6 +19,7 @@ import { PowerView, PowerContext, PowerDeck, PowerShipSetup } from './power.js';
 import { SettingsPage } from './settings.js';
 import { sweep, wave, centerOf, useTween, installTapFx } from './fx.js';
 import { Tile, ArrangedDeck, Context, Line, Segments } from './tiles.js';
+import { MiningView, MiningPage } from './mining.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
@@ -52,6 +53,16 @@ function App() {
   const toggleHathor = () => { setSettingsOpen(false); showHathor(!hathorOpen); };
   const toggleSettings = () => { if (!settingsOpen) showHathor(false); setSettingsOpen(!settingsOpen); };
   const [alert, closeAlert] = useHathorAlert(state.hathor);
+  // Opens the Mining page when the player takes the mining or scanning seat (only on the change, so
+  // the player can still leave it).
+  const seat = state.snapshot?.operatorMode ?? null;
+  const lastSeat = useRef(seat);
+  useEffect(() => {
+    const was = lastSeat.current;
+    lastSeat.current = seat;
+    const mining = (s) => s === 'mining' || s === 'scanning';
+    if (mining(seat) && !mining(was) && state.mining?.mode !== 'off') { setSettingsOpen(false); showHathor(false); choose('mining'); }
+  }, [seat]);
   const vehicle = state.snapshot?.vehicle ?? null;
   // The game sends the vehicle only while the player sits at its controls: out of it, show the character.
   const onFoot = !vehicle && !!state.snapshot?.pilot;
@@ -70,6 +81,7 @@ function App() {
     : onFoot ? html`<${CharacterViewport} key="foot" state=${state} />`
     : page === 'nav' ? html`<${StarMapView} key="nav" state=${state} connection=${connection} />`
     : page === 'power' ? html`<${PowerView} key="power" connection=${connection} power=${state.power} nav=${state.nav} />`
+    : page === 'mining' ? html`<${MiningView} key="mining" state=${state} connection=${connection} />`
     : html`<${Viewport} key="ship" state=${state} vehicle=${vehicle} />`;
   const deck = hathorOpen ? null
     : onFoot ? html`<${CharacterDeck} key="foot" state=${state} onTrigger=${trigger} onViewReset=${reset} />`
@@ -92,6 +104,10 @@ function App() {
       <${Context} key="nav">
         <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />
       <//>`
+    : page === 'mining' ? html`
+      <${Context} key="mining">
+        <${MiningPage} connection=${connection} mining=${state.mining} />
+      <//>`
     : html`<${ShipContext} key="ship" state=${state} vehicle=${vehicle} onPower=${() => choose('power')} />`;
   return html`
     <div class="app">
@@ -111,7 +127,7 @@ function App() {
 
 const PAGE_KEY = 'staros.page';
 const HATHOR_KEY = 'staros.hathorOpen';
-const PAGES = [['ship', 'Vol', 'ship'], ['power', 'Énergie', 'power'], ['nav', 'Nav', 'nav']];
+const PAGES = [['ship', 'Vol', 'ship'], ['power', 'Énergie', 'power'], ['nav', 'Nav', 'nav'], ['mining', 'Minage', 'mining']];
 
 /** The colour of the whole app follows the master mode; a ring spreads from the selector when it changes. */
 function useTone(tone) {
