@@ -61,3 +61,14 @@ export function healthColor(value) {
   const [r, g, b] = v > 0.5 ? [(1 - v) * 2 * 0.9, 0.8, 0.3 * v] : [0.9, v * 2 * 0.8, 0.05];
   return `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)})`;
 }
+
+/**
+ * Readable weapon name from the game's internal one: KLWE_LaserRepeater_S3 → "Laser Repeater S3".
+ * Names that already read well are kept.
+ */
+export function weaponName(raw) {
+  if (!raw || !raw.includes('_')) return raw;
+  const parts = raw.split('_').filter(Boolean);
+  if (parts.length > 1 && /^[A-Z0-9]{3,5}$/.test(parts[0])) parts.shift(); // manufacturer code
+  return parts.map((p) => p.replace(/([a-z])([A-Z])/g, '$1 $2')).join(' ');
+}

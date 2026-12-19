@@ -98,6 +98,8 @@ async fn run(args: Args) -> anyhow::Result<()> {
         .with_context(|| format!("le port {port} est déjà utilisé ; change port dans {}", config_path.display()))?;
 
     print_banner(port, &config.access_code, &source_label, &config_path);
+    let actions_file = config_path.with_file_name("staros-actions.txt");
+    tokio::spawn(save_action_list(hub.actions.clone(), actions_file));
     let models = config_path.parent().map(|dir| dir.join("models")).unwrap_or_else(|| "models".into());
     let _ = std::fs::create_dir_all(&models);
     println!("  Modèles 3D (.glb) : {}", models.display());
@@ -136,4 +138,24 @@ fn print_banner(port: u16, code: &str, source: &str, config_path: &std::path::Pa
     println!("  Réglages : {}", config_path.display());
     println!("  La télémétrie reste sur ton réseau local. Ferme cette fenêtre pour arrêter le relais.");
     println!();
+}
+
+/// Writes the actions the game offers to a text file next to the settings, each time the list
+/// changes: CIG doesn't document their names, and this is how to find new ones to wire up.
+async fn save_action_list(mut actions: tokio::sync::watch::Receiver<Arc<Vec<hub::ActionInfo>>>, path: PathBuf) {
+    while actions.changed().await.is_ok() {
+        let mut list = actions.borrow_and_update().as_ref().clone();
+        if list.is_empty() {
+            continue;
+        }
+        list.sort_by(|a, b| (&a.category, &a.name).cmp(&(&b.category, &b.name)));
+        let lines: Vec<String> = list
+            .iter()
+            .map(|a| format!("{}\t{}{}", a.category, a.name, if a.holdable { "\t(maintien)" } else { "" }))
+            .collect();
+        match std::fs::write(&path, lines.join("\n") + "\n") {
+            Ok(()) => tracing::info!(count = list.len(), file = %path.display(), "liste des actions du jeu enregistrée"),
+            Err(error) => tracing::warn!(%error, "impossible d'écrire la liste des actions"),
+        }
+    }
 }

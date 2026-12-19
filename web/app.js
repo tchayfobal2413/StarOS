@@ -385,7 +385,7 @@ function WeaponGrid({ weapons: w, memory }) {
         <tbody>
           ${w.list.map((x, row) => html`
             <tr class=${x.inPreset ? 'in' : ''}>
-              <td class="wname"><div><i class="dot ${status(x)}" title=${statusText[status(x)]}></i><span>${x.name}</span></div></td>
+              <td class="wname"><div><i class="dot ${status(x)}" title=${statusText[status(x)]}></i><span title=${x.name}>${F.weaponName(x.name)}</span></div></td>
               ${columns.map((i) => {
                 const g = groups[i];
                 const cls = i === w.presetIndex ? 'current' : '';
