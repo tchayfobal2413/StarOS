@@ -1,0 +1,30 @@
+name: Relais Windows
+
+on:
+  push:
+    paths: ["bridge/**", "web/**", ".github/workflows/bridge.yml"]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bridge
+      - name: Tests
+        working-directory: bridge
+        run: cargo test
+      - name: Build
+        working-directory: bridge
+        run: cargo build --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: staros-bridge-windows
+          path: bridge/target/release/staros-bridge.exe
+          if-no-files-found: error
