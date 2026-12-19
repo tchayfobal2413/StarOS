@@ -8,6 +8,7 @@
 //   node tools/asgard/export.mjs aurora2    → web/models/aurora-mk-ii.glb (tools/aurora2/aurora2.js)
 //   node tools/asgard/export.mjs pisces     → web/models/c8-pisces.glb (tools/pisces/pisces.js)
 //   node tools/asgard/export.mjs clipper    → web/models/drake-clipper.glb (tools/clipper/clipper.js)
+//   node tools/asgard/export.mjs cutlass    → web/models/drake-cutlass-black.glb (tools/cutlass/cutlass.js)
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -24,6 +25,7 @@ const SHIPS = {
   aurora2: { module: '/tools/aurora2/aurora2.js', build: 'buildAuroraMk2', file: 'aurora-mk-ii.glb' },
   pisces: { module: '/tools/pisces/pisces.js', build: 'buildC8Pisces', file: 'c8-pisces.glb' },
   clipper: { module: '/tools/clipper/clipper.js', build: 'buildClipper', file: 'drake-clipper.glb' },
+  cutlass: { module: '/tools/cutlass/cutlass.js', build: 'buildCutlassBlack', file: 'drake-cutlass-black.glb' },
 };
 const ship = SHIPS[process.argv[2] ?? 'asgard'];
 if (!ship) throw new Error(`modèle inconnu : ${process.argv[2]} (${Object.keys(SHIPS).join(', ')})`);
