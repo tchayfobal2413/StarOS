@@ -3,7 +3,7 @@ name: Relais Windows
 on:
   push:
     branches: [PROD]
-    paths: ["bridge/**", "web/**", ".github/workflows/bridge.yml"]
+    paths: ["bridge/**", "web/**", "installer/**", ".github/workflows/bridge.yml"]
   workflow_dispatch:
 
 jobs:
@@ -21,6 +21,19 @@ jobs:
       - name: Build
         working-directory: bridge
         run: cargo build --release
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $version = (Select-String -Path bridge/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          & $iscc "/DAppVersion=$version" installer\staros.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StarOS-Setup
+          path: installer/output/StarOS-Setup-*.exe
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: staros-bridge-windows

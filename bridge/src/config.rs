@@ -1,4 +1,4 @@
-//! Settings file next to the executable, and the game's own telemetry passphrase.
+//! Settings file (see `default_config_path`), and the game's own telemetry passphrase.
 
 use std::path::{Path, PathBuf};
 
@@ -77,12 +77,23 @@ pub fn new_access_code() -> String {
     format!("{:06}", rand::rng().random_range(0..1_000_000))
 }
 
-/// The settings file: next to the executable.
+/// The settings file. Next to the executable if one is already there (portable copy, or older
+/// versions). Otherwise, on Windows, in %APPDATA%\StarOS (an installed copy can't write to
+/// Program Files), and next to the executable elsewhere.
 pub fn default_config_path() -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join(CONFIG_FILE)))
-        .unwrap_or_else(|| PathBuf::from(CONFIG_FILE))
+    let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join(CONFIG_FILE)));
+    if let Some(path) = beside.as_ref().filter(|p| p.exists()) {
+        return path.clone();
+    }
+    if cfg!(windows) {
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            let dir = PathBuf::from(appdata).join("StarOS");
+            if std::fs::create_dir_all(&dir).is_ok() {
+                return dir.join(CONFIG_FILE);
+            }
+        }
+    }
+    beside.unwrap_or_else(|| PathBuf::from(CONFIG_FILE))
 }
 
 // MARK: - The game's passphrase

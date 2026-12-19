@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>StarOS</title>
+<style>
+  :root {
+    --bg: #07090d; --panel: #11161f; --line: rgba(120, 160, 220, 0.16); --text: #e6edf7; --muted: #8a97ab;
+    --accent: #4fc3ff; --green: #3ddc84; --yellow: #ffcc4d; --orange: #ff9a3d; --red: #ff5a5a; --purple: #b48cff;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font: 14px/1.4 "Segoe UI", system-ui, sans-serif; padding: 18px; display: flex; flex-direction: column; gap: 14px; user-select: none; }
+  h1, h2, p { margin: 0; }
+  button, input { font: inherit; color: inherit; }
+  .chamfer { clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); }
+
+  header { display: flex; align-items: center; gap: 12px; }
+  header svg { width: 40px; height: 40px; flex: none; }
+  header h1 { font-size: 20px; letter-spacing: 0.04em; }
+  header p { color: var(--muted); font-size: 12px; }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.22em; color: var(--accent); display: flex; align-items: center; gap: 8px; }
+  .panel h2::before { content: ''; width: 3px; height: 12px; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+  .panel h2::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(79, 195, 255, 0.4), transparent); }
+
+  .status { display: flex; align-items: center; gap: 12px; }
+  .led { width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--muted); box-shadow: 0 0 8px currentColor; color: var(--muted); }
+  .led.green { background: var(--green); color: var(--green); }
+  .led.yellow { background: var(--yellow); color: var(--yellow); animation: pulse 1.4s infinite; }
+  .led.red { background: var(--red); color: var(--red); }
+  .led.purple { background: var(--purple); color: var(--purple); }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+  .status b { font-size: 16px; display: block; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .row { display: flex; justify-content: space-between; gap: 12px; }
+
+  .connect { display: grid; grid-template-columns: 148px 1fr; gap: 14px; align-items: center; }
+  .qr { width: 148px; height: 148px; background: #fff; padding: 4px; border-radius: 6px; }
+  .qr svg { width: 100%; height: 100%; display: block; }
+  .code { font: 700 30px/1 Consolas, "Cascadia Mono", monospace; letter-spacing: 0.18em; color: var(--accent); }
+  .url { font-family: Consolas, monospace; font-size: 12px; word-break: break-all; user-select: text; color: var(--text); }
+
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn { background: rgba(79, 195, 255, 0.08); border: 1px solid rgba(79, 195, 255, 0.35); color: var(--text); padding: 8px 14px; cursor: pointer; }
+  .btn:hover { background: rgba(79, 195, 255, 0.18); }
+  .btn.primary { background: var(--accent); color: #031018; border-color: var(--accent); font-weight: 600; }
+  .btn.danger { border-color: rgba(255, 90, 90, 0.5); background: rgba(255, 90, 90, 0.08); }
+  .btn.danger:hover { background: rgba(255, 90, 90, 0.2); }
+
+  .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+  .switch input { appearance: none; width: 44px; height: 24px; border-radius: 12px; background: #2a3342; position: relative; cursor: pointer; flex: none; transition: background 0.15s; }
+  .switch input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #cfd8e6; transition: left 0.15s; }
+  .switch input:checked { background: var(--accent); }
+  .switch input:checked::after { left: 23px; background: #fff; }
+
+  details summary { cursor: pointer; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details summary h2::after { flex: 1; }
+  details summary h2 span { margin-left: auto; order: 3; transition: transform 0.2s; }
+  details[open] summary h2 span { transform: rotate(90deg); }
+  form { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  label.field input { background: #0a0e14; border: 1px solid var(--line); padding: 8px 10px; color: var(--text); user-select: text; }
+  label.field input:focus { outline: 1px solid var(--accent); }
+
+  .banner { background: rgba(255, 204, 77, 0.1); border: 1px solid rgba(255, 204, 77, 0.4); color: var(--yellow); padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .hidden { display: none !important; }
+  footer { display: flex; flex-direction: column; gap: 10px; }
+  .legal { color: var(--muted); font-size: 11px; }
+  #toast { position: fixed; left: 18px; right: 18px; bottom: 18px; background: #3a1418; border: 1px solid var(--red); color: #ffd6d6; padding: 10px 12px; }
+</style>
+</head>
+<body>
+  <header>
+    <svg viewBox="0 0 180 180" aria-hidden="true"><rect width="180" height="180" rx="40" fill="#11161f"/><path d="M90 28 L128 120 L90 104 L52 120 Z" fill="none" stroke="#4fc3ff" stroke-width="8" stroke-linejoin="round"/><circle cx="90" cy="142" r="7" fill="#4fc3ff"/></svg>
+    <div>
+      <h1>StarOS</h1>
+      <p>Relais Star Citizen → iPad · <span id="version"></span></p>
+    </div>
+  </header>
+
+  <section class="panel chamfer">
+    <h2>État</h2>
+    <div class="status">
+      <span id="led" class="led"></span>
+      <div><b id="game">…</b><span id="detail" class="muted small"></span></div>
+    </div>
+    <div class="row small"><span class="muted">iPad connectés</span><b id="clients">0</b></div>
+    <p id="passphrase" class="muted small"></p>
+  </section>
+
+  <div id="restart" class="banner hidden">
+    <span>Réglages enregistrés : redémarre StarOS pour les appliquer.</span>
+    <button class="btn primary" data-cmd="restart">Redémarrer</button>
+  </div>
+
+  <section id="connect-panel" class="panel chamfer">
+    <h2>Connecter l'iPad</h2>
+    <div class="connect">
+      <div id="qr" class="qr"></div>
+      <div>
+        <p class="muted small">Scanne le QR code avec l'appareil photo de l'iPad, puis « Ajouter à l'écran d'accueil ». Ou ouvre l'adresse et saisis le code :</p>
+        <p id="code" class="code" style="margin: 10px 0 6px"></p>
+        <p id="url" class="url"></p>
+      </div>
+    </div>
+    <div class="buttons">
+      <button class="btn" data-cmd="newCode" title="Les iPad déjà connectés le restent ; les autres devront saisir le nouveau code">Nouveau code</button>
+      <button class="btn" data-cmd="openWebApp">Ouvrir sur ce PC</button>
+    </div>
+  </section>
+
+  <section class="panel chamfer">
+    <h2>Options</h2>
+    <label class="switch">
+      <span>Démarrer avec Windows<br /><span class="muted small">StarOS se lance discrètement dans la zone de notification.</span></span>
+      <input id="autostart" type="checkbox" />
+    </label>
+  </section>
+
+  <details class="panel chamfer">
+    <summary><h2>Réglages <span>▸</span></h2></summary>
+    <form id="settings">
+      <label class="field">Port de la web app
+        <input name="port" type="number" min="1024" max="65535" required />
+      </label>
+      <label class="field">Passphrase Game Telemetry (vide = lue dans les réglages du jeu)
+        <input name="passphrase" type="password" autocomplete="off" />
+      </label>
+      <label class="field">Dossier StarCitizen (vide = recherche automatique)
+        <input name="gameFolder" type="text" placeholder="C:\Program Files\Roberts Space Industries\StarCitizen" />
+      </label>
+      <div class="buttons"><button class="btn primary" type="submit">Enregistrer</button></div>
+      <p id="config-path" class="muted small"></p>
+    </form>
+  </details>
+
+  <footer>
+    <div class="buttons">
+      <button class="btn" data-cmd="openFolder">Dossier des réglages</button>
+      <button class="btn" data-cmd="openLog">Journal</button>
+      <button class="btn danger" data-cmd="quit" title="Arrête le relais : l'iPad ne recevra plus rien">Quitter StarOS</button>
+    </div>
+    <p class="legal">Fermer cette fenêtre laisse StarOS actif dans la zone de notification (icône près de l'horloge).<br />
+      Projet non officiel, non affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games. La télémétrie reste sur ton réseau local.</p>
+  </footer>
+
+  <div id="toast" class="hidden"></div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const send = (message) => window.ipc && window.ipc.postMessage(JSON.stringify(message));
+  const GAME = {
+    connected: ['green', 'Jeu connecté'],
+    connecting: ['yellow', 'En attente du jeu'],
+    disconnected: ['yellow', 'Jeu non détecté'],
+    wrongPassphrase: ['red', 'Passphrase refusée'],
+    demo: ['purple', 'Mode démo'],
+    error: ['red', 'Relais arrêté'],
+  };
+  let editing = false;
+
+  window.render = (s) => {
+    $('version').textContent = 'v' + s.version;
+    const [led, title] = GAME[s.game] || GAME.error;
+    $('led').className = 'led ' + led;
+    $('game').textContent = title;
+    $('detail').textContent = s.detail || '';
+    $('clients').textContent = s.clients;
+    $('passphrase').textContent = s.passphraseNote || '';
+    $('connect-panel').classList.toggle('hidden', !s.url);
+    if (s.url) {
+      $('code').textContent = s.code;
+      $('url').textContent = s.url;
+      if ($('qr').dataset.url !== s.url) { $('qr').innerHTML = s.qr || ''; $('qr').dataset.url = s.url; }
+    }
+    $('autostart').checked = s.autostart;
+    $('restart').classList.toggle('hidden', !s.restartNeeded);
+    $('config-path').textContent = 'Fichier : ' + s.configPath;
+    // Don't overwrite what the player is typing.
+    if (!editing) {
+      const f = $('settings');
+      f.port.value = s.settings.port;
+      f.passphrase.value = s.settings.passphrase;
+      f.gameFolder.value = s.settings.gameFolder;
+    }
+  };
+
+  window.toast = (text) => {
+    const t = $('toast');
+    t.textContent = text;
+    t.classList.remove('hidden');
+    clearTimeout(t.timer);
+    t.timer = setTimeout(() => t.classList.add('hidden'), 6000);
+  };
+
+  document.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-cmd]');
+    if (!button) return;
+    if (button.dataset.cmd === 'newCode' && !confirm('Générer un nouveau code ? Les nouveaux appareils devront le saisir.')) return;
+    if (button.dataset.cmd === 'quit' && !confirm("Quitter StarOS ? L'iPad ne recevra plus les données du jeu.")) return;
+    send({ cmd: button.dataset.cmd });
+  });
+  $('autostart').addEventListener('change', (e) => send({ cmd: 'autostart', on: e.target.checked }));
+  const form = $('settings');
+  form.addEventListener('input', () => (editing = true));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    editing = false;
+    send({ cmd: 'saveSettings', port: Number(form.port.value), passphrase: form.passphrase.value, gameFolder: form.gameFolder.value });
+  });
+  document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, .url')) e.preventDefault(); });
+  send({ cmd: 'ready' });
+</script>
+</body>
+</html>

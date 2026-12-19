@@ -11,22 +11,24 @@
 //! - app → server: {"type":"trigger","id":n,"action":"v_...","holdMs":n?}, sent only when the player
 //!   taps a control.
 
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use axum::{
     extract::{
         ws::{Message, WebSocket},
-        Path as UrlPath, Query, State, WebSocketUpgrade,
+        ConnectInfo, Path as UrlPath, Query, State, WebSocketUpgrade,
     },
     http::{header, StatusCode, Uri},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
     Router,
 };
 use rust_embed::Embed;
 use serde::Deserialize;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::hub::{Command, Hub, TriggerReply};
 
@@ -34,20 +36,46 @@ use crate::hub::{Command, Hub, TriggerReply};
 #[folder = "../web/"]
 struct Assets;
 
+/// Called when another copy of the bridge is started on this PC: shows this one instead.
+pub type OnShow = Arc<dyn Fn() + Send + Sync>;
+
 #[derive(Clone)]
 struct AppState {
     hub: Hub,
-    access_code: Arc<str>,
+    /// Can change while running ("new code" in the desktop window).
+    access_code: watch::Receiver<Arc<str>>,
     models: Arc<PathBuf>,
+    /// Web apps connected right now.
+    clients: Arc<AtomicUsize>,
+    on_show: Option<OnShow>,
 }
 
-pub fn router(hub: Hub, access_code: String, models: PathBuf) -> Router {
+/// Serve it with `into_make_service_with_connect_info::<SocketAddr>()`.
+pub fn router(
+    hub: Hub,
+    access_code: watch::Receiver<Arc<str>>,
+    models: PathBuf,
+    clients: Arc<AtomicUsize>,
+    on_show: Option<OnShow>,
+) -> Router {
     Router::new()
         .route("/ws", get(websocket))
         .route("/models/index.json", get(model_list))
         .route("/models/{file}", get(model_file))
+        .route("/local/show", post(show))
         .fallback(static_file)
-        .with_state(AppState { hub, access_code: access_code.into(), models: Arc::new(models) })
+        .with_state(AppState { hub, access_code, models: Arc::new(models), clients, on_show })
+}
+
+/// From this PC only: another copy of the bridge asks this one to show its window, then quits.
+async fn show(State(state): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>) -> StatusCode {
+    match &state.on_show {
+        Some(on_show) if peer.ip().is_loopback() => {
+            on_show();
+            StatusCode::NO_CONTENT
+        }
+        _ => StatusCode::NOT_FOUND,
+    }
 }
 
 const MODEL_EXTENSIONS: [&str; 8] = ["glb", "gltf", "bin", "json", "png", "jpg", "jpeg", "webp"];
@@ -124,8 +152,17 @@ struct WsQuery {
 }
 
 async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, upgrade: WebSocketUpgrade) -> Response {
-    let authorized = query.k.as_deref().map(str::trim) == Some(&*state.access_code);
-    upgrade.on_upgrade(move |socket| client(socket, state.hub, authorized))
+    let code = state.access_code.borrow().clone();
+    let authorized = query.k.as_deref().map(str::trim) == Some(&*code);
+    upgrade.on_upgrade(move |socket| async move {
+        if authorized {
+            state.clients.fetch_add(1, Ordering::Relaxed);
+        }
+        client(socket, state.hub, authorized).await;
+        if authorized {
+            state.clients.fetch_sub(1, Ordering::Relaxed);
+        }
+    })
 }
 
 #[derive(Deserialize)]
