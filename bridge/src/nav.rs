@@ -516,9 +516,10 @@ mod system {
         Graphics::Gdi::ClientToScreen,
         UI::{
             Input::KeyboardAndMouse::{
-                MapVirtualKeyW, SendInput, VkKeyScanW, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
-                KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOUSEEVENTF_LEFTDOWN,
-                MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT, VK_CONTROL, VK_MENU, VK_SHIFT,
+                GetKeyState, MapVirtualKeyW, SendInput, VkKeyScanW, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE,
+                KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC,
+                MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT, VK_CAPITAL, VK_CONTROL, VK_MENU,
+                VK_SHIFT,
             },
             WindowsAndMessaging::{GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowTextW, SetCursorPos},
         },
@@ -636,6 +637,26 @@ mod system {
         Ok(())
     }
 
+    /// Types the text with Caps Lock off, then puts it back as it was. With Caps Lock on, an AZERTY
+    /// keyboard gives the digit row: "HDMS-Anderson" would come out as "HDMS6Anderson".
+    fn type_text(text: &str) -> Result<(), String> {
+        let caps = unsafe { GetKeyState(i32::from(VK_CAPITAL)) } & 1 != 0;
+        if caps {
+            press(VK_CAPITAL, &[])?;
+            sleep(Duration::from_millis(40));
+        }
+        let result = text.chars().try_for_each(|c| {
+            type_char(c)?;
+            sleep(Duration::from_millis(25));
+            Ok(())
+        });
+        if caps {
+            sleep(Duration::from_millis(40));
+            press(VK_CAPITAL, &[])?;
+        }
+        result
+    }
+
     fn click(hwnd: HWND, p: Point) -> Result<(), String> {
         let (left, top, w, h) = client_area(hwnd)?;
         let x = left + (p.x * f64::from(w)).round() as i32;
@@ -658,12 +679,7 @@ mod system {
                 Step::Key(vk) => press(*vk, &[])?,
                 Step::Click(p) => click(hwnd, *p)?,
                 Step::SelectAll => press(u16::from(b'A'), &[VK_CONTROL])?,
-                Step::Type(text) => {
-                    for c in text.chars() {
-                        type_char(c)?;
-                        sleep(Duration::from_millis(25));
-                    }
-                }
+                Step::Type(text) => type_text(text)?,
                 Step::Wait(ms) => sleep(Duration::from_millis(*ms)),
             }
         }
