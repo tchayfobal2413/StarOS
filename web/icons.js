@@ -1,0 +1,32 @@
+// Original line icons in a cockpit-display style: 24 × 24, angular strokes, drawn in currentColor.
+// (Not taken from the game: its icons aren't licensed for reuse.)
+
+import { h } from 'preact';
+import htm from 'htm';
+
+const html = htm.bind(h);
+
+const PATHS = {
+  power: 'M8 5.5 L4.5 9 V15.5 L8.5 19.5 H15.5 L19.5 15.5 V9 L16 5.5 M12 3 V11',
+  weapons: 'M12 2 V7 M12 17 V22 M2 12 H7 M17 12 H22 M12 8.5 L15.5 12 L12 15.5 L8.5 12 Z M12 11.4 V12.6',
+  shields: 'M12 2.5 L19.5 5.5 V13 L12 21.5 L4.5 13 V5.5 Z M8.5 10.5 L12 13.5 L15.5 10.5 M8.5 7.5 L12 10.5 L15.5 7.5',
+  engines: 'M8 3 H16 V7.5 L19 13 H5 L8 7.5 Z M9.5 16 L8.5 20.5 M12 16 V22 M14.5 16 L15.5 20.5',
+  doors: 'M3 21.5 V6 L6 3 H18 L21 6 V21.5 M7 21.5 V7.5 H10.8 V21.5 M13.2 21.5 V7.5 H17 V21.5 M2 21.5 H22',
+  lock: 'M5.5 11 H18.5 V21 H5.5 Z M8 11 V7 L10 4 H14 L16 7 V11 M12 14.5 V17.5',
+  unlock: 'M5.5 11 H18.5 V21 H5.5 Z M8 11 V7 L10 4 H14 L16 6 M12 14.5 V17.5',
+  gear: 'M4 3.5 H20 M12 3.5 V13 M7.5 3.5 L12 8.5 L16.5 3.5 M12 13 L9.5 18 M5.5 20.5 H13.5 M9.5 18 V20.5',
+  lights: 'M3 8.5 L9 6 V14 L3 11.5 Z M12 6.5 L21 3.5 M12 10 H21.5 M12 13.5 L21 16.5',
+  heading: 'M12 3 L17.5 20.5 L12 16.5 L6.5 20.5 Z',
+  altitude: 'M2.5 20 L9 9.5 L13 15 L16 11 L21.5 20 Z',
+  warning: 'M12 3 L22 20.5 H2 Z M12 9.5 V14.5 M12 17 V17.6',
+  ship: 'M12 2.5 L15 8 V13 L21 17 V19.5 L15 18 L13.5 21.5 H10.5 L9 18 L3 19.5 V17 L9 13 V8 Z',
+};
+
+/** <Icon name="shields" /> — an inline SVG icon, sized by CSS (1em by default). */
+export function Icon({ name, className = '' }) {
+  return html`
+    <svg class="icon ${className}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+         stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="square">
+      <path d=${PATHS[name] ?? PATHS.ship} />
+    </svg>`;
+}

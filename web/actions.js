@@ -4,13 +4,13 @@
 // which doesn't list them. The app only enables a control when the game currently offers its action.
 
 export const POWER_GROUPS = [
-  { id: 'ship', label: 'Vaisseau', icon: '⚡', on: 'v_power_set_on', off: 'v_power_set_off', toggle: 'v_power_toggle',
+  { id: 'ship', label: 'Vaisseau', icon: 'power', on: 'v_power_set_on', off: 'v_power_set_off', toggle: 'v_power_toggle',
     isOn: (p) => p.powerplants },
-  { id: 'weapons', label: 'Armes', icon: '🎯', on: 'v_power_set_weapons_on', off: 'v_power_set_weapons_off',
+  { id: 'weapons', label: 'Armes', icon: 'weapons', on: 'v_power_set_weapons_on', off: 'v_power_set_weapons_off',
     toggle: 'v_power_toggle_weapons', isOn: (p) => p.weapons },
-  { id: 'shields', label: 'Boucliers', icon: '🛡️', on: 'v_power_set_shields_on', off: 'v_power_set_shields_off',
+  { id: 'shields', label: 'Boucliers', icon: 'shields', on: 'v_power_set_shields_on', off: 'v_power_set_shields_off',
     toggle: 'v_power_toggle_shields', isOn: (p) => p.shieldGenerators && p.shieldEmitters },
-  { id: 'thrusters', label: 'Moteurs', icon: '🔥', on: 'v_power_set_thrusters_on', off: 'v_power_set_thrusters_off',
+  { id: 'thrusters', label: 'Moteurs', icon: 'engines', on: 'v_power_set_thrusters_on', off: 'v_power_set_thrusters_off',
     toggle: 'v_power_toggle_thrusters', isOn: (p) => p.engines },
 ];
 

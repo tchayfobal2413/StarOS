@@ -10,6 +10,7 @@ import * as A from './actions.js';
 import { Connection, saveAccessCode } from './connection.js';
 import { ShipScene, shieldValue } from './scene.js';
 import { modelFor } from './models.js';
+import { Icon } from './icons.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
@@ -97,7 +98,7 @@ function Banner({ state }) {
   if (state.link === 'closed') message = "Le relais ne répond pas. Vérifie qu'il tourne sur le PC et que l'iPad est sur le même réseau.";
   else if (state.status?.state === 'wrongPassphrase') message = 'Le jeu refuse la passphrase. Le relais la relit automatiquement dans les réglages du jeu ; sinon renseigne-la dans staros-bridge.toml.';
   else if (state.status?.state === 'disconnected') message = `Le relais attend le jeu (Game Telemetry activé ?). ${state.status.error ?? ''}`;
-  return message && html`<div class="banner">⚠️ ${message}</div>`;
+  return message && html`<div class="banner"><${Icon} name="warning" /> ${message}</div>`;
 }
 
 function Toast({ feedback }) {
@@ -145,7 +146,7 @@ function Viewport({ state, vehicle }) {
   return html`
     <section class="viewport">
       <div class="canvas" ref=${container}></div>
-      ${!vehicle && html`<div class="empty">🛫<br />${state.snapshot ? 'Installe-toi aux commandes de ton vaisseau' : 'En attente du jeu…'}</div>`}
+      ${!vehicle && html`<div class="empty"><${Icon} name="ship" className="big" /><br />${state.snapshot ? 'Installe-toi aux commandes de ton vaisseau' : 'En attente du jeu…'}</div>`}
       ${generic && html`<div class="generic">Modèle 3D générique (Asgard) : ${vehicle.name}</div>`}
       ${model.state === 'loading' && html`<div class="generic">Chargement du modèle 3D ${model.file}…</div>`}
       ${model.state === 'error' && html`<div class="generic warning">Impossible de charger ${model.file} : forme stylisée affichée.</div>`}
@@ -176,8 +177,8 @@ function FlightHUD({ instruments: i }) {
   return html`
     <div class="overlay hud">
       <div class="speed">${F.speed(i.speed)}</div>
-      <div>🧭 ${F.heading(i.heading)}${i.gForce != null && html` · <span class=${i.gForce > 5 ? 'orange' : ''}>${F.gForce(i.gForce)}</span>`}</div>
-      ${i.altitude != null && html`<div>⛰ ${F.distance(i.altitude)} · ${F.verticalSpeed(i.verticalSpeed)}</div>`}
+      <div><${Icon} name="heading" /> ${F.heading(i.heading)}${i.gForce != null && html` · <span class=${i.gForce > 5 ? 'orange' : ''}>${F.gForce(i.gForce)}</span>`}</div>
+      ${i.altitude != null && html`<div><${Icon} name="altitude" /> ${F.distance(i.altitude)} · ${F.verticalSpeed(i.verticalSpeed)}</div>`}
       ${(i.boostEngaged || i.boostCritical) && html`<div class=${i.boostCritical ? 'red' : 'cyan'}><b>${i.boostCritical ? 'BOOST CRITIQUE' : 'BOOST'}</b></div>`}
     </div>`;
 }
@@ -185,7 +186,7 @@ function FlightHUD({ instruments: i }) {
 function QuantumBanner({ quantum: q }) {
   return html`
     <div class="overlay quantum">
-      <div><b>✨ ${q.state === 'traveling' ? 'SAUT QUANTIQUE' : 'ALIGNEMENT QUANTIQUE'}</b>${q.destination && ` → ${q.destination}`}</div>
+      <div><b>${q.state === 'traveling' ? 'SAUT QUANTIQUE' : 'ALIGNEMENT QUANTIQUE'}</b>${q.destination && ` → ${q.destination}`}</div>
       ${q.state === 'traveling'
         ? html`<div class="eta">${q.etaSeconds != null && html`<b>${F.duration(q.etaSeconds)}</b>`} ${q.remainingDistance != null && F.distance(q.remainingDistance)}</div>`
         : html`<progress value=${q.calibration} max="1"></progress>`}
@@ -228,7 +229,7 @@ function Bar({ label, value }) {
 function SystemButton({ icon, label, on, enabled, onPress }) {
   return html`
     <button class="system ${on ? 'on' : ''} ${on == null ? 'unknown' : ''}" disabled=${!enabled} onClick=${onPress}>
-      <span class="icon">${icon}</span><span>${label}</span>
+      <${Icon} name=${icon} /><span>${label}</span>
     </button>`;
 }
 
@@ -271,12 +272,12 @@ function ControlsPanel({ vehicle: v, actions }) {
   return html`
     <${Panel} title="Commandes">
       <div class="grid">
-        <${SystemButton} icon="🚪" label=${open ? 'Fermer portes' : 'Ouvrir portes'} on=${open}
+        <${SystemButton} icon="doors" label=${open ? 'Fermer portes' : 'Ouvrir portes'} on=${open}
           enabled=${!!v?.doors && A.canUse(A.DOORS, actions)} onPress=${two(A.DOORS, open)} />
-        <${SystemButton} icon=${locked ? '🔒' : '🔓'} label=${locked ? 'Déverrouiller' : 'Verrouiller'} on=${locked}
+        <${SystemButton} icon=${locked ? 'lock' : 'unlock'} label=${locked ? 'Déverrouiller' : 'Verrouiller'} on=${locked}
           enabled=${!!v?.doors && A.canUse(A.DOOR_LOCKS, actions)} onPress=${two(A.DOOR_LOCKS, locked)} />
-        <${SystemButton} icon="🛬" label="Train" on=${gearOut} enabled=${!!v && A.canUse(A.GEAR, actions)} onPress=${two(A.GEAR, gearOut)} />
-        <${SystemButton} icon="💡" label="Lumières" on=${lights} enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />
+        <${SystemButton} icon="gear" label="Train" on=${gearOut} enabled=${!!v && A.canUse(A.GEAR, actions)} onPress=${two(A.GEAR, gearOut)} />
+        <${SystemButton} icon="lights" label="Lumières" on=${lights} enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />
       </div>
       <div class="modes">
         <span class="muted">Mode</span>
