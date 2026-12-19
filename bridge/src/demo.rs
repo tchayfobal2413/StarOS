@@ -156,6 +156,7 @@ impl Demo {
             menu_open: false,
             vehicle: Some(self.vehicle.clone()),
             seat_name: Some("Pilote".into()),
+            operator_mode: Some("flight".into()),
             pilot: Some(self.pilot.clone()),
             contract: Some(self.contract.clone()),
             weapons: Some(self.weapons.clone()),

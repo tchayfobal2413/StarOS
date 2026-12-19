@@ -1,0 +1,1314 @@
+{
+  "source": "Star Citizen Wiki",
+  "gameVersion": "4.10.3-LIVE.13165946",
+  "updatedAt": 1797722376,
+  "deposits": [
+    {
+      "name": "Beradom",
+      "signature": 4000,
+      "method": "vehicle",
+      "rarity": "",
+      "terrains": [],
+      "clusterMin": 10,
+      "clusterMax": 21,
+      "minerals": [
+        {
+          "name": "Beradom",
+          "minPercent": 50.0,
+          "maxPercent": 100.0,
+          "qualityMin": 201,
+          "qualityMax": 1000,
+          "resistance": 0.0,
+          "instability": 0.0
+        }
+      ],
+      "places": [
+        "Bloom",
+        "Fairo",
+        "Pyro I",
+        "Hurston",
+        "Cellin",
+        "Wala",
+        "Vatra",
+        "Daymar"
+      ]
+    },
+    {
+      "name": "Feynmaline",
+      "signature": 4000,
+      "method": "vehicle",
+      "rarity": "",
+      "terrains": [],
+      "clusterMin": 10,
+      "clusterMax": 25,
+      "minerals": [
+        {
+          "name": "Feynmaline",
+          "minPercent": 50.0,
+          "maxPercent": 100.0,
+          "qualityMin": 201,
+          "qualityMax": 1000,
+          "resistance": 0.0,
+          "instability": 200.0
+        }
+      ],
+      "places": [
+        "Fuego",
+        "Ignis",
+        "Pyro IV",
+        "Terminus",
+        "Aberdeen",
+        "Arial",
+        "Daymar",
+        "Magda"
+      ]
+    },
+    {
+      "name": "Glacosite",
+      "signature": 4000,
+      "method": "vehicle",
+      "rarity": "",
+      "terrains": [],
+      "clusterMin": 10,
+      "clusterMax": 21,
+      "minerals": [
+        {
+          "name": "Glacosite",
+          "minPercent": 50.0,
+          "maxPercent": 100.0,
+          "qualityMin": 201,
+          "qualityMax": 1000,
+          "resistance": 0.1,
+          "instability": 0.0
+        }
+      ],
+      "places": [
+        "Adir",
+        "Monox",
+        "Vuur",
+        "Euterpe",
+        "Calliope",
+        "Ita",
+        "Clio",
+        "Yela"
+      ]
+    },
+    {
+      "name": "Quantainium",
+      "signature": 3170,
+      "method": "ship",
+      "rarity": "legendary",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 2,
+      "clusterMax": 2,
+      "minerals": [
+        {
+          "name": "Quantainium (Raw)",
+          "minPercent": 5.7,
+          "maxPercent": 78.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": 0.95,
+          "instability": 1000.0
+        },
+        {
+          "name": "Beryl (Raw)",
+          "minPercent": 5.0,
+          "maxPercent": 10.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.65,
+          "instability": 350.0
+        }
+      ],
+      "places": [
+        "Mining Base #01K-I43",
+        "Mining Base #0YX-O7Z",
+        "Mining Base #1XA-3GI",
+        "Mining Base #365-YNZ",
+        "Mining Base #4PI-3YY",
+        "Mining Base #4R0-NVX",
+        "Mining Base #51F-OGH",
+        "Mining Base #5U5-TLC"
+      ]
+    },
+    {
+      "name": "Stileron",
+      "signature": 3185,
+      "method": "ship",
+      "rarity": "legendary",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 2,
+      "clusterMax": 2,
+      "minerals": [
+        {
+          "name": "Stileron (Ore)",
+          "minPercent": 9.7,
+          "maxPercent": 74.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": 0.6,
+          "instability": 870.0
+        },
+        {
+          "name": "Taranite (Raw)",
+          "minPercent": 5.0,
+          "maxPercent": 10.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.5,
+          "instability": 700.0
+        }
+      ],
+      "places": [
+        "Akiro Cluster",
+        "RMB-ALME",
+        "RMB-ARID",
+        "RMB-AXIL",
+        "RMB-BALE",
+        "RMB-BALM",
+        "RMB-BASK",
+        "RMB-BORS"
+      ]
+    },
+    {
+      "name": "Savrilium",
+      "signature": 3200,
+      "method": "ship",
+      "rarity": "legendary",
+      "terrains": [
+        "asteroid"
+      ],
+      "clusterMin": 2,
+      "clusterMax": 2,
+      "minerals": [
+        {
+          "name": "Savrilium (Ore)",
+          "minPercent": 9.7,
+          "maxPercent": 74.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": 0.95,
+          "instability": 1000.0
+        },
+        {
+          "name": "Gold (Ore)",
+          "minPercent": 5.0,
+          "maxPercent": 10.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.5,
+          "instability": 550.0
+        }
+      ],
+      "places": [
+        "Glaciem Ring",
+        "Keeger Belt"
+      ]
+    },
+    {
+      "name": "Ouratite",
+      "signature": 3370,
+      "method": "ship",
+      "rarity": "epic",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 2,
+      "clusterMax": 3,
+      "minerals": [
+        {
+          "name": "Raw Ouratite",
+          "minPercent": 2.82,
+          "maxPercent": 83.18,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": 0.6,
+          "instability": 600.0
+        },
+        {
+          "name": "Agricium (Ore)",
+          "minPercent": 5.0,
+          "maxPercent": 10.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.5,
+          "instability": 350.0
+        }
+      ],
+      "places": [
+        "Terminus",
+        "Aberdeen",
+        "Arial",
+        "Hurston"
+      ]
+    },
+    {
+      "name": "Riccite",
+      "signature": 3385,
+      "method": "ship",
+      "rarity": "epic",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 2,
+      "clusterMax": 3,
+      "minerals": [
+        {
+          "name": "Riccite (Ore)",
+          "minPercent": 9.7,
+          "maxPercent": 74.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": 0.95,
+          "instability": 850.0
+        },
+        {
+          "name": "Laranite (Raw)",
+          "minPercent": 5.0,
+          "maxPercent": 10.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.5,
+          "instability": 400.0
+        }
+      ],
+      "places": [
+        "Akiro Cluster",
+        "RMB-ALME",
+        "RMB-ARID",
+        "RMB-AXIL",
+        "RMB-BALE",
+        "RMB-BALM",
+        "RMB-BASK",
+        "RMB-BORS"
+      ]
+    },
+    {
+      "name": "Lindinium",
+      "signature": 3400,
+      "method": "ship",
+      "rarity": "epic",
+      "terrains": [
+        "asteroid"
+      ],
+      "clusterMin": 2,
+      "clusterMax": 3,
+      "minerals": [
+        {
+          "name": "Lindinium (Ore)",
+          "minPercent": 9.7,
+          "maxPercent": 74.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": 0.95,
+          "instability": 1000.0
+        },
+        {
+          "name": "Tungsten (Ore)",
+          "minPercent": 5.0,
+          "maxPercent": 10.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": -0.4,
+          "instability": 0.0
+        }
+      ],
+      "places": [
+        "Glaciem Ring",
+        "Keeger Belt"
+      ]
+    },
+    {
+      "name": "Beryl",
+      "signature": 3540,
+      "method": "ship",
+      "rarity": "rare",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 2,
+      "clusterMax": 4,
+      "minerals": [
+        {
+          "name": "Beryl (Raw)",
+          "minPercent": 5.7,
+          "maxPercent": 88.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": 0.65,
+          "instability": 350.0
+        }
+      ],
+      "places": [
+        "ARC L3",
+        "CRU L5",
+        "MIC L4",
+        "Mining Base #01K-I43",
+        "Mining Base #0YX-O7Z",
+        "Mining Base #1XA-3GI",
+        "Mining Base #365-YNZ",
+        "Mining Base #4PI-3YY"
+      ]
+    },
+    {
+      "name": "Taranite",
+      "signature": 3555,
+      "method": "ship",
+      "rarity": "rare",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 2,
+      "clusterMax": 4,
+      "minerals": [
+        {
+          "name": "Taranite (Raw)",
+          "minPercent": 5.7,
+          "maxPercent": 88.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": 0.5,
+          "instability": 700.0
+        }
+      ],
+      "places": [
+        "ARC L1",
+        "ARC L2",
+        "ARC L4",
+        "HUR L2",
+        "PYR6 L1",
+        "PYR6 L2",
+        "PYR6 L3",
+        "PYR6 L4"
+      ]
+    },
+    {
+      "name": "Borase",
+      "signature": 3570,
+      "method": "ship",
+      "rarity": "rare",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 2,
+      "clusterMax": 4,
+      "minerals": [
+        {
+          "name": "Borase (Ore)",
+          "minPercent": 9.7,
+          "maxPercent": 74.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": 0.3,
+          "instability": 40.0
+        },
+        {
+          "name": "Gold (Ore)",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.5,
+          "instability": 550.0
+        },
+        {
+          "name": "Bexalite (Raw)",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.6,
+          "instability": 600.0
+        }
+      ],
+      "places": [
+        "HUR L1",
+        "HUR L4",
+        "PYR5 L1",
+        "PYR5 L2",
+        "PYR5 L3",
+        "PYR5 L4",
+        "PYR5 L5",
+        "Pyro IV"
+      ]
+    },
+    {
+      "name": "Gold",
+      "signature": 3585,
+      "method": "ship",
+      "rarity": "rare",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 2,
+      "clusterMax": 4,
+      "minerals": [
+        {
+          "name": "Gold (Ore)",
+          "minPercent": 5.7,
+          "maxPercent": 78.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": 0.5,
+          "instability": 550.0
+        },
+        {
+          "name": "Borase (Ore)",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.3,
+          "instability": 40.0
+        },
+        {
+          "name": "Bexalite (Raw)",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.6,
+          "instability": 600.0
+        }
+      ],
+      "places": [
+        "ARC L5",
+        "CRU L4",
+        "MIC L3",
+        "PYR3 L1",
+        "PYR3 L2",
+        "PYR3 L3",
+        "PYR3 L4",
+        "PYR3 L5"
+      ]
+    },
+    {
+      "name": "Bexalite",
+      "signature": 3600,
+      "method": "ship",
+      "rarity": "rare",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 2,
+      "clusterMax": 4,
+      "minerals": [
+        {
+          "name": "Bexalite (Raw)",
+          "minPercent": 5.7,
+          "maxPercent": 78.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": 0.6,
+          "instability": 600.0
+        },
+        {
+          "name": "Borase (Ore)",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.3,
+          "instability": 40.0
+        },
+        {
+          "name": "Gold (Ore)",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.5,
+          "instability": 550.0
+        }
+      ],
+      "places": [
+        "CRU L1",
+        "CRU L2",
+        "Glaciem Ring",
+        "HUR L3",
+        "Keeger Belt",
+        "PYR1 L1",
+        "PYR1 L2",
+        "PYR1 L3"
+      ]
+    },
+    {
+      "name": "Laranite",
+      "signature": 3825,
+      "method": "ship",
+      "rarity": "uncommon",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 3,
+      "clusterMax": 5,
+      "minerals": [
+        {
+          "name": "Laranite (Raw)",
+          "minPercent": 5.7,
+          "maxPercent": 78.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": 0.5,
+          "instability": 400.0
+        },
+        {
+          "name": "Tungsten (Ore)",
+          "minPercent": 5.0,
+          "maxPercent": 10.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": -0.4,
+          "instability": 0.0
+        }
+      ],
+      "places": [
+        "HUR L1",
+        "HUR L4",
+        "Pyro IV",
+        "Wala",
+        "Lyria"
+      ]
+    },
+    {
+      "name": "Aslarite",
+      "signature": 3840,
+      "method": "ship",
+      "rarity": "uncommon",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 3,
+      "clusterMax": 5,
+      "minerals": [
+        {
+          "name": "Aslarite (Raw)",
+          "minPercent": 2.82,
+          "maxPercent": 83.18,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": 0.5,
+          "instability": 700.0
+        },
+        {
+          "name": "Titanium (Ore)",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.1,
+          "instability": 0.0
+        },
+        {
+          "name": "Agricium (Ore)",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.5,
+          "instability": 350.0
+        }
+      ],
+      "places": [
+        "ARC L5",
+        "CRU L4",
+        "MIC L3",
+        "PYR6 L1",
+        "PYR6 L2",
+        "PYR6 L3",
+        "PYR6 L4",
+        "PYR6 L5"
+      ]
+    },
+    {
+      "name": "Titanium",
+      "signature": 3855,
+      "method": "ship",
+      "rarity": "uncommon",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 3,
+      "clusterMax": 5,
+      "minerals": [
+        {
+          "name": "Titanium (Ore)",
+          "minPercent": 9.7,
+          "maxPercent": 74.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": 0.1,
+          "instability": 0.0
+        },
+        {
+          "name": "Agricium (Ore)",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.5,
+          "instability": 350.0
+        },
+        {
+          "name": "Aslarite (Raw)",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.5,
+          "instability": 700.0
+        }
+      ],
+      "places": [
+        "CRU L1",
+        "CRU L2",
+        "HUR L3",
+        "PYR5 L1",
+        "PYR5 L2",
+        "PYR5 L3",
+        "PYR5 L4",
+        "PYR5 L5"
+      ]
+    },
+    {
+      "name": "Tungsten",
+      "signature": 3870,
+      "method": "ship",
+      "rarity": "uncommon",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 3,
+      "clusterMax": 5,
+      "minerals": [
+        {
+          "name": "Tungsten (Ore)",
+          "minPercent": 9.7,
+          "maxPercent": 74.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": -0.4,
+          "instability": 0.0
+        },
+        {
+          "name": "Laranite (Raw)",
+          "minPercent": 5.0,
+          "maxPercent": 10.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.5,
+          "instability": 400.0
+        }
+      ],
+      "places": [
+        "ARC L1",
+        "ARC L2",
+        "ARC L4",
+        "HUR L2",
+        "PYR3 L1",
+        "PYR3 L2",
+        "PYR3 L3",
+        "PYR3 L4"
+      ]
+    },
+    {
+      "name": "Agricium",
+      "signature": 3885,
+      "method": "ship",
+      "rarity": "uncommon",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 3,
+      "clusterMax": 5,
+      "minerals": [
+        {
+          "name": "Agricium (Ore)",
+          "minPercent": 9.7,
+          "maxPercent": 74.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": 0.5,
+          "instability": 350.0
+        },
+        {
+          "name": "Aslarite (Raw)",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.5,
+          "instability": 700.0
+        },
+        {
+          "name": "Titanium (Ore)",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.1,
+          "instability": 0.0
+        }
+      ],
+      "places": [
+        "ARC L3",
+        "CRU L5",
+        "MIC L4",
+        "Cellin",
+        "Daymar",
+        "PYR1 L1",
+        "PYR1 L2",
+        "PYR1 L3"
+      ]
+    },
+    {
+      "name": "Torite",
+      "signature": 3900,
+      "method": "ship",
+      "rarity": "uncommon",
+      "terrains": [
+        "asteroid"
+      ],
+      "clusterMin": 3,
+      "clusterMax": 5,
+      "minerals": [
+        {
+          "name": "Torite (Ore)",
+          "minPercent": 9.7,
+          "maxPercent": 84.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": 0.25,
+          "instability": 550.0
+        }
+      ],
+      "places": [
+        "Akiro Cluster",
+        "Glaciem Ring",
+        "Keeger Belt",
+        "RMB-ALME",
+        "RMB-ARID",
+        "RMB-AXIL",
+        "RMB-BALE",
+        "RMB-BALM"
+      ]
+    },
+    {
+      "name": "Hephaestanite",
+      "signature": 4180,
+      "method": "ship",
+      "rarity": "common",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 4,
+      "clusterMax": 6,
+      "minerals": [
+        {
+          "name": "Hephaestanite (R)",
+          "minPercent": 2.82,
+          "maxPercent": 83.18,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": -0.3,
+          "instability": 400.0
+        },
+        {
+          "name": "Quartz (Raw)",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": -0.7,
+          "instability": 50.0
+        },
+        {
+          "name": "Raw Silicon",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": -0.2,
+          "instability": 50.0
+        }
+      ],
+      "places": [
+        "CRU L3",
+        "HUR L5",
+        "MIC L1",
+        "MIC L2",
+        "MIC L5",
+        "ARC L1",
+        "ARC L2",
+        "ARC L4"
+      ]
+    },
+    {
+      "name": "Tin",
+      "signature": 4195,
+      "method": "ship",
+      "rarity": "common",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 4,
+      "clusterMax": 6,
+      "minerals": [
+        {
+          "name": "Tin (Ore)",
+          "minPercent": 9.7,
+          "maxPercent": 74.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": -0.2,
+          "instability": 0.0
+        },
+        {
+          "name": "Copper (Ore)",
+          "minPercent": 5.0,
+          "maxPercent": 10.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": -0.7,
+          "instability": 50.0
+        }
+      ],
+      "places": [
+        "RMB-ALME",
+        "RMB-ARID",
+        "RMB-AXIL",
+        "RMB-BALE",
+        "RMB-BALM",
+        "RMB-BASK",
+        "RMB-BORS",
+        "RMB-BUCK"
+      ]
+    },
+    {
+      "name": "Quartz",
+      "signature": 4210,
+      "method": "ship",
+      "rarity": "common",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 4,
+      "clusterMax": 6,
+      "minerals": [
+        {
+          "name": "Quartz (Raw)",
+          "minPercent": 5.7,
+          "maxPercent": 78.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": -0.7,
+          "instability": 50.0
+        },
+        {
+          "name": "Raw Silicon",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": -0.2,
+          "instability": 50.0
+        },
+        {
+          "name": "Hephaestanite (R)",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": -0.3,
+          "instability": 400.0
+        }
+      ],
+      "places": [
+        "RMB-ALME",
+        "RMB-ARID",
+        "RMB-AXIL",
+        "RMB-BALE",
+        "RMB-BALM",
+        "RMB-BASK",
+        "RMB-BORS",
+        "RMB-BUCK"
+      ]
+    },
+    {
+      "name": "Corundum",
+      "signature": 4225,
+      "method": "ship",
+      "rarity": "common",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 4,
+      "clusterMax": 6,
+      "minerals": [
+        {
+          "name": "Corundum (Raw)",
+          "minPercent": 5.7,
+          "maxPercent": 78.3,
+          "qualityMin": 501,
+          "qualityMax": 1000,
+          "resistance": 0.1,
+          "instability": 50.0
+        },
+        {
+          "name": "Aluminum (Ore)",
+          "minPercent": 5.0,
+          "maxPercent": 10.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": -0.4,
+          "instability": 0.0
+        }
+      ],
+      "places": [
+        "CRU L3",
+        "HUR L5",
+        "MIC L1",
+        "MIC L2",
+        "MIC L5",
+        "ARC L1",
+        "ARC L2",
+        "ARC L4"
+      ]
+    },
+    {
+      "name": "Copper",
+      "signature": 4240,
+      "method": "ship",
+      "rarity": "common",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 4,
+      "clusterMax": 6,
+      "minerals": [
+        {
+          "name": "Copper (Ore)",
+          "minPercent": 5.7,
+          "maxPercent": 78.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": -0.7,
+          "instability": 50.0
+        },
+        {
+          "name": "Tin (Ore)",
+          "minPercent": 5.0,
+          "maxPercent": 10.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": -0.2,
+          "instability": 0.0
+        }
+      ],
+      "places": [
+        "PYR1 L1",
+        "PYR1 L2",
+        "PYR1 L3",
+        "PYR1 L4",
+        "PYR1 L5",
+        "PYR2 L1",
+        "PYR2 L2",
+        "PYR2 L3"
+      ]
+    },
+    {
+      "name": "Silicon",
+      "signature": 4255,
+      "method": "ship",
+      "rarity": "common",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 4,
+      "clusterMax": 6,
+      "minerals": [
+        {
+          "name": "Raw Silicon",
+          "minPercent": 5.7,
+          "maxPercent": 78.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": -0.2,
+          "instability": 50.0
+        },
+        {
+          "name": "Hephaestanite (R)",
+          "minPercent": 2.0,
+          "maxPercent": 5.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": -0.3,
+          "instability": 400.0
+        }
+      ],
+      "places": [
+        "PYR5 L1",
+        "PYR5 L2",
+        "PYR5 L3",
+        "PYR5 L4",
+        "PYR5 L5",
+        "PYR6 L1",
+        "PYR6 L2",
+        "PYR6 L3"
+      ]
+    },
+    {
+      "name": "Iron",
+      "signature": 4270,
+      "method": "ship",
+      "rarity": "common",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 4,
+      "clusterMax": 6,
+      "minerals": [
+        {
+          "name": "Iron (Ore)",
+          "minPercent": 9.7,
+          "maxPercent": 84.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": -0.4,
+          "instability": 50.0
+        }
+      ],
+      "places": [
+        "PYR1 L1",
+        "PYR1 L2",
+        "PYR1 L3",
+        "PYR1 L4",
+        "PYR1 L5",
+        "PYR2 L1",
+        "PYR2 L2",
+        "PYR2 L3"
+      ]
+    },
+    {
+      "name": "Aluminum",
+      "signature": 4285,
+      "method": "ship",
+      "rarity": "common",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 4,
+      "clusterMax": 6,
+      "minerals": [
+        {
+          "name": "Aluminum (Ore)",
+          "minPercent": 2.82,
+          "maxPercent": 83.18,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": -0.4,
+          "instability": 0.0
+        },
+        {
+          "name": "Corundum (Raw)",
+          "minPercent": 5.0,
+          "maxPercent": 10.0,
+          "qualityMin": 395,
+          "qualityMax": 789,
+          "resistance": 0.1,
+          "instability": 50.0
+        }
+      ],
+      "places": [
+        "CRU L3",
+        "HUR L5",
+        "MIC L1",
+        "MIC L2",
+        "MIC L5",
+        "Keeger Belt",
+        "HUR L1",
+        "HUR L4"
+      ]
+    },
+    {
+      "name": "Ice",
+      "signature": 4300,
+      "method": "ship",
+      "rarity": "common",
+      "terrains": [
+        "asteroid",
+        "surface"
+      ],
+      "clusterMin": 4,
+      "clusterMax": 6,
+      "minerals": [
+        {
+          "name": "Raw Ice",
+          "minPercent": 9.7,
+          "maxPercent": 84.3,
+          "qualityMin": 245,
+          "qualityMax": 1000,
+          "resistance": -0.5,
+          "instability": 0.0
+        }
+      ],
+      "places": [
+        "PYR5 L1",
+        "PYR5 L2",
+        "PYR5 L3",
+        "PYR5 L4",
+        "PYR5 L5",
+        "PYR6 L1",
+        "PYR6 L2",
+        "PYR6 L3"
+      ]
+    },
+    {
+      "name": "Aphorite",
+      "signature": 3000,
+      "method": "fps",
+      "rarity": "",
+      "terrains": [],
+      "clusterMin": 0,
+      "clusterMax": 21,
+      "minerals": [
+        {
+          "name": "Aphorite",
+          "minPercent": 50.0,
+          "maxPercent": 100.0,
+          "qualityMin": 201,
+          "qualityMax": 1000,
+          "resistance": 0.0,
+          "instability": 0.0
+        }
+      ],
+      "places": [
+        "Bloom",
+        "Calliope",
+        "Clio",
+        "Euterpe",
+        "Fuego",
+        "Lyria",
+        "Terminus",
+        "Wala"
+      ]
+    },
+    {
+      "name": "Dolivine",
+      "signature": 3000,
+      "method": "fps",
+      "rarity": "",
+      "terrains": [],
+      "clusterMin": 0,
+      "clusterMax": 21,
+      "minerals": [
+        {
+          "name": "Dolivine",
+          "minPercent": 50.0,
+          "maxPercent": 100.0,
+          "qualityMin": 201,
+          "qualityMax": 1000,
+          "resistance": 0.1,
+          "instability": 0.0
+        }
+      ],
+      "places": [
+        "Bloom",
+        "Calliope",
+        "Clio",
+        "Euterpe",
+        "Fuego",
+        "Lyria",
+        "Terminus",
+        "Wala"
+      ]
+    },
+    {
+      "name": "Hadanite",
+      "signature": 3000,
+      "method": "fps",
+      "rarity": "",
+      "terrains": [],
+      "clusterMin": 0,
+      "clusterMax": 25,
+      "minerals": [
+        {
+          "name": "Hadanite",
+          "minPercent": 50.0,
+          "maxPercent": 100.0,
+          "qualityMin": 201,
+          "qualityMax": 1000,
+          "resistance": 0.0,
+          "instability": 200.0
+        }
+      ],
+      "places": [
+        "Aberdeen",
+        "Adair's Retreat",
+        "Adir",
+        "Arial",
+        "Ashland",
+        "Cellin",
+        "Daymar",
+        "Derelict Outpost"
+      ]
+    },
+    {
+      "name": "Janalite",
+      "signature": 3000,
+      "method": "fps",
+      "rarity": "",
+      "terrains": [],
+      "clusterMin": 0,
+      "clusterMax": 25,
+      "minerals": [
+        {
+          "name": "Janalite",
+          "minPercent": 50.0,
+          "maxPercent": 100.0,
+          "qualityMin": 201,
+          "qualityMax": 1000,
+          "resistance": 0.3,
+          "instability": 300.0
+        }
+      ],
+      "places": [
+        "Adair's Retreat",
+        "Ashland",
+        "Bloom",
+        "Calliope",
+        "Clio",
+        "Derelict Outpost",
+        "Dunboro",
+        "Euterpe"
+      ]
+    }
+  ]
+}

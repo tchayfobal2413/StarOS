@@ -15,7 +15,12 @@
 //!   {"type":"navSettings","id":n,"openKey":"F2","routeKey":"R","closeAfter":bool,"slowness":1.0},
 //!   {"type":"navCalibrate","id":n,"point":"search"|"result"},
 //!   {"type":"navGoPlace","id":n,"node":"st4"} (a catalog place), {"type":"catalogRefresh","id":n};
-//!   each answered by a result.
+//!   Mining: {"type":"miningMode","id":n,"mode":"auto"|"on"|"off"}, {"type":"miningClear","id":n},
+//!   {"type":"miningRefresh","id":n}; each answered by a result.
+//!   {"type":"miningMarket","id":n,"mineral":"Quantainium"} is answered by
+//!   {"type":"miningMarket","id":n,"data":Market|null,"error":string|null} (UEX prices, see mining.rs).
+//! Mining status (seat, readings read on screen, table) comes as {"type":"mining","data":...}; the
+//! signature table itself is at /mining.json.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -37,6 +42,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::{
     catalog,
     hub::{Command, Hub, TriggerReply},
+    mining::{Mining, Mode},
     nav::{DestinationIn, Nav},
 };
 
@@ -49,18 +55,27 @@ struct AppState {
     hub: Hub,
     nav: Arc<Nav>,
     catalog: Arc<catalog::Store>,
+    mining: Arc<Mining>,
     access_code: Arc<str>,
     models: Arc<PathBuf>,
 }
 
-pub fn router(hub: Hub, nav: Arc<Nav>, catalog: Arc<catalog::Store>, access_code: String, models: PathBuf) -> Router {
+pub fn router(
+    hub: Hub,
+    nav: Arc<Nav>,
+    catalog: Arc<catalog::Store>,
+    mining: Arc<Mining>,
+    access_code: String,
+    models: PathBuf,
+) -> Router {
     Router::new()
         .route("/ws", get(websocket))
         .route("/catalog.json", get(catalog_file))
+        .route("/mining.json", get(mining_file))
         .route("/models/index.json", get(model_list))
         .route("/models/{file}", get(model_file))
         .fallback(static_file)
-        .with_state(AppState { hub, nav, catalog, access_code: access_code.into(), models: Arc::new(models) })
+        .with_state(AppState { hub, nav, catalog, mining, access_code: access_code.into(), models: Arc::new(models) })
 }
 
 const MODEL_EXTENSIONS: [&str; 8] = ["glb", "gltf", "bin", "json", "png", "jpg", "jpeg", "webp"];
@@ -124,6 +139,12 @@ async fn catalog_file(State(state): State<AppState>) -> Response {
     ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-cache")], json.to_string()).into_response()
 }
 
+/// Public game data (Star Citizen Wiki): the mining signatures.
+async fn mining_file(State(state): State<AppState>) -> Response {
+    let json = state.mining.json();
+    ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-cache")], json.to_string()).into_response()
+}
+
 async fn static_file(uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
     let path = if path.is_empty() { "index.html" } else { path };
@@ -144,7 +165,7 @@ struct WsQuery {
 
 async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, upgrade: WebSocketUpgrade) -> Response {
     let authorized = query.k.as_deref().map(str::trim) == Some(&*state.access_code);
-    upgrade.on_upgrade(move |socket| client(socket, state.hub, state.nav, state.catalog, authorized))
+    upgrade.on_upgrade(move |socket| client(socket, state, authorized))
 }
 
 #[derive(Deserialize)]
@@ -159,13 +180,18 @@ enum Incoming {
     NavCalibrate { id: u64, point: String },
     NavGoPlace { id: u64, node: String },
     CatalogRefresh { id: u64 },
+    MiningMode { id: u64, mode: Mode },
+    MiningClear { id: u64 },
+    MiningRefresh { id: u64 },
+    MiningMarket { id: u64, mineral: String },
 }
 
 fn text(value: serde_json::Value) -> Message {
     Message::Text(value.to_string().into())
 }
 
-async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, catalog: Arc<catalog::Store>, authorized: bool) {
+async fn client(mut socket: WebSocket, state: AppState, authorized: bool) {
+    let AppState { mut hub, nav, catalog, mining, .. } = state;
     if !authorized {
         let _ = socket.send(text(serde_json::json!({ "type": "auth", "ok": false }))).await;
         let _ = socket.send(Message::Close(None)).await;
@@ -174,6 +200,7 @@ async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, catalog: Arc
     tracing::info!("web app connected");
     let mut nav_state = nav.subscribe();
     let mut catalog_state = catalog.subscribe();
+    let mut mining_state = mining.subscribe();
 
     // First messages: current state.
     let hello = [
@@ -183,6 +210,7 @@ async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, catalog: Arc
         snapshot_message(hub.snapshot.borrow_and_update().clone()),
         Message::Text(nav_state.borrow_and_update().as_ref().into()),
         Message::Text(catalog_state.borrow_and_update().as_ref().into()),
+        Message::Text(mining_state.borrow_and_update().as_ref().into()),
     ];
     for message in hello {
         if socket.send(message).await.is_err() {
@@ -191,6 +219,7 @@ async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, catalog: Arc
     }
 
     let (replies_tx, mut replies) = mpsc::channel::<(u64, TriggerReply)>(16);
+    let (others_tx, mut others) = mpsc::channel::<serde_json::Value>(8);
     loop {
         let outgoing = tokio::select! {
             changed = hub.snapshot.changed() => {
@@ -209,6 +238,11 @@ async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, catalog: Arc
                 if changed.is_err() { break; }
                 Message::Text(catalog_state.borrow_and_update().as_ref().into())
             }
+            changed = mining_state.changed() => {
+                if changed.is_err() { break; }
+                Message::Text(mining_state.borrow_and_update().as_ref().into())
+            }
+            Some(message) = others.recv() => text(message),
             changed = nav_state.changed() => {
                 if changed.is_err() { break; }
                 Message::Text(nav_state.borrow_and_update().as_ref().into())
@@ -219,7 +253,7 @@ async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, catalog: Arc
             incoming = socket.recv() => {
                 match incoming {
                     Some(Ok(Message::Text(body))) => {
-                        handle(&body, &hub, &nav, &catalog, &replies_tx).await;
+                        handle(&body, &hub, &nav, &catalog, &mining, &replies_tx, &others_tx).await;
                         continue;
                     }
                     Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
@@ -251,14 +285,29 @@ async fn handle(
     hub: &Hub,
     nav: &Arc<Nav>,
     catalog: &Arc<catalog::Store>,
+    mining: &Arc<Mining>,
     replies: &mpsc::Sender<(u64, TriggerReply)>,
+    others: &mpsc::Sender<serde_json::Value>,
 ) {
     let (id, action, hold_ms) = match serde_json::from_str::<Incoming>(body) {
         Ok(Incoming::Trigger { id, action, hold_ms }) => (id, action, hold_ms),
+        Ok(Incoming::MiningMarket { id, mineral }) => {
+            let mining = mining.clone();
+            let others = others.clone();
+            tokio::spawn(async move {
+                let message = match mining.market(&mineral).await {
+                    Ok(market) => serde_json::json!({ "type": "miningMarket", "id": id, "data": market, "error": null }),
+                    Err(error) => serde_json::json!({ "type": "miningMarket", "id": id, "data": null, "error": error }),
+                };
+                let _ = others.send(message).await;
+            });
+            return;
+        }
         Ok(other) => {
             // Destination messages: answered in the background (a macro takes a few seconds).
             let nav = nav.clone();
             let catalog = catalog.clone();
+            let mining = mining.clone();
             let replies = replies.clone();
             tokio::spawn(async move {
                 let (id, reply) = match other {
@@ -276,7 +325,19 @@ async fn handle(
                         catalog.refresh().await;
                         (id, TriggerReply::new("ok", ""))
                     }
-                    Incoming::Trigger { .. } => unreachable!(),
+                    Incoming::MiningMode { id, mode } => {
+                        mining.set_mode(mode);
+                        (id, TriggerReply::new("ok", ""))
+                    }
+                    Incoming::MiningClear { id } => {
+                        mining.clear_readings();
+                        (id, TriggerReply::new("ok", ""))
+                    }
+                    Incoming::MiningRefresh { id } => {
+                        mining.refresh(true).await;
+                        (id, TriggerReply::new("ok", ""))
+                    }
+                    Incoming::Trigger { .. } | Incoming::MiningMarket { .. } => unreachable!(),
                 };
                 let _ = replies.send((id, reply)).await;
             });

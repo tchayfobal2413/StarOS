@@ -14,6 +14,7 @@ import { Icon } from './icons.js';
 import { loadGroups, learnGroup, groupCount } from './presets.js';
 import { NavPage } from './nav.js';
 import { StarMapView } from './mapview.js';
+import { MiningView, MiningPage } from './mining.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
@@ -33,6 +34,16 @@ function App() {
     setPage(id);
     try { localStorage.setItem(PAGE_KEY, id); } catch { /* private browsing */ }
   };
+  // Opens the Mining page when the player takes the mining or scanning seat (only on the change, so
+  // the player can still leave it).
+  const seat = state.snapshot?.operatorMode ?? null;
+  const lastSeat = useRef(seat);
+  useEffect(() => {
+    const was = lastSeat.current;
+    lastSeat.current = seat;
+    const mining = (s) => s === 'mining' || s === 'scanning';
+    if (mining(seat) && !mining(was) && state.mining?.mode !== 'off') choose('mining');
+  }, [seat]);
   if (state.link === 'needCode') return html`<${CodeScreen} />`;
   const vehicle = state.snapshot?.vehicle ?? null;
   return html`
@@ -40,8 +51,8 @@ function App() {
       <${TopBar} state=${state} />
       <${Banner} state=${state} />
       <main>
-        ${page === 'nav'
-          ? html`<${StarMapView} state=${state} connection=${connection} />`
+        ${page === 'nav' ? html`<${StarMapView} state=${state} connection=${connection} />`
+          : page === 'mining' ? html`<${MiningView} state=${state} connection=${connection} />`
           : html`<${Viewport} state=${state} vehicle=${vehicle} />`}
         <${Sidebar} state=${state} vehicle=${vehicle} page=${page} choose=${choose} />
       </main>
@@ -50,7 +61,7 @@ function App() {
 }
 
 const PAGE_KEY = 'staros.page';
-const PAGES = [['ship', 'Vaisseau', 'ship'], ['weapons', 'Armes', 'weapons'], ['nav', 'Nav', 'nav']];
+const PAGES = [['ship', 'Vaisseau', 'ship'], ['weapons', 'Armes', 'weapons'], ['nav', 'Nav', 'nav'], ['mining', 'Minage', 'mining']];
 
 /** Right column: one page at a time, so each control gets room and nothing needs scrolling. */
 function Sidebar({ state, vehicle, page, choose }) {
@@ -70,7 +81,9 @@ function Sidebar({ state, vehicle, page, choose }) {
           <${PowerPanel} vehicle=${vehicle} actions=${actions} />
           <${ControlsPanel} vehicle=${vehicle} actions=${actions} />`
         : page === 'nav' ? html`
-          <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />` : html`
+          <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />`
+        : page === 'mining' ? html`
+          <${MiningPage} connection=${connection} mining=${state.mining} />` : html`
           <${WeaponsPanel} weapons=${state.snapshot?.weapons ?? null} vehicle=${vehicle} actions=${actions} />`}
         <p class="legal">Projet non officiel, non affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
       </div>

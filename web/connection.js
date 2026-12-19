@@ -30,10 +30,11 @@ export function saveAccessCode(code) {
  * - feedback: {text, isError, id} after an action, or null
  * - nav: destination shortcuts and Star Map macro state (see bridge/src/nav.rs), or null
  * - catalog: Star Map catalog status ({state, count, updatedAt, error}); the list is at /catalog.json
+ * - mining: screen reading status, signatures read and table status (see bridge/src/mining.rs), or null
  */
 export class Connection {
   constructor() {
-    this.state = { link: 'connecting', status: null, actions: new Set(), snapshot: null, feedback: null, nav: null, catalog: null };
+    this.state = { link: 'connecting', status: null, actions: new Set(), snapshot: null, feedback: null, nav: null, catalog: null, mining: null };
     this.listeners = new Set();
     this.pending = new Map();
     this.nextId = 1;
@@ -104,6 +105,15 @@ export class Connection {
       case 'catalog':
         this.set({ catalog: message.data });
         break;
+      case 'mining':
+        this.set({ mining: message.data });
+        break;
+      case 'miningMarket': {
+        const resolve = this.pending.get(message.id);
+        this.pending.delete(message.id);
+        resolve?.(message);
+        break;
+      }
       case 'result': {
         const resolve = this.pending.get(message.id);
         this.pending.delete(message.id);
@@ -149,6 +159,16 @@ export class Connection {
     if (result.outcome !== 'ok') this.showFeedback(result.message || explain(result.outcome, ''), true);
     else if (success) this.showFeedback(result.message || success, false);
     return result;
+  }
+
+  /** Asks the bridge for data (no game action); resolves with the whole reply, or null when offline. */
+  async ask(type, payload) {
+    if (this.socket?.readyState !== WebSocket.OPEN) return null;
+    const id = this.nextId++;
+    const reply = new Promise((resolve) => this.pending.set(id, resolve));
+    this.socket.send(JSON.stringify({ type, id, ...payload }));
+    const result = await reply;
+    return result?.type === 'miningMarket' ? result : null;
   }
 
   showFeedback(text, isError) {

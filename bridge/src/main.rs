@@ -8,8 +8,10 @@ mod config;
 mod demo;
 mod game;
 mod hub;
+mod mining;
 mod model;
 mod nav;
+mod ocr;
 mod web;
 
 use std::{net::SocketAddr, path::PathBuf, sync::Arc};
@@ -79,6 +81,24 @@ async fn run(args: Args) -> anyhow::Result<()> {
         let catalog = catalog.clone();
         tokio::spawn(async move { catalog.refresh().await });
     }
+    let mining_path = config_path.parent().map(|dir| dir.join(mining::MINING_FILE)).unwrap_or_else(|| mining::MINING_FILE.into());
+    let mining = mining::Mining::load(mining_path);
+    {
+        let mining = mining.clone();
+        tokio::spawn(async move { mining.refresh(false).await });
+    }
+    {
+        // The seat's mode (mining, scanning…) turns the screen reading on and off in auto mode.
+        let mining = mining.clone();
+        let mut snapshots = hub.snapshot.clone();
+        tokio::spawn(async move {
+            while snapshots.changed().await.is_ok() {
+                let mode = snapshots.borrow_and_update().as_deref().and_then(mining::operator_mode);
+                mining.set_operator(mode);
+            }
+        });
+    }
+    ocr::spawn(mining.clone(), args.demo);
     let source_label = if args.demo {
         tokio::spawn(demo::run(publisher, nav.route()));
         "démo (Asgard simulé)".to_owned()
@@ -112,7 +132,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
     let _ = std::fs::create_dir_all(&models);
     println!("  Modèles 3D (.glb) : {}", models.display());
     println!();
-    axum::serve(listener, web::router(hub, nav, catalog, config.access_code.clone(), models)).await?;
+    axum::serve(listener, web::router(hub, nav, catalog, mining, config.access_code.clone(), models)).await?;
     Ok(())
 }
 

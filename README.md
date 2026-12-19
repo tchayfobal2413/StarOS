@@ -30,6 +30,16 @@ Un appui sur une destination (Everus Harbor, Port Tressler…) trace la route da
 
 ⚠️ Cette macro sort du cadre de la licence du SDK (commandes non documentées, entrées simulées). Elle reste déclenchée uniquement par un appui volontaire, mais à utiliser en connaissance de cause.
 
+## Minage (page Minage)
+
+Pour savoir ce qu'on scanne sans rien taper : au poste de minage, le HUD affiche la signature du groupe de rochers (signature d'un rocher × nombre de rochers, ex. 4 × 4 270 = **17 080** → 4 rochers de Fer). Le relais lit ce nombre sur l'écran du PC et l'iPad affiche aussitôt le type de roche, le nombre de rochers, la composition possible (fourchettes min–max, qualité), la résistance, l'instabilité, quelques lieux où on la trouve, les meilleures raffineries et où vendre (raffiné et brut).
+
+- **Ouverture automatique** : la page s'ouvre quand tu passes en mode minage ou scan (le seul renseignement minage que donne le SDK de CIG). En *Auto*, l'écran n'est lu que dans ces modes ; *Toujours* lit dès que Star Citizen est au premier plan ; *Arrêt* coupe la lecture (la saisie manuelle reste possible).
+- **Lecture de l'écran** : capture Windows Graphics Capture de l'écran du jeu, puis OCR intégré à Windows (`Windows.Media.Ocr`), environ 2 fois par seconde, seulement quand Star Citizen est au premier plan. Seuls les nombres qui correspondent à une signature connue sont gardés (30 derniers). Rien n'est envoyé au jeu, rien n'est lu en mémoire : c'est de la lecture d'écran, comme les overlays communautaires.
+- **Plein écran** : si la capture reste noire en plein écran exclusif, passe le jeu en *Fenêtré sans bordure* (même rendu en 2560×1440).
+- **Données** : signatures et compositions viennent du [Star Citizen Wiki](https://api.star-citizen.wiki/) (données extraites du jeu, version indiquée sur la page). Une table est intégrée à l'exe ; le relais la retélécharge au plus une fois par jour (bouton ⟳) et la garde dans `staros-mining.json`. Prix et raffineries : [UEX](https://uexcorp.space/) (communautaire, mis en cache 30 min).
+- Le PC doit pouvoir joindre `api.star-citizen.wiki` et `api.uexcorp.space`.
+
 ## Modèles 3D
 
 L'Asgard est fourni : un modèle low-poly original (`web/models/anvil-asgard.glb`, environ 700 Ko, texture de panneaux incluse), modélisé à partir des vues publiques du wiki Star Citizen par `tools/asgard/asgard.js` (`node tools/asgard/export.mjs` pour le régénérer). Rampe, train et réacteurs sont animés. Pour les autres vaisseaux, la web app affiche une forme stylisée. Pour un vrai modèle, pose un fichier `.glb` (ou `.gltf`) dans le dossier `models` à côté de l'exe, nommé d'après le vaisseau : `anvil-asgard.glb`, `asgard.glb`, `aegis-gladius.glb`… Il s'affiche quand tu es aux commandes de ce vaisseau.
@@ -59,6 +69,7 @@ cargo test
 - Catalogue UEX : communautaire, un lieu récent peut manquer ou porter un autre nom que dans la Star Map (modifie alors la « Recherche » du favori).
 - Macro Star Map : dépend de l'interface du jeu, à recalibrer si un patch la modifie. Windows uniquement.
 - Position : noms de lieux seulement, pas de coordonnées.
+- Minage : la lecture de l'écran dépend du HUD du jeu (police, position) et n'existe que sous Windows ; un patch peut changer les signatures avant la mise à jour du wiki. La saisie manuelle et la table de référence restent disponibles.
 - Le modèle 3D est une forme stylisée originale (les assets du jeu ne peuvent pas être réutilisés).
 
 Chaque action part d'un appui volontaire du joueur ; rien n'est automatisé. La télémétrie reste sur ton réseau local.
