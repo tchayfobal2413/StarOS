@@ -9,6 +9,7 @@
 // No terminal window for the Windows app (release builds; `--console` attaches to the caller's).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod catalog;
 mod config;
 mod demo;
 #[cfg(windows)]
@@ -185,6 +186,12 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     let (publisher, hub) = hub::channel();
     let nav_path = config_path.parent().map(|dir| dir.join(nav::NAV_FILE)).unwrap_or_else(|| nav::NAV_FILE.into());
     let nav = nav::Nav::load(nav_path, nav::Driver::for_mode(args.demo || args.demo_on_foot));
+    let catalog_path = config_path.parent().map(|dir| dir.join(catalog::CATALOG_FILE)).unwrap_or_else(|| catalog::CATALOG_FILE.into());
+    let catalog = catalog::Store::load(catalog_path);
+    {
+        let catalog = catalog.clone();
+        tokio::spawn(async move { catalog.refresh().await });
+    }
     let status = hub.status.clone();
     let mut passphrase_note = None;
     let source = if args.demo || args.demo_on_foot {
@@ -218,7 +225,7 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     let bridge = Bridge { port, access_code, status, clients: clients.clone(), config_path, source, passphrase_note };
     let models = bridge.models_dir();
     let _ = std::fs::create_dir_all(&models);
-    let app = web::router(hub, nav, code_rx, models, clients, on_show);
+    let app = web::router(hub, nav, catalog, code_rx, models, clients, on_show);
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await {
             tracing::error!(%error, "serveur web arrêté");

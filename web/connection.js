@@ -29,10 +29,11 @@ export function saveAccessCode(code) {
  * - snapshot: the latest frame (see bridge/src/model.rs), or null
  * - feedback: {text, isError, id} after an action, or null
  * - nav: destination shortcuts and Star Map macro state (see bridge/src/nav.rs), or null
+ * - catalog: Star Map catalog status ({state, count, updatedAt, error}); the list is at /catalog.json
  */
 export class Connection {
   constructor() {
-    this.state = { link: 'connecting', status: null, actions: new Set(), snapshot: null, feedback: null, nav: null };
+    this.state = { link: 'connecting', status: null, actions: new Set(), snapshot: null, feedback: null, nav: null, catalog: null };
     this.listeners = new Set();
     this.pending = new Map();
     this.nextId = 1;
@@ -102,6 +103,9 @@ export class Connection {
         break;
       case 'nav':
         this.set({ nav: message.data });
+        break;
+      case 'catalog':
+        this.set({ catalog: message.data });
         break;
       case 'result': {
         const resolve = this.pending.get(message.id);

@@ -1,7 +1,8 @@
 //! Web server: serves the web app (embedded in the executable) and relays telemetry over a WebSocket.
 //!
 //! WebSocket protocol, JSON text messages:
-//! - server → app: {"type":"auth","ok":bool}, {"type":"status","data":Status},
+//! - server → app: {"type":"auth","ok":bool}, {"type":"status","data":Status}, {"type":"catalog","data":...}
+//!   (Star Map catalog status; the catalog itself is at /catalog.json, see catalog.rs),
 //!   {"type":"actions","data":[ActionInfo]}, {"type":"snapshot","data":Snapshot|null},
 //!   {"type":"result","id":n,"data":TriggerReply}, {"type":"nav","data":...} (destinations, see nav.rs)
 //! The models/ folder next to the executable is served at /models/ (list at /models/index.json), so
@@ -12,7 +13,9 @@
 //!   taps a control. Destinations: {"type":"navGo","id":n,"destination":"d1"} (plots the route),
 //!   {"type":"navSave","id":n,"destinations":[{id?,name,query}]},
 //!   {"type":"navSettings","id":n,"openKey":"F2","routeKey":"R","closeAfter":bool,"slowness":1.0},
-//!   {"type":"navCalibrate","id":n,"point":"search"|"result"}; each answered by a result.
+//!   {"type":"navCalibrate","id":n,"point":"search"|"result"},
+//!   {"type":"navGoPlace","id":n,"node":"st4"} (a catalog place), {"type":"catalogRefresh","id":n};
+//!   each answered by a result.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -34,6 +37,7 @@ use serde::Deserialize;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::{
+    catalog,
     hub::{Command, Hub, TriggerReply},
     nav::{DestinationIn, Nav},
 };
@@ -49,6 +53,7 @@ pub type OnShow = Arc<dyn Fn() + Send + Sync>;
 struct AppState {
     hub: Hub,
     nav: Arc<Nav>,
+    catalog: Arc<catalog::Store>,
     /// Can change while running ("new code" in the desktop window).
     access_code: watch::Receiver<Arc<str>>,
     models: Arc<PathBuf>,
@@ -61,6 +66,7 @@ struct AppState {
 pub fn router(
     hub: Hub,
     nav: Arc<Nav>,
+    catalog: Arc<catalog::Store>,
     access_code: watch::Receiver<Arc<str>>,
     models: PathBuf,
     clients: Arc<AtomicUsize>,
@@ -68,11 +74,12 @@ pub fn router(
 ) -> Router {
     Router::new()
         .route("/ws", get(websocket))
+        .route("/catalog.json", get(catalog_file))
         .route("/models/index.json", get(model_list))
         .route("/models/{file}", get(model_file))
         .route("/local/show", post(show))
         .fallback(static_file)
-        .with_state(AppState { hub, nav, access_code, models: Arc::new(models), clients, on_show })
+        .with_state(AppState { hub, nav, catalog, access_code, models: Arc::new(models), clients, on_show })
 }
 
 /// From this PC only: another copy of the bridge asks this one to show its window, then quits.
@@ -141,6 +148,12 @@ async fn model_file(State(state): State<AppState>, UrlPath(file): UrlPath<String
     }
 }
 
+/// Public game data (UEX), so served like the web app's own files.
+async fn catalog_file(State(state): State<AppState>) -> Response {
+    let json = state.catalog.json();
+    ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-cache")], json.to_string()).into_response()
+}
+
 async fn static_file(uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
     let path = if path.is_empty() { "index.html" } else { path };
@@ -166,7 +179,7 @@ async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, 
         if authorized {
             state.clients.fetch_add(1, Ordering::Relaxed);
         }
-        client(socket, state.hub, state.nav, authorized).await;
+        client(socket, state.hub, state.nav, state.catalog, authorized).await;
         if authorized {
             state.clients.fetch_sub(1, Ordering::Relaxed);
         }
@@ -183,13 +196,15 @@ enum Incoming {
     #[serde(rename_all = "camelCase")]
     NavSettings { id: u64, open_key: String, route_key: String, close_after: bool, slowness: f64 },
     NavCalibrate { id: u64, point: String },
+    NavGoPlace { id: u64, node: String },
+    CatalogRefresh { id: u64 },
 }
 
 fn text(value: serde_json::Value) -> Message {
     Message::Text(value.to_string().into())
 }
 
-async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, authorized: bool) {
+async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, catalog: Arc<catalog::Store>, authorized: bool) {
     if !authorized {
         let _ = socket.send(text(serde_json::json!({ "type": "auth", "ok": false }))).await;
         let _ = socket.send(Message::Close(None)).await;
@@ -197,6 +212,7 @@ async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, authorized: 
     }
     tracing::info!("web app connected");
     let mut nav_state = nav.subscribe();
+    let mut catalog_state = catalog.subscribe();
 
     // First messages: current state.
     let hello = [
@@ -205,6 +221,7 @@ async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, authorized: 
         text(serde_json::json!({ "type": "actions", "data": **hub.actions.borrow_and_update() })),
         snapshot_message(hub.snapshot.borrow_and_update().clone()),
         Message::Text(nav_state.borrow_and_update().as_ref().into()),
+        Message::Text(catalog_state.borrow_and_update().as_ref().into()),
     ];
     for message in hello {
         if socket.send(message).await.is_err() {
@@ -227,6 +244,10 @@ async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, authorized: 
                 if changed.is_err() { break; }
                 text(serde_json::json!({ "type": "actions", "data": **hub.actions.borrow_and_update() }))
             }
+            changed = catalog_state.changed() => {
+                if changed.is_err() { break; }
+                Message::Text(catalog_state.borrow_and_update().as_ref().into())
+            }
             changed = nav_state.changed() => {
                 if changed.is_err() { break; }
                 Message::Text(nav_state.borrow_and_update().as_ref().into())
@@ -237,7 +258,7 @@ async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, authorized: 
             incoming = socket.recv() => {
                 match incoming {
                     Some(Ok(Message::Text(body))) => {
-                        handle(&body, &hub, &nav, &replies_tx).await;
+                        handle(&body, &hub, &nav, &catalog, &replies_tx).await;
                         continue;
                     }
                     Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
@@ -264,12 +285,19 @@ fn is_action_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 96 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
-async fn handle(body: &str, hub: &Hub, nav: &Arc<Nav>, replies: &mpsc::Sender<(u64, TriggerReply)>) {
+async fn handle(
+    body: &str,
+    hub: &Hub,
+    nav: &Arc<Nav>,
+    catalog: &Arc<catalog::Store>,
+    replies: &mpsc::Sender<(u64, TriggerReply)>,
+) {
     let (id, action, hold_ms) = match serde_json::from_str::<Incoming>(body) {
         Ok(Incoming::Trigger { id, action, hold_ms }) => (id, action, hold_ms),
         Ok(other) => {
             // Destination messages: answered in the background (a macro takes a few seconds).
             let nav = nav.clone();
+            let catalog = catalog.clone();
             let replies = replies.clone();
             tokio::spawn(async move {
                 let (id, reply) = match other {
@@ -279,6 +307,14 @@ async fn handle(body: &str, hub: &Hub, nav: &Arc<Nav>, replies: &mpsc::Sender<(u
                         (id, nav.save_settings(open_key, route_key, close_after, slowness))
                     }
                     Incoming::NavCalibrate { id, point } => (id, nav.calibrate(&point).await),
+                    Incoming::NavGoPlace { id, node } => match catalog.find(&node) {
+                        Some(place) => (id, nav.go_to(&place.name, &place.name).await),
+                        None => (id, TriggerReply::new("notAllowed", "Lieu absent du catalogue")),
+                    },
+                    Incoming::CatalogRefresh { id } => {
+                        catalog.refresh().await;
+                        (id, TriggerReply::new("ok", ""))
+                    }
                     Incoming::Trigger { .. } => unreachable!(),
                 };
                 let _ = replies.send((id, reply)).await;

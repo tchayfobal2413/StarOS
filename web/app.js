@@ -14,6 +14,7 @@ import { Icon } from './icons.js';
 import { loadGroups, learnGroup, groupCount } from './presets.js';
 import { CharacterViewport, CharacterSidebar } from './character.js';
 import { NavPage } from './nav.js';
+import { StarMapView } from './mapview.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
@@ -28,6 +29,11 @@ function useConnection() {
 
 function App() {
   const state = useConnection();
+  const [page, setPage] = useState(() => localStorage.getItem(PAGE_KEY) ?? 'ship');
+  const choose = (id) => {
+    setPage(id);
+    try { localStorage.setItem(PAGE_KEY, id); } catch { /* private browsing */ }
+  };
   if (state.link === 'needCode') return html`<${CodeScreen} />`;
   const vehicle = state.snapshot?.vehicle ?? null;
   // The game sends the vehicle only while the player sits at its controls: out of it, show the character.
@@ -42,8 +48,10 @@ function App() {
           <${CharacterSidebar} state=${state} onTrigger=${(action) => connection.trigger(action)} />
         </main>` : html`
         <main>
-          <${Viewport} state=${state} vehicle=${vehicle} />
-          <${Sidebar} state=${state} vehicle=${vehicle} />
+          ${page === 'nav'
+            ? html`<${StarMapView} state=${state} connection=${connection} />`
+            : html`<${Viewport} state=${state} vehicle=${vehicle} />`}
+          <${Sidebar} state=${state} vehicle=${vehicle} page=${page} choose=${choose} />
         </main>`}
       <${Toast} feedback=${state.feedback} />
     </div>`;
@@ -53,12 +61,7 @@ const PAGE_KEY = 'staros.page';
 const PAGES = [['ship', 'Vaisseau', 'ship'], ['weapons', 'Armes', 'weapons'], ['nav', 'Nav', 'nav']];
 
 /** Right column: one page at a time, so each control gets room and nothing needs scrolling. */
-function Sidebar({ state, vehicle }) {
-  const [page, setPage] = useState(() => localStorage.getItem(PAGE_KEY) ?? 'ship');
-  const choose = (id) => {
-    setPage(id);
-    try { localStorage.setItem(PAGE_KEY, id); } catch { /* private browsing */ }
-  };
+function Sidebar({ state, vehicle, page, choose }) {
   const { actions } = state;
   return html`
     <aside>
@@ -75,7 +78,7 @@ function Sidebar({ state, vehicle }) {
           <${PowerPanel} vehicle=${vehicle} actions=${actions} />
           <${ControlsPanel} vehicle=${vehicle} actions=${actions} />`
         : page === 'nav' ? html`
-          <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} />` : html`
+          <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />` : html`
           <${WeaponsPanel} weapons=${state.snapshot?.weapons ?? null} vehicle=${vehicle} actions=${actions} />`}
         <p class="legal">Projet non officiel, non affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
       </div>

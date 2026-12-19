@@ -23,7 +23,9 @@ Version portable : `staros-bridge.exe` (artefact *staros-bridge-windows*) foncti
 
 Un appui sur une destination (Everus Harbor, Port Tressler…) trace la route dans la Star Map du jeu. Le SDK de CIG n'a pas de commande pour ça : le relais rejoue donc tes propres gestes sur le PC (touche Star Map, recherche, premier résultat, touche R) via les entrées clavier/souris de Windows.
 
-- La liste se gère depuis l'iPad (ajouter, renommer, réordonner, supprimer). Elle est enregistrée dans `staros-nav.json`, dans le dossier des réglages. Le champ « Recherche » est le texte tapé dans la Star Map ; vide, c'est le nom qui est utilisé.
+- **Star Map** : un explorateur Système › Planète › Lune › Lieu (villes, stations, avant-postes, points d'intérêt) avec recherche, alimenté par l'[API UEX](https://uexcorp.space/api/documentation/) (données communautaires, libres d'usage). Le relais télécharge le catalogue au démarrage (bouton ⟳ pour l'actualiser) et le garde dans `staros-catalog.json` pour fonctionner hors ligne. Le PC doit pouvoir joindre `api.uexcorp.uk` ou `api.uexcorp.space`.
+- **Carte 3D animée** : sur la page Nav, la vue 3D du vaisseau laisse place à une Star Map originale (pas celle du jeu), synchronisée avec l'explorateur : l'univers et ses voies de saut, puis chaque système (étoile, planètes sur leurs orbites, stations aux points de Lagrange L1–L5, portails, ceinture d'Aaron Halo), puis chaque planète ou lune (surface qui tourne, lunes, stations en orbite, villes, avant-postes et points d'intérêt). Toucher une planète zoome dedans, toucher un lieu ouvre sa fiche (route, favori) et le surligne dans la liste ; « Vous êtes ici » et la destination quantum sont marqués, avec la route entre les deux. UEX ne donne pas de coordonnées : orbites, textures et emplacements sont **schématiques** (seuls la hiérarchie et l'ordre depuis l'étoile sont réels). ❚❚ fige les orbites, ⌖ recentre.
+- **Favoris** : l'étoile d'un lieu le place en haut de la page Nav (un appui trace la route) ; l'étoile d'un dossier (planète, lune…) en fait un raccourci qui l'ouvre dans l'explorateur. Les favoris se renomment, se réordonnent et se suppriment depuis l'iPad ; ils sont enregistrés dans `staros-nav.json`, dans le dossier des réglages. Le champ « Recherche » d'un favori est le texte tapé dans la Star Map (vide = le nom).
 - Configuration guidée : à la première ouverture de la page Nav, un assistant en 2 étapes demande de placer la souris sur le champ de recherche de la Star Map, puis sur le premier résultat (*Capturer la position* sur l'iPad). L'itinéraire est ensuite lancé par la touche *Set Route* du jeu (R par défaut). Les positions sont relatives à la fenêtre du jeu ; l'assistant se relance depuis les réglages.
 - Star Citizen doit être au premier plan : la macro s'arrête dès qu'une autre fenêtre prend le focus. Si un clic tombe à côté, recalibre ou passe la vitesse en « Lente ».
 - Les touches Star Map (F2) et itinéraire (R), la vitesse et la fermeture de la carte à la fin se règlent dans *Réglages de la macro Star Map*.
@@ -58,6 +60,7 @@ cargo test
 
 - L'énergie se pilote en marche/arrêt par système : le jeu n'expose pas la répartition fine.
 - Une seule commande pour toutes les portes.
+- Catalogue UEX : communautaire, un lieu récent peut manquer ou porter un autre nom que dans la Star Map (modifie alors la « Recherche » du favori).
 - Macro Star Map : dépend de l'interface du jeu, à recalibrer si un patch la modifie. Windows uniquement.
 - Position : noms de lieux seulement, pas de coordonnées.
 - Le modèle 3D est une forme stylisée originale (les assets du jeu ne peuvent pas être réutilisés).
