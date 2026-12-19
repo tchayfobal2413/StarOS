@@ -67,7 +67,7 @@ function Sidebar({ state, vehicle }) {
           <${PowerPanel} vehicle=${vehicle} actions=${actions} />
           <${ControlsPanel} vehicle=${vehicle} actions=${actions} />`
         : page === 'nav' ? html`
-          <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} />` : html`
+          <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />` : html`
           <${WeaponsPanel} weapons=${state.snapshot?.weapons ?? null} vehicle=${vehicle} actions=${actions} />`}
         <p class="legal">Projet non officiel, non affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
       </div>

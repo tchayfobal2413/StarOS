@@ -3,6 +3,7 @@
 //!
 //! Unofficial and independent: not affiliated with, endorsed or supported by Cloud Imperium Games.
 
+mod catalog;
 mod config;
 mod demo;
 mod game;
@@ -72,6 +73,12 @@ async fn run(args: Args) -> anyhow::Result<()> {
     let (publisher, hub) = hub::channel();
     let nav_path = config_path.parent().map(|dir| dir.join(nav::NAV_FILE)).unwrap_or_else(|| nav::NAV_FILE.into());
     let nav = nav::Nav::load(nav_path, nav::Driver::for_mode(args.demo));
+    let catalog_path = config_path.parent().map(|dir| dir.join(catalog::CATALOG_FILE)).unwrap_or_else(|| catalog::CATALOG_FILE.into());
+    let catalog = catalog::Store::load(catalog_path);
+    {
+        let catalog = catalog.clone();
+        tokio::spawn(async move { catalog.refresh().await });
+    }
     let source_label = if args.demo {
         tokio::spawn(demo::run(publisher, nav.route()));
         "démo (Asgard simulé)".to_owned()
@@ -105,7 +112,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
     let _ = std::fs::create_dir_all(&models);
     println!("  Modèles 3D (.glb) : {}", models.display());
     println!();
-    axum::serve(listener, web::router(hub, nav, config.access_code.clone(), models)).await?;
+    axum::serve(listener, web::router(hub, nav, catalog, config.access_code.clone(), models)).await?;
     Ok(())
 }
 

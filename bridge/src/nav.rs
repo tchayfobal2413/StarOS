@@ -41,6 +41,12 @@ pub struct Destination {
     /// Text typed in the Star Map search; empty = the name.
     #[serde(default)]
     pub query: String,
+    /// The Star Map catalog entry this favorite points to (see catalog.rs), if any.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub node: String,
+    /// A favorite folder (system, planet, moon...): opens it in the explorer instead of plotting.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub folder: bool,
 }
 
 impl Destination {
@@ -119,7 +125,13 @@ impl Default for NavFile {
             destinations: starters
                 .iter()
                 .enumerate()
-                .map(|(i, (name, query))| Destination { id: format!("d{}", i + 1), name: (*name).into(), query: (*query).into() })
+                .map(|(i, (name, query))| Destination {
+                    id: format!("d{}", i + 1),
+                    name: (*name).into(),
+                    query: (*query).into(),
+                    node: String::new(),
+                    folder: false,
+                })
                 .collect(),
             settings: MacroSettings::default(),
         }
@@ -136,6 +148,16 @@ pub struct DestinationIn {
     pub name: String,
     #[serde(default)]
     pub query: String,
+    #[serde(default)]
+    pub node: String,
+    #[serde(default)]
+    pub folder: bool,
+}
+
+/// A catalog id: kind letters then digits (s68, st1, i40).
+pub fn is_node_id(id: &str) -> bool {
+    let digits = id.trim_start_matches(|c: char| c.is_ascii_lowercase());
+    id.len() <= 16 && digits.len() < id.len() && !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
 }
 
 fn clean(text: &str, max: usize) -> Result<String, String> {
@@ -172,6 +194,13 @@ pub fn validate(list: Vec<DestinationIn>) -> Result<Vec<Destination>, String> {
             return Err("Une destination n'a pas de nom".into());
         }
         let query = clean(&item.query, MAX_QUERY)?;
+        let node = item.node.trim().to_owned();
+        if !node.is_empty() && !is_node_id(&node) {
+            return Err("Lieu du catalogue invalide".into());
+        }
+        if item.folder && node.is_empty() {
+            return Err("Un dossier favori doit venir du catalogue".into());
+        }
         let id = id.unwrap_or_else(|| loop {
             let candidate = format!("d{next}");
             next += 1;
@@ -179,7 +208,7 @@ pub fn validate(list: Vec<DestinationIn>) -> Result<Vec<Destination>, String> {
                 break candidate;
             }
         });
-        out.push(Destination { id, name, query });
+        out.push(Destination { id, name, query, node, folder: item.folder });
     }
     Ok(out)
 }
@@ -429,15 +458,26 @@ impl Nav {
         }
     }
 
-    /// Plots the route to one destination. One macro at a time.
+    /// Plots the route to one favorite. One macro at a time.
     pub async fn go(self: &Arc<Self>, id: &str) -> TriggerReply {
-        let (name, steps, title) = {
+        let found = {
             let data = self.data.lock().unwrap();
-            let Some(destination) = data.destinations.iter().find(|d| d.id == id) else {
-                return TriggerReply::new("notAllowed", "Destination inconnue");
-            };
-            match plan(&data.settings, destination.search_text()) {
-                Ok(steps) => (destination.name.clone(), steps, data.settings.window_title.clone()),
+            data.destinations.iter().find(|d| d.id == id).cloned()
+        };
+        match found {
+            None => TriggerReply::new("notAllowed", "Destination inconnue"),
+            Some(d) if d.folder => TriggerReply::new("notAllowed", "C'est un dossier : ouvre-le pour choisir un lieu"),
+            Some(d) => self.go_to(&d.name, d.search_text()).await,
+        }
+    }
+
+    /// Plots the route to a place by name (a favorite, or a place picked in the catalog).
+    pub async fn go_to(self: &Arc<Self>, name: &str, query: &str) -> TriggerReply {
+        let name = name.to_owned();
+        let (steps, title) = {
+            let data = self.data.lock().unwrap();
+            match plan(&data.settings, query) {
+                Ok(steps) => (steps, data.settings.window_title.clone()),
                 Err(message) => return TriggerReply::new("notAllowed", message),
             }
         };
@@ -651,7 +691,18 @@ mod tests {
     use super::*;
 
     fn input(id: Option<&str>, name: &str) -> DestinationIn {
-        DestinationIn { id: id.map(Into::into), name: name.into(), query: String::new() }
+        DestinationIn { id: id.map(Into::into), name: name.into(), query: String::new(), node: String::new(), folder: false }
+    }
+
+    #[test]
+    fn favorites_from_the_catalog() {
+        assert!(is_node_id("st12") && is_node_id("s68") && is_node_id("i3"));
+        assert!(!is_node_id("12") && !is_node_id("st") && !is_node_id("../x") && !is_node_id("S1"));
+        let folder = DestinationIn { folder: true, node: "p116".into(), ..input(None, "Hurston") };
+        let list = validate(vec![folder]).unwrap();
+        assert!(list[0].folder && list[0].node == "p116");
+        assert!(validate(vec![DestinationIn { folder: true, ..input(None, "X") }]).is_err(), "folder needs a node");
+        assert!(validate(vec![DestinationIn { node: "x/1".into(), ..input(None, "X") }]).is_err());
     }
 
     #[test]
@@ -668,7 +719,7 @@ mod tests {
     #[test]
     fn validates_the_list() {
         let list = validate(vec![input(Some("d1"), " Everus Harbor "), input(None, "Lorville"), input(Some("d1"), "Area18")]).unwrap();
-        assert_eq!(list[0], Destination { id: "d1".into(), name: "Everus Harbor".into(), query: String::new() });
+        assert_eq!(list[0], Destination { id: "d1".into(), name: "Everus Harbor".into(), query: String::new(), node: String::new(), folder: false });
         let ids: Vec<_> = list.iter().map(|d| d.id.as_str()).collect();
         assert_eq!(ids.len(), 3);
         assert!(ids[1] != ids[0] && ids[2] != ids[0] && ids[2] != ids[1], "unique ids: {ids:?}");
@@ -726,7 +777,7 @@ mod tests {
 
     #[test]
     fn search_text_defaults_to_the_name() {
-        let d = Destination { id: "d1".into(), name: "Everus Harbor".into(), query: " ".into() };
+        let d = Destination { id: "d1".into(), name: "Everus Harbor".into(), query: " ".into(), node: String::new(), folder: false };
         assert_eq!(d.search_text(), "Everus Harbor");
         let d = Destination { query: "Everus".into(), ..d };
         assert_eq!(d.search_text(), "Everus");
