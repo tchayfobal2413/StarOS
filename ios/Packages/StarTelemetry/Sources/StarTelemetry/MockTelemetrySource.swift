@@ -6,6 +6,9 @@ import Foundation
 public actor MockTelemetrySource: TelemetrySource {
     private var state: VehicleSnapshot
     private var sequence: UInt64 = 0
+    private var pilot = MockTelemetrySource.demoPilot
+    /// Ticks since takeoff, to run a demo quantum jump.
+    private var airborneTicks = 0
     private let interval: Duration
     private let streams = TaskBag()
 
@@ -31,10 +34,35 @@ public actor MockTelemetrySource: TelemetrySource {
         masterModeSpooled: true,
         lightsOn: false,
         annunciators: Dictionary(uniqueKeysWithValues: Annunciator.allCases.map { ($0, AnnunciatorLight(level: .nominal)) }),
-        speed: 0,
+        instruments: FlightInstruments(altitude: 1250, radarAltitude: 0, heading: 312, gForce: 1, gPeak: 1.4,
+                                       boostReserves: 1, atmosphericDensity: 1.05),
+        assists: FlightAssists(
+            coupled: AssistState(available: true, active: true), esp: AssistState(available: true, active: true),
+            gravityCompensation: AssistState(available: true, active: true),
+            gSafe: AssistState(available: true, active: true), cruise: AssistState(available: true, active: false),
+            speedLimiter: AssistState(available: true, active: false),
+            proximityAssist: AssistState(available: true, active: true),
+            stability: AssistState(available: true, active: true), core: AssistState(available: true, active: true)
+        ),
         hydrogenFuel: 0.78,
         quantumFuel: 0.64,
-        quantumState: .idle
+        quantum: QuantumSnapshot(state: .idle)
+    )
+
+    public static let demoPilot = PilotSnapshot(
+        playerName: "Pilote démo",
+        health: Level(current: 92, max: 100), oxygen: Level(current: 100, max: 100),
+        hunger: Level(current: 64, max: 100), thirst: Level(current: 48, max: 100),
+        bodyTemperature: 36.8, heartRate: 74, gravity: 1, externalTemperature: 31,
+        radiationRate: 0, breathableAtmosphere: true,
+        location: ["Stanton", "Hurston", "Lorville"], jurisdiction: "Hurston Dynamics",
+        armisticeZone: true, crimeStat: 0, uec: 1_284_500
+    )
+
+    public static let demoContract = ContractSnapshot(
+        title: "Transport de troupes", giver: "Bureau de sécurité de Lorville",
+        objective: "Déposer l'escouade au point de rendez-vous",
+        objectivesCompleted: 1, objectivesTotal: 3, endsAt: Date().addingTimeInterval(45 * 60)
     )
 
     /// Every action the mock understands, as the game would list them.
@@ -80,11 +108,13 @@ public actor MockTelemetrySource: TelemetrySource {
     private func tick() -> ShipSnapshot {
         sequence += 1
         simulate()
-        return ShipSnapshot(sequence: sequence, gameState: .inGame, vehicle: state, seatName: "Pilote")
+        return ShipSnapshot(sequence: sequence, gameState: .inGame, vehicle: state, seatName: "Pilote",
+                            pilot: pilot, contract: Self.demoContract)
     }
 
     private func simulate() {
         let powered = state.power?.powerplants ?? false
+        simulateFlight(powered: powered)
         // Shields: regenerate when powered, decay when off.
         if var shields = state.shields {
             let shieldsOn = powered && (state.power?.shields ?? false)
@@ -109,6 +139,59 @@ public actor MockTelemetrySource: TelemetrySource {
                 ? AnnunciatorLight(level: shieldLow ? .minor : .nominal, flashing: shieldLow)
                 : AnnunciatorLight(level: .off)
         }
+    }
+
+    /// Flies when the gear is up and the engines are on, and runs a quantum jump every minute.
+    private func simulateFlight(powered: Bool) {
+        let t = Double(sequence) / 20
+        var i = state.instruments
+        let flying = powered && (state.power?.engines ?? false) && state.gear == .retracted
+        state.isLanded = !flying && state.gear != .retracted
+        pilot.heartRate = 72 + 6 * sin(t / 3) + (flying ? 12 : 0)
+
+        guard flying else {
+            airborneTicks = 0
+            i.speed = max(0, i.speed - 8)
+            i.verticalSpeed = 0
+            i.gForce = 1
+            state.instruments = i
+            state.quantum = QuantumSnapshot(state: powered ? .idle : .off)
+            return
+        }
+        airborneTicks += 1
+
+        // Quantum cycle (60 s): idle 10 s, aligning 5 s, traveling 20 s, cooldown 5 s, idle.
+        let phase = airborneTicks % 1200
+        switch phase {
+        case 200..<300:
+            let p = Double(phase - 200) / 100
+            state.quantum = QuantumSnapshot(state: .aligning, spool: min(1, p * 1.5), calibration: p,
+                                            destination: "ArcCorp")
+        case 300..<700:
+            let left = Double(700 - phase) / 20
+            state.quantum = QuantumSnapshot(state: .traveling, spool: 1, calibration: 1, destination: "ArcCorp",
+                                            etaSeconds: left, remainingDistance: left * 1.4e9)
+            state.quantumFuel = max(0, (state.quantumFuel ?? 0) - 0.0002)
+        case 700..<800:
+            state.quantum = QuantumSnapshot(state: .cooldown, spool: Double(800 - phase) / 100)
+        default:
+            state.quantum = QuantumSnapshot(state: .idle)
+        }
+
+        let traveling = state.quantum?.state == .traveling
+        let targetSpeed = traveling ? 60_000_000.0 : (state.masterMode == .scm ? 190 : 900)
+        i.speed += (targetSpeed - i.speed) * (traveling ? 0.2 : 0.03)
+        i.heading = (i.heading + 0.15).truncatingRemainder(dividingBy: 360)
+        i.verticalSpeed = 12 * sin(t / 5)
+        i.altitude = traveling ? nil : max(0, (i.altitude ?? 1250) + i.verticalSpeed / 20)
+        i.radarAltitude = i.altitude.map { max(0, $0 - 1100) } ?? 0
+        i.atmosphericDensity = i.altitude.map { max(0, 1.2 * exp(-$0 / 8000)) } ?? 0
+        i.gForce = 1 + 0.6 * abs(sin(t / 2))
+        i.gPeak = max(i.gPeak ?? 1, i.gForce ?? 1)
+        state.instruments = i
+        state.hydrogenFuel = max(0, state.hydrogenFuel - 0.00002)
+        pilot.location = traveling ? ["Stanton"] : ["Stanton", "Hurston"]
+        pilot.armisticeZone = false
     }
 
     // swiftlint:disable:next cyclomatic_complexity

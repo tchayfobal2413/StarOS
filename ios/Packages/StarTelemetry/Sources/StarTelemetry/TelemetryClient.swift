@@ -172,8 +172,9 @@ public final class GameTelemetryClient: TelemetrySource {
                 do {
                     let request = ClientRequest(message: Sc_Game_Telemetry_V1_TelemetryStreamRequest(), metadata: metadata)
                     try await service.telemetryStream(request: request) { response in
+                        var decoder = FrameDecoder()
                         for try await frame in response.messages {
-                            continuation.yield(ShipSnapshot(frame: frame))
+                            continuation.yield(decoder.decode(frame))
                         }
                     }
                     continuation.finish()

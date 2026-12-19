@@ -85,6 +85,17 @@ Si tu ajoutes ou déplaces des fichiers, régénère le projet avec `brew instal
 - **État** : coque, boucliers, hydrogène, carburant quantique, vitesse, les 10 voyants d'alerte.
 - **Énergie** : allumer ou éteindre le vaisseau, les armes, les boucliers et les moteurs, plus Flight Ready.
 - **Commandes** : ouvrir ou fermer et verrouiller les portes, train, lumières, modes NAV / SCM.
+- **Vol** (onglet *Vol* et affichage en surimpression sur la 3D) : vitesse (en m/s, km/s ou fraction
+  de c en saut), cap, facteur de charge (G) et son maximum, altitude, hauteur sol, vitesse verticale,
+  densité de l'atmosphère, réserve de boost, hydrogène, état des assistances (couplé, G-Safe, ESP,
+  limiteur…).
+- **Quantique** : état du moteur, destination, spool et calibration pendant l'alignement, temps et
+  distance restants pendant le saut, avec un bandeau sur la vue 3D.
+- **Pilote** (onglet *Pilote*) : santé, oxygène, faim, soif, rythme cardiaque, températures, gravité,
+  solde en aUEC, position (système › planète › lieu), juridiction, zone d'armistice, CrimeStat, et
+  contrat suivi (objectif en cours, progression, compte à rebours).
+- **Mode démo** : en rentrant le train (moteurs allumés), l'Asgard simulé décolle et fait un saut
+  quantique fictif toutes les minutes, pour voir tous les affichages.
 - Un bouton n'est actif que si le jeu propose l'action correspondante (liste demandée au jeu à chaque connexion).
 
 ## Limites connues
@@ -129,5 +140,5 @@ Le SDK est sous la *Star Citizen Developer Terms and Licence* (copie dans
 
 - Remplacer l'Asgard stylisé par un modèle `.usdz` que tu as le droit d'utiliser.
 - Ajouter d'autres vaisseaux (choix du modèle selon `VehicleSnapshot.className`).
-- Ajouter le quantique, le contrat suivi, les instruments de vol et l'état du pilote.
+- Rendre les assistances de vol cliquables (découplé, G-Safe, limiteur…).
 - Lancer l'app au démarrage du jeu grâce à la découverte réseau (Bonjour) plutôt qu'avec une IP saisie.

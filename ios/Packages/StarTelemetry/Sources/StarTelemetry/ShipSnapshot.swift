@@ -153,21 +153,28 @@ public struct VehicleSnapshot: Sendable, Equatable {
     public var masterModeSpooled: Bool
     public var lightsOn: Bool
     public var annunciators: [Annunciator: AnnunciatorLight]
-    /// Speed in m/s.
-    public var speed: Double
+    public var instruments: FlightInstruments
+    /// Nil when the frame has no flight settings.
+    public var assists: FlightAssists?
     /// Hydrogen fuel, 0...1.
     public var hydrogenFuel: Double
     /// Quantum fuel, 0...1. Nil when the vehicle has no quantum fuel.
     public var quantumFuel: Double?
-    public var quantumState: QuantumState
+    /// Nil when the vehicle has no quantum drive.
+    public var quantum: QuantumSnapshot?
+
+    /// Speed in m/s.
+    public var speed: Double { instruments.speed }
+    public var quantumState: QuantumState { quantum?.state ?? .unknown }
 
     public init(
         name: String, className: String = "", manufacturer: String = "",
         health: Double? = nil, shields: ShieldSnapshot? = nil, power: PowerSnapshot? = nil,
         doors: DoorSnapshot? = nil, gear: DeploymentState = .unknown, isLanded: Bool = false,
         masterMode: MasterMode = .unknown, masterModeSpooled: Bool = true, lightsOn: Bool = false,
-        annunciators: [Annunciator: AnnunciatorLight] = [:], speed: Double = 0,
-        hydrogenFuel: Double = 0, quantumFuel: Double? = nil, quantumState: QuantumState = .unknown
+        annunciators: [Annunciator: AnnunciatorLight] = [:], instruments: FlightInstruments = FlightInstruments(),
+        assists: FlightAssists? = nil, hydrogenFuel: Double = 0, quantumFuel: Double? = nil,
+        quantum: QuantumSnapshot? = nil
     ) {
         self.name = name
         self.className = className
@@ -182,10 +189,11 @@ public struct VehicleSnapshot: Sendable, Equatable {
         self.masterModeSpooled = masterModeSpooled
         self.lightsOn = lightsOn
         self.annunciators = annunciators
-        self.speed = speed
+        self.instruments = instruments
+        self.assists = assists
         self.hydrogenFuel = hydrogenFuel
         self.quantumFuel = quantumFuel
-        self.quantumState = quantumState
+        self.quantum = quantum
     }
 
     /// True for any variant of the Anvil Asgard (the first ship with a dedicated 3D model).
@@ -203,15 +211,22 @@ public struct ShipSnapshot: Sendable, Equatable {
     public var vehicle: VehicleSnapshot?
     /// Name of the seat the player occupies, when seated.
     public var seatName: String?
+    /// Present while a local player exists.
+    public var pilot: PilotSnapshot?
+    /// The tracked contract, kept across frames (the game sends its details once per change).
+    public var contract: ContractSnapshot?
 
     public init(
         sequence: UInt64 = 0, gameState: GameSessionState = .unknown, menuOpen: Bool = false,
-        vehicle: VehicleSnapshot? = nil, seatName: String? = nil
+        vehicle: VehicleSnapshot? = nil, seatName: String? = nil, pilot: PilotSnapshot? = nil,
+        contract: ContractSnapshot? = nil
     ) {
         self.sequence = sequence
         self.gameState = gameState
         self.menuOpen = menuOpen
         self.vehicle = vehicle
         self.seatName = seatName
+        self.pilot = pilot
+        self.contract = contract
     }
 }

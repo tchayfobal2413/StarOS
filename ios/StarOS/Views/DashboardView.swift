@@ -5,6 +5,19 @@ import StarTelemetry
 
 struct DashboardView: View {
     @Environment(ShipStore.self) private var store
+    @State private var tab: SideTab = .ship
+
+    enum SideTab: String, CaseIterable, Identifiable {
+        case ship, flight, pilot
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .ship: "Vaisseau"
+            case .flight: "Vol"
+            case .pilot: "Pilote"
+            }
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,18 +27,36 @@ struct DashboardView: View {
             }
             HStack(spacing: 0) {
                 ShipViewport()
-                ScrollView {
-                    VStack(spacing: 16) {
-                        StatusCard()
-                        PowerPanel()
-                        ControlsPanel()
-                        if store.availableActions.isEmpty && store.phase == .live {
-                            Text("Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.")
-                                .font(.footnote)
-                                .foregroundStyle(.orange)
-                        }
+                VStack(spacing: 0) {
+                    Picker("Panneau", selection: $tab) {
+                        ForEach(SideTab.allCases) { Text($0.label).tag($0) }
                     }
-                    .padding()
+                    .pickerStyle(.segmented)
+                    .padding([.horizontal, .top])
+                    ScrollView {
+                        VStack(spacing: 16) {
+                            switch tab {
+                            case .ship:
+                                StatusCard()
+                                PowerPanel()
+                                ControlsPanel()
+                                if store.availableActions.isEmpty && store.phase == .live {
+                                    Text("Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.")
+                                        .font(.footnote)
+                                        .foregroundStyle(.orange)
+                                }
+                            case .flight:
+                                QuantumPanel()
+                                FlightPanel()
+                                AssistsPanel()
+                            case .pilot:
+                                ContractPanel()
+                                PilotPanel()
+                                LocationPanel()
+                            }
+                        }
+                        .padding()
+                    }
                 }
                 .frame(width: 360)
                 .background(.ultraThinMaterial)
@@ -45,12 +76,19 @@ struct DashboardView: View {
 private struct TopBar: View {
     @Environment(ShipStore.self) private var store
 
+    private var subtitle: String {
+        if let location = store.snapshot?.pilot?.location, !location.isEmpty {
+            return location.joined(separator: " › ")
+        }
+        return store.vehicle?.manufacturer ?? store.snapshot?.seatName ?? "En attente de la télémétrie"
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(store.vehicle?.name ?? "Aucun vaisseau")
                     .font(.title2.bold())
-                Text(store.vehicle?.manufacturer ?? (store.snapshot?.seatName ?? "En attente de la télémétrie"))
+                Text(subtitle)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -137,6 +175,16 @@ private struct ShipViewport: View {
         .overlay(alignment: .topLeading) {
             if let shields = store.vehicle?.shields {
                 ShieldReadout(shields: shields).padding()
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if let vehicle = store.vehicle {
+                FlightHUD(instruments: vehicle.instruments).padding()
+            }
+        }
+        .overlay(alignment: .top) {
+            if let quantum = store.vehicle?.quantum, quantum.isBusy {
+                QuantumBanner(quantum: quantum).padding(.top, 60)
             }
         }
     }
@@ -228,14 +276,14 @@ private struct StatusCard: View {
             HStack {
                 Text("Vitesse").foregroundStyle(.secondary)
                 Spacer()
-                Text("\(Int(v?.speed ?? 0)) m/s").monospacedDigit()
+                Text(FlightFormat.speed(v?.speed ?? 0)).monospacedDigit()
             }
             .font(.callout)
         }
     }
 }
 
-private struct LevelBar: View {
+struct LevelBar: View {
     let label: String
     let value: Double?
 
@@ -344,7 +392,7 @@ private struct ControlsPanel: View {
 
 // MARK: - Building blocks
 
-private struct Panel<Content: View>: View {
+struct Panel<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
 

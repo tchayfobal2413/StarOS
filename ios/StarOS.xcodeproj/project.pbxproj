@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0207F908D257C5D1EA97BD2F /* FlightViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9971A8EC3362706884D994A /* FlightViews.swift */; };
 		3CFB781AA5311487F6DE3962 /* StarOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C3E281E97811DD6FF2E16F2 /* StarOSApp.swift */; };
 		4293E2FCDFD6C008C36CF853 /* PassphraseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E8925DC6687EF480847C1F5 /* PassphraseStore.swift */; };
 		655F9E6C4AD8543EF490D9E4 /* ShipSceneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B37F6B102F30E0E7559D1E8F /* ShipSceneView.swift */; };
@@ -25,6 +26,7 @@
 		897D154F1789F6EC12BED5C6 /* AsgardModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsgardModel.swift; sourceTree = "<group>"; };
 		8C3E281E97811DD6FF2E16F2 /* StarOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarOSApp.swift; sourceTree = "<group>"; };
 		B37F6B102F30E0E7559D1E8F /* ShipSceneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShipSceneView.swift; sourceTree = "<group>"; };
+		B9971A8EC3362706884D994A /* FlightViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlightViews.swift; sourceTree = "<group>"; };
 		C209171F50BB3DE78DCDC6B1 /* StarTelemetry */ = {isa = PBXFileReference; lastKnownFileType = folder; name = StarTelemetry; path = Packages/StarTelemetry; sourceTree = SOURCE_ROOT; };
 		D6CF58D680C28E63CDA12E21 /* ShipStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShipStore.swift; sourceTree = "<group>"; };
 		F725B4786738FDB05336354D /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
@@ -76,6 +78,7 @@
 			children = (
 				8937F8BE531E9D5D2504E3F5 /* ConnectionView.swift */,
 				F725B4786738FDB05336354D /* DashboardView.swift */,
+				B9971A8EC3362706884D994A /* FlightViews.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -181,6 +184,7 @@
 				7616B11483A1F1725AE51100 /* AsgardModel.swift in Sources */,
 				768E452719870EC2BA6E50E2 /* ConnectionView.swift in Sources */,
 				793981693E904093F58806D9 /* DashboardView.swift in Sources */,
+				0207F908D257C5D1EA97BD2F /* FlightViews.swift in Sources */,
 				4293E2FCDFD6C008C36CF853 /* PassphraseStore.swift in Sources */,
 				655F9E6C4AD8543EF490D9E4 /* ShipSceneView.swift in Sources */,
 				BDD74945D602D6190CD276BA /* ShipStore.swift in Sources */,
