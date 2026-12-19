@@ -321,3 +321,20 @@ button:disabled { opacity: 0.4; cursor: default; }
   color: #001421;
   font-weight: 700;
 }
+
+/* Weapons */
+.preset { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.preset b { text-transform: uppercase; letter-spacing: 0.08em; font-size: 14px; }
+.weapons { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }
+.weapons li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; color: #8b97aa;
+  border-left: 2px solid transparent; background: rgba(255, 255, 255, 0.02); }
+.weapons li.in { color: var(--text); border-left-color: var(--accent); background: rgba(79, 195, 255, 0.06); }
+.weapons li span { flex: 1; }
+.weapons li small { text-transform: uppercase; letter-spacing: 0.08em; font-size: 10px; color: var(--muted); }
+.dot { width: 8px; height: 8px; transform: rotate(45deg); background: #3a4456; flex: none; }
+.dot.powered { background: #e0b43c; }
+.dot.ready { background: #35d27a; box-shadow: 0 0 6px #35d27a; }
+.more { margin-top: 10px; }
+.more summary { cursor: pointer; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chips .mode { font-size: 11px; padding: 6px 10px; }

@@ -9,7 +9,7 @@ use crate::{
     model::*,
 };
 
-pub const ACTIONS: [&str; 28] = [
+pub const ACTIONS: [&str; 32] = [
     "v_power_set_on", "v_power_set_off", "v_power_toggle",
     "v_power_set_weapons_on", "v_power_set_weapons_off", "v_power_toggle_weapons",
     "v_power_set_shields_on", "v_power_set_shields_off", "v_power_toggle_shields",
@@ -20,7 +20,14 @@ pub const ACTIONS: [&str; 28] = [
     "v_deploy_landing_system", "v_retract_landing_system", "v_toggle_landing_system",
     "v_master_mode_set_nav", "v_master_mode_set_scm", "v_master_mode_cycle",
     "v_lights_on", "v_lights_off", "v_lights",
+    // Weapon actions: demo names only. The web app takes the real ones from the game's list.
+    "v_weapon_preset_next", "v_weapon_gimbal_lock_toggle",
+    "v_weapon_countermeasure_decoy_launch", "v_weapon_countermeasure_noise_launch",
 ];
+
+/// Demo weapon groups: name and the guns (by index) that fire in it.
+const PRESETS: [(&str, &[usize]); 2] = [("Tous les canons", &[0, 1, 2, 3]), ("Canons de nez", &[0, 1])];
+const GUNS: [&str; 4] = ["Canon de nez gauche", "Canon de nez droit", "Canon d'aile gauche", "Canon d'aile droit"];
 
 pub struct Demo {
     pub vehicle: Vehicle,
@@ -28,6 +35,7 @@ pub struct Demo {
     pub contract: Contract,
     sequence: u64,
     airborne_ticks: u64,
+    pub weapons: Weapons,
 }
 
 impl Default for Demo {
@@ -125,6 +133,7 @@ impl Demo {
             },
             sequence: 0,
             airborne_ticks: 0,
+            weapons: Weapons { decoys: Some(24), noise: Some(12), ..Weapons::default() },
         }
     }
 
@@ -137,12 +146,14 @@ impl Demo {
             seat_name: Some("Pilote".into()),
             pilot: Some(self.pilot.clone()),
             contract: Some(self.contract.clone()),
+            weapons: Some(self.weapons.clone()),
         }
     }
 
     /// Advances the simulation by one frame (50 ms).
     pub fn tick(&mut self) {
         self.sequence += 1;
+        self.update_weapons();
         let powered = self.vehicle.power.as_ref().is_some_and(|p| p.powerplants);
         self.fly(powered);
         let v = &mut self.vehicle;
@@ -234,8 +245,46 @@ impl Demo {
         self.pilot.armistice_zone = false;
     }
 
+    /// Weapons follow ship power; they are ready to fire in SCM once spooled.
+    fn update_weapons(&mut self) {
+        let v = &self.vehicle;
+        let powered = v.power.as_ref().is_some_and(|p| p.powerplants && p.weapons);
+        let ready = powered && v.master_mode == MasterMode::Scm && v.master_mode_spooled;
+        let w = &mut self.weapons;
+        let (name, guns) = PRESETS[w.preset_index as usize % PRESETS.len()];
+        w.preset_name = name.into();
+        w.list = GUNS
+            .iter()
+            .enumerate()
+            .map(|(i, gun)| Weapon { name: (*gun).into(), powered, ready, in_preset: guns.contains(&i) })
+            .collect();
+    }
+
+    fn apply_weapons(&mut self, action: &str) -> Option<bool> {
+        let w = &mut self.weapons;
+        let launch = |left: &mut Option<u32>| left.as_mut().map(|n| *n = n.saturating_sub(1)).is_some();
+        let done = match action {
+            "v_weapon_preset_next" => {
+                w.preset_index = (w.preset_index + 1) % PRESETS.len() as u32;
+                true
+            }
+            "v_weapon_gimbal_lock_toggle" => {
+                w.gimbals_locked = !w.gimbals_locked;
+                true
+            }
+            "v_weapon_countermeasure_decoy_launch" => launch(&mut w.decoys),
+            "v_weapon_countermeasure_noise_launch" => launch(&mut w.noise),
+            _ => return None,
+        };
+        self.update_weapons();
+        Some(done)
+    }
+
     /// Applies an action like the game would. Returns false for an unknown action.
     pub fn apply(&mut self, action: &str) -> bool {
+        if let Some(done) = self.apply_weapons(action) {
+            return done;
+        }
         let v = &mut self.vehicle;
         let mut power = v.power.clone().unwrap_or_default();
         let set_mode = |v: &mut Vehicle, mode: MasterMode| {
@@ -351,6 +400,20 @@ mod tests {
         assert_eq!(demo.vehicle.master_mode, MasterMode::Scm);
         assert!(!demo.vehicle.master_mode_spooled);
         assert!(!demo.apply("v_self_destruct"));
+    }
+
+    #[test]
+    fn weapons_follow_power_and_mode() {
+        let mut demo = Demo::new();
+        demo.tick();
+        assert_eq!(demo.weapons.list.len(), 4);
+        assert!(demo.apply("v_weapon_preset_next"));
+        assert_eq!(demo.weapons.list.iter().filter(|w| w.in_preset).count(), 2);
+        demo.apply("v_weapon_countermeasure_decoy_launch");
+        assert_eq!(demo.weapons.decoys, Some(23));
+        demo.apply("v_power_set_weapons_off");
+        demo.tick();
+        assert!(demo.weapons.list.iter().all(|w| !w.powered && !w.ready));
     }
 
     #[test]

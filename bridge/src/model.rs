@@ -237,6 +237,29 @@ pub struct Contract {
     pub ends_at_ms: Option<i64>,
 }
 
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Weapon {
+    pub name: String,
+    pub powered: bool,
+    pub ready: bool,
+    /// Part of the selected preset (the weapon group that fires).
+    pub in_preset: bool,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Weapons {
+    pub preset_index: u32,
+    pub preset_name: String,
+    pub gimbals_locked: bool,
+    pub staggered_fire: bool,
+    pub list: Vec<Weapon>,
+    /// Countermeasures left, `None` when the ship carries none of that kind.
+    pub decoys: Option<u32>,
+    pub noise: Option<u32>,
+}
+
 /// One frame, reduced to what the web app shows.
 #[derive(Serialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
@@ -248,6 +271,7 @@ pub struct Snapshot {
     pub seat_name: Option<String>,
     pub pilot: Option<Pilot>,
     pub contract: Option<Contract>,
+    pub weapons: Option<Weapons>,
 }
 
 // MARK: - Conversion from protobuf
@@ -266,6 +290,7 @@ impl Snapshot {
             seat_name: state.map(|s| s.seat_name.clone()).filter(|s| !s.is_empty()),
             pilot: actor.map(Pilot::from_pb),
             contract: contract.and_then(|c| c.details.as_deref()).map(Contract::from_pb),
+            weapons: frame.weapons.as_ref().map(Weapons::from_pb),
         }
     }
 }
@@ -451,6 +476,34 @@ impl Pilot {
     }
 }
 
+impl Weapons {
+    fn from_pb(w: &pb::WeaponsFrame) -> Self {
+        use pb::countermeasures::CountermeasureType;
+        let count = |kind: CountermeasureType| {
+            w.countermeasures.iter().filter(|c| c.r#type() == kind).map(|c| c.amount).reduce(|a, b| a + b)
+        };
+        let settings = w.settings.as_ref();
+        Self {
+            preset_index: w.preset_index,
+            preset_name: w.preset_name.clone(),
+            gimbals_locked: settings.is_some_and(|s| s.gimbals_locked),
+            staggered_fire: settings.is_some_and(|s| s.staggered_fire),
+            list: w
+                .weapons
+                .iter()
+                .map(|x| Weapon {
+                    name: x.name.clone(),
+                    powered: x.is_powered,
+                    ready: x.ready_to_fire,
+                    in_preset: x.contained_in_preset,
+                })
+                .collect(),
+            decoys: count(CountermeasureType::Decoy),
+            noise: count(CountermeasureType::Noise),
+        }
+    }
+}
+
 impl Contract {
     fn from_pb(d: &pb::ContractDetails) -> Self {
         Self {
@@ -621,6 +674,34 @@ mod tests {
         assert_eq!(c.title, "Livraison");
         assert_eq!(c.objective.as_deref(), Some("Aller à Area18"));
         assert_eq!(c.ends_at_ms, Some(1_000_000));
+    }
+
+    #[test]
+    fn maps_weapons_and_countermeasures() {
+        let frame = pb::TelemetryStreamResponse {
+            weapons: Some(pb::WeaponsFrame {
+                settings: Some(pb::WeaponsSettings { gimbals_locked: true, ..Default::default() }),
+                preset_index: 1,
+                preset_name: "Group 2".into(),
+                weapons: vec![pb::WeaponState {
+                    name: "Gun".into(),
+                    is_powered: true,
+                    ready_to_fire: false,
+                    contained_in_preset: true,
+                }],
+                countermeasures: vec![pb::Countermeasures {
+                    r#type: pb::countermeasures::CountermeasureType::Decoy as i32,
+                    amount: 12,
+                }],
+            }),
+            ..Default::default()
+        };
+        let w = Snapshot::from_frame(&frame, None).weapons.unwrap();
+        assert!(w.gimbals_locked && !w.staggered_fire);
+        assert_eq!((w.preset_index, w.preset_name.as_str()), (1, "Group 2"));
+        assert_eq!(w.list, vec![Weapon { name: "Gun".into(), powered: true, ready: false, in_preset: true }]);
+        assert_eq!((w.decoys, w.noise), (Some(12), None));
+        assert!(Snapshot::from_frame(&pb::TelemetryStreamResponse::default(), None).weapons.is_none());
     }
 
     #[test]

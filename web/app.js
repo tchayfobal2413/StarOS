@@ -37,6 +37,7 @@ function App() {
           <div class="panels">
             <${PowerPanel} vehicle=${vehicle} actions=${state.actions} />
             <${ControlsPanel} vehicle=${vehicle} actions=${state.actions} />
+            <${WeaponsPanel} weapons=${state.snapshot?.weapons ?? null} vehicle=${vehicle} actions=${state.actions} />
             ${state.link === 'open' && state.actions.size === 0 && state.status?.state === 'connected' && html`
               <p class="warning">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
             <p class="legal">Projet non officiel, non affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
@@ -288,6 +289,42 @@ function ControlsPanel({ vehicle: v, actions }) {
                         onClick=${() => connection.trigger(A.MASTER_MODES[mode])}>${label}${spooling ? '…' : ''}</button>`;
         })}
       </div>
+    <//>`;
+}
+
+function WeaponsPanel({ weapons: w, vehicle: v, actions }) {
+  const { controls, others } = A.weaponActions(actions);
+  if (!w && !v) return null;
+  const press = (action) => () => connection.trigger(action);
+  const counts = { decoy: w?.decoys, noise: w?.noise };
+  const status = (x) => (x.ready ? ['ready', 'Prêt'] : x.powered ? ['powered', 'Alimenté'] : ['off', 'Éteint']);
+  return html`
+    <${Panel} title="Armes">
+      ${w ? html`
+        <div class="preset"><span class="muted">Groupe ${w.presetIndex + 1}</span><b>${w.presetName || '—'}</b></div>
+        <ul class="weapons">
+          ${w.list.map((x) => {
+            const [cls, text] = status(x);
+            return html`<li class="${x.inPreset ? 'in' : ''}"><i class="dot ${cls}"></i><span>${x.name}</span><small>${text}</small></li>`;
+          })}
+          ${w.list.length === 0 && html`<li class="muted">Aucune arme pilotable</li>`}
+        </ul>` : html`<p class="muted small">Pas de données d'armes : assieds-toi au poste de pilotage.</p>`}
+      <div class="grid">
+        ${A.WEAPON_CONTROLS.map((c) => {
+          const action = controls[c.id];
+          const count = counts[c.id];
+          const label = c.id === 'gimbal' ? (w?.gimbalsLocked ? 'Gimbals fixes' : 'Gimbals libres')
+            : count != null ? `${c.label} · ${count}` : c.label;
+          const on = c.id === 'gimbal' ? (w ? w.gimbalsLocked : null) : null;
+          return html`<${SystemButton} icon=${c.icon} label=${label} on=${on}
+                        enabled=${!!action && (count == null || count > 0)} onPress=${press(action)} />`;
+        })}
+      </div>
+      ${others.length > 0 && html`
+        <details class="more">
+          <summary>Autres actions armes du jeu (${others.length})</summary>
+          <div class="chips">${others.map((n) => html`<button class="mode" onClick=${press(n)}>${A.actionLabel(n)}</button>`)}</div>
+        </details>`}
     <//>`;
 }
 

@@ -30,6 +30,39 @@ export function masterAction(wantOn, available) {
 }
 export const MASTER_MODES = { navigation: 'v_master_mode_set_nav', scm: 'v_master_mode_set_scm' };
 
+// MARK: - Weapons
+//
+// CIG doesn't document the weapon action names, so they are found in the list the game sends:
+// each control takes the first action whose name matches. Firing is never offered.
+
+const NEVER = /attack|fire|shoot|trigger|missile_launch|launch_missile|eject|self_destruct|selfdestruct/;
+// Weapon power stays in the Énergie panel.
+const isWeaponAction = (name) =>
+  /weapon|gimbal|countermeasure|decoy|noise|preset/.test(name) && !NEVER.test(name) && !name.startsWith('v_power');
+
+export const WEAPON_CONTROLS = [
+  { id: 'preset', label: 'Groupe suivant', icon: 'preset', match: /preset|weapon_group|group_cycle|cycle_group/ },
+  { id: 'gimbal', label: 'Gimbals', icon: 'gimbal', match: /gimbal/ },
+  { id: 'decoy', label: 'Leurres', icon: 'decoy', match: /decoy|flare/ },
+  { id: 'noise', label: 'Brouilleurs', icon: 'noise', match: /noise|chaff/ },
+];
+
+/** The game's weapon actions: `controls` maps a control id to its action, `others` lists the rest. */
+export function weaponActions(available) {
+  const names = [...available].filter(isWeaponAction).sort();
+  const controls = {};
+  for (const control of WEAPON_CONTROLS) {
+    // Prefer the forward/next action when the game has a pair (next/previous).
+    const candidates = names.filter((n) => control.match.test(n) && !Object.values(controls).includes(n));
+    controls[control.id] = candidates.find((n) => !/prev|back|rev/.test(n)) ?? candidates[0] ?? null;
+  }
+  const used = new Set(Object.values(controls));
+  return { controls, others: names.filter((n) => !used.has(n)) };
+}
+
+/** Readable label for a raw action name: v_weapon_cycle_aim → "weapon cycle aim". */
+export const actionLabel = (name) => name.replace(/^v_/, '').replaceAll('_', ' ');
+
 /**
  * Picks the action for a two-state control: the explicit on/off action matching the wanted state
  * (so a tap does what the button shows even if the state shown is a frame late), else the toggle.
