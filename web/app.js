@@ -11,6 +11,7 @@ import { Connection, saveAccessCode } from './connection.js';
 import { ShipScene, shieldValue } from './scene.js';
 import { modelFor } from './models.js';
 import { Icon } from './icons.js';
+import { loadGroups, learnGroup, groupCount } from './presets.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
@@ -33,19 +34,41 @@ function App() {
       <${Banner} state=${state} />
       <main>
         <${Viewport} state=${state} vehicle=${vehicle} />
-        <aside>
-          <div class="panels">
-            <${PowerPanel} vehicle=${vehicle} actions=${state.actions} />
-            <${ControlsPanel} vehicle=${vehicle} actions=${state.actions} />
-            <${WeaponsPanel} weapons=${state.snapshot?.weapons ?? null} vehicle=${vehicle} actions=${state.actions} />
-            ${state.link === 'open' && state.actions.size === 0 && state.status?.state === 'connected' && html`
-              <p class="warning">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
-            <p class="legal">Projet non officiel, non affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
-          </div>
-        </aside>
+        <${Sidebar} state=${state} vehicle=${vehicle} />
       </main>
       <${Toast} feedback=${state.feedback} />
     </div>`;
+}
+
+const PAGE_KEY = 'staros.page';
+const PAGES = [['ship', 'Vaisseau', 'ship'], ['weapons', 'Armes', 'weapons']];
+
+/** Right column: one page at a time, so each control gets room and nothing needs scrolling. */
+function Sidebar({ state, vehicle }) {
+  const [page, setPage] = useState(() => localStorage.getItem(PAGE_KEY) ?? 'ship');
+  const choose = (id) => {
+    setPage(id);
+    try { localStorage.setItem(PAGE_KEY, id); } catch { /* private browsing */ }
+  };
+  const { actions } = state;
+  return html`
+    <aside>
+      <nav class="pages" role="tablist">
+        ${PAGES.map(([id, label, icon]) => html`
+          <button role="tab" aria-selected=${page === id} class=${page === id ? 'on' : ''} onClick=${() => choose(id)}>
+            <${Icon} name=${icon} /><span>${label}</span>
+          </button>`)}
+      </nav>
+      <div class="panels">
+        ${state.link === 'open' && actions.size === 0 && state.status?.state === 'connected' && html`
+          <p class="warning">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
+        ${page === 'ship' ? html`
+          <${PowerPanel} vehicle=${vehicle} actions=${actions} />
+          <${ControlsPanel} vehicle=${vehicle} actions=${actions} />` : html`
+          <${WeaponsPanel} weapons=${state.snapshot?.weapons ?? null} vehicle=${vehicle} actions=${actions} />`}
+        <p class="legal">Projet non officiel, non affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
+      </div>
+    </aside>`;
 }
 
 function CodeScreen() {
@@ -282,7 +305,6 @@ function PowerPanel({ vehicle: v, actions }) {
         })}
       </div>
       <${MasterSwitch} on=${power ? power.powerplants : null} actions=${actions} />
-      <p class="muted small">Le jeu n'expose que l'allumage et l'extinction par système, pas la répartition fine de l'énergie.</p>
     <//>`;
 }
 
@@ -306,33 +328,38 @@ function ControlsPanel({ vehicle: v, actions }) {
     <//>`;
 }
 
+/** Learns the weapon groups as the player cycles through them (see presets.js). */
+function useWeaponGroups(ship, weapons) {
+  const [memory, setMemory] = useState(() => loadGroups(ship));
+  useEffect(() => setMemory(loadGroups(ship)), [ship]);
+  useEffect(() => {
+    if (weapons && weapons.list.length > 0) setMemory((m) => learnGroup(m, ship, weapons));
+  }, [ship, weapons]);
+  return memory;
+}
+
 function WeaponsPanel({ weapons: w, vehicle: v, actions }) {
+  const memory = useWeaponGroups(v?.className || v?.name || 'ship', w);
   const { controls, others } = A.weaponActions(actions);
-  if (!w && !v) return null;
   const press = (action) => () => connection.trigger(action);
-  const counts = { decoy: w?.decoys, noise: w?.noise };
-  const status = (x) => (x.ready ? ['ready', 'Prêt'] : x.powered ? ['powered', 'Alimenté'] : ['off', 'Éteint']);
   return html`
-    <${Panel} title="Armes">
-      ${w ? html`
-        <div class="preset"><span class="muted">Groupe ${w.presetIndex + 1}</span><b>${w.presetName || '—'}</b></div>
-        <ul class="weapons">
-          ${w.list.map((x) => {
-            const [cls, text] = status(x);
-            return html`<li class="${x.inPreset ? 'in' : ''}"><i class="dot ${cls}"></i><span>${x.name}</span><small>${text}</small></li>`;
-          })}
-          ${w.list.length === 0 && html`<li class="muted">Aucune arme pilotable</li>`}
-        </ul>` : html`<p class="muted small">Pas de données d'armes : assieds-toi au poste de pilotage.</p>`}
-      <div class="grid">
-        ${A.WEAPON_CONTROLS.map((c) => {
-          const action = controls[c.id];
-          const count = counts[c.id];
-          const label = c.id === 'gimbal' ? (w?.gimbalsLocked ? 'Gimbals fixes' : 'Gimbals libres')
-            : count != null ? `${c.label} · ${count}` : c.label;
-          const on = c.id === 'gimbal' ? (w ? w.gimbalsLocked : null) : null;
-          return html`<${SystemButton} icon=${c.icon} label=${label} on=${on}
-                        enabled=${!!action && (count == null || count > 0)} onPress=${press(action)} />`;
-        })}
+    <${Panel} title="Config. d'armements">
+      ${!w ? html`
+        <div class="empty-note"><${Icon} name="weapons" className="big" />
+          <p>Les armes apparaissent quand tu es assis au poste de pilotage.</p></div>`
+      : w.list.length === 0 ? html`<p class="muted">Aucune arme pilotable sur ce poste.</p>`
+      : html`<${WeaponGrid} weapons=${w} memory=${memory} />`}
+      <${SystemButton} icon="preset" label="Groupe suivant" on=${false} enabled=${!!controls.preset} onPress=${press(controls.preset)} />
+    <//>
+    <${Panel} title="Visée et défense">
+      <div class="tiles">
+        <button class="tile ${w?.gimbalsLocked ? 'on' : ''}" disabled=${!controls.gimbal} onClick=${press(controls.gimbal)}>
+          <${Icon} name="gimbal" /><b>${w ? (w.gimbalsLocked ? 'Fixes' : 'Libres') : '—'}</b><small>Gimbals</small>
+        </button>
+        ${[['decoy', 'Leurres', w?.decoys], ['noise', 'Brouilleurs', w?.noise]].map(([id, label, count]) => html`
+          <button class="tile" disabled=${!controls[id] || count === 0} onClick=${press(controls[id])}>
+            <${Icon} name=${id} /><b>${count ?? '—'}</b><small>${label}</small>
+          </button>`)}
       </div>
       ${others.length > 0 && html`
         <details class="more">
@@ -340,6 +367,38 @@ function WeaponsPanel({ weapons: w, vehicle: v, actions }) {
           <div class="chips">${others.map((n) => html`<button class="mode" onClick=${press(n)}>${A.actionLabel(n)}</button>`)}</div>
         </details>`}
     <//>`;
+}
+
+/** MFD-style grid: one row per weapon, one column per group; filled as groups are seen. */
+function WeaponGrid({ weapons: w, memory }) {
+  const count = groupCount(memory, w.presetIndex);
+  const columns = Array.from({ length: count }, (_, i) => i);
+  const groups = memory?.groups ?? {};
+  const missing = columns.filter((i) => !groups[i]).length;
+  const status = (x) => (x.ready ? 'ready' : x.powered ? 'powered' : 'off');
+  const statusText = { ready: 'Prête', powered: 'Alimentée', off: 'Éteinte' };
+  return html`
+    <div class="mfd">
+      <div class="mfd-title"><span>${w.presetIndex + 1}</span><b>${w.presetName || 'Groupe ' + (w.presetIndex + 1)}</b></div>
+      <table>
+        <thead><tr><th></th>${columns.map((i) => html`<th class=${i === w.presetIndex ? 'current' : ''}>${i + 1}</th>`)}</tr></thead>
+        <tbody>
+          ${w.list.map((x, row) => html`
+            <tr class=${x.inPreset ? 'in' : ''}>
+              <td class="wname"><div><i class="dot ${status(x)}" title=${statusText[status(x)]}></i><span>${x.name}</span></div></td>
+              ${columns.map((i) => {
+                const g = groups[i];
+                const cls = i === w.presetIndex ? 'current' : '';
+                return html`<td class="cell ${cls}">${g ? html`<i class=${g.members[row] ? 'yes' : 'no'}></i>` : html`<i class="unknown"></i>`}</td>`;
+              })}
+            </tr>`)}
+        </tbody>
+      </table>
+      <p class="mfd-legend">
+        <span><i class="dot ready"></i>Prête</span><span><i class="dot powered"></i>Alimentée</span><span><i class="dot off"></i>Éteinte</span>
+      </p>
+      ${missing > 0 && html`<p class="hint">Passe sur chaque groupe pour compléter la grille (${count - missing}/${count} connus).</p>`}
+    </div>`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));

@@ -26,8 +26,15 @@ pub const ACTIONS: [&str; 32] = [
 ];
 
 /// Demo weapon groups: name and the guns (by index) that fire in it.
-const PRESETS: [(&str, &[usize]); 2] = [("Tous les canons", &[0, 1, 2, 3]), ("Canons de nez", &[0, 1])];
-const GUNS: [&str; 4] = ["Canon de nez gauche", "Canon de nez droit", "Canon d'aile gauche", "Canon d'aile droit"];
+const PRESETS: [(&str, &[usize]); 4] = [
+    ("Combinées", &[0, 1, 2, 3, 4, 5]),
+    ("Nez", &[0, 1]),
+    ("Ailes", &[2, 3, 4, 5]),
+    ("Avant", &[0, 1, 2, 3]),
+];
+const GUNS: [&str; 6] = [
+    "Canon de nez G", "Canon de nez D", "Canon d'aile G1", "Canon d'aile D1", "Canon d'aile G2", "Canon d'aile D2",
+];
 
 pub struct Demo {
     pub vehicle: Vehicle,
@@ -406,7 +413,7 @@ mod tests {
     fn weapons_follow_power_and_mode() {
         let mut demo = Demo::new();
         demo.tick();
-        assert_eq!(demo.weapons.list.len(), 4);
+        assert_eq!(demo.weapons.list.len(), 6);
         assert!(demo.apply("v_weapon_preset_next"));
         assert_eq!(demo.weapons.list.iter().filter(|w| w.in_preset).count(), 2);
         demo.apply("v_weapon_countermeasure_decoy_launch");
