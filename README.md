@@ -13,7 +13,7 @@ Web app pour iPad (ou tout navigateur) qui affiche ton vaisseau Star Citizen en 
 ## Utilisation
 
 1. Dans le jeu : active *Game Telemetry* et *Game Telemetry Actions* (l'accès aux services locaux peut rester sur *Local Only*).
-2. Installe StarOS avec `StarOS-Setup-x.y.z.exe` (artefact *StarOS-Setup* du build). Il s'installe dans Programmes, ajoute StarOS au menu Démarrer, peut démarrer avec Windows, et autorise StarOS dans le pare-feu (réseaux privés).
+2. Installe StarOS avec `StarOS-Setup-x.y.z.exe` (artefact *StarOS-Setup* du build). Il s'installe dans Programmes, ajoute StarOS au menu Démarrer, peut démarrer avec Windows, et autorise StarOS dans le pare-feu (réseaux privés). Une option, cochée par défaut, passe le réseau de la box en réseau privé s'il est en « Public » (souvent le cas en Ethernet) : sinon Windows bloque l'iPad. Seule la connexion vers le réseau local change, pas les VPN.
 3. StarOS tourne dans la zone de notification (icône près de l'horloge). Clic sur l'icône : la fenêtre d'état avec l'état du jeu, le QR code, le code d'accès, les réglages et l'option *Démarrer avec Windows*. Fermer la fenêtre laisse StarOS actif ; *Quitter StarOS* l'arrête. Il retrouve tout seul la passphrase dans les réglages du jeu (lecture seule).
 4. Sur l'iPad (même Wi-Fi) : scanne le QR code, puis *Partager › Sur l'écran d'accueil*.
 

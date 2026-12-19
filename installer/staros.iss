@@ -2,7 +2,8 @@
 ;   iscc /DAppVersion=0.2.0 /DSourceExe=..\bridge\target\release\staros-bridge.exe installer\staros.iss
 ; Installs StarOS for this PC, with a Start menu entry, an optional desktop shortcut, an optional
 ; start with Windows, and a firewall rule so the iPad can reach it on the home network (private
-; networks only). Unofficial project, not affiliated with Cloud Imperium Games.
+; networks only; an option turns the home network from Public to Private). Unofficial project, not
+; affiliated with Cloud Imperium Games.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -43,6 +44,7 @@ Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 [Tasks]
 Name: "autostart"; Description: "Démarrer StarOS avec Windows (dans la zone de notification)"
 Name: "desktopicon"; Description: "Créer un raccourci sur le Bureau"; Flags: unchecked
+Name: "privatenetwork"; Description: "Passer le réseau de ce PC (ta box) en réseau privé : nécessaire pour que l'iPad accède à StarOS"
 
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "{#AppExe}"; Flags: ignoreversion
@@ -61,6 +63,10 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 [Run]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""StarOS"""; Flags: runhidden waituntilterminated
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""StarOS"" dir=in action=allow program=""{app}\{#AppExe}"" enable=yes profile=private"; Flags: runhidden waituntilterminated; StatusMsg: "Autorisation de StarOS sur le réseau local…"
+; Network profile: the firewall rule only covers private networks. Only the network that leads to
+; the local network (the same route the app uses for its address), and only if it is Public: not
+; VPNs, not a domain network.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ""$i = (Find-NetRoute -RemoteIPAddress 192.0.2.1 -ErrorAction SilentlyContinue | Select-Object -First 1).InterfaceIndex; if ($i) {{ Get-NetConnectionProfile -InterfaceIndex $i -ErrorAction SilentlyContinue | Where-Object NetworkCategory -eq 'Public' | Set-NetConnectionProfile -NetworkCategory Private }"""; Flags: runhidden waituntilterminated; Tasks: privatenetwork; StatusMsg: "Passage du réseau local en réseau privé…"
 Filename: "{app}\{#AppExe}"; Description: "Lancer StarOS"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]
