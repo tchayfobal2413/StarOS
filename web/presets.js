@@ -34,6 +34,6 @@ export function learnGroup(memory, ship, weapons) {
   return next;
 }
 
-/** Number of group columns to show: at least 4, more if the game has more. */
+/** Number of group columns to show (groups are numbered from 1): at least 4, more if the game has more. */
 export const groupCount = (memory, current) =>
-  Math.max(4, current + 1, ...Object.keys(memory?.groups ?? {}).map((i) => Number(i) + 1));
+  Math.max(4, current, ...Object.keys(memory?.groups ?? {}).map(Number));

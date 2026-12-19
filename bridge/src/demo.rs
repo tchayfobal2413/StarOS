@@ -9,7 +9,7 @@ use crate::{
     model::*,
 };
 
-pub const ACTIONS: [&str; 32] = [
+pub const ACTIONS: [&str; 33] = [
     "v_power_set_on", "v_power_set_off", "v_power_toggle",
     "v_power_set_weapons_on", "v_power_set_weapons_off", "v_power_toggle_weapons",
     "v_power_set_shields_on", "v_power_set_shields_off", "v_power_toggle_shields",
@@ -20,6 +20,8 @@ pub const ACTIONS: [&str; 32] = [
     "v_deploy_landing_system", "v_retract_landing_system", "v_toggle_landing_system",
     "v_master_mode_set_nav", "v_master_mode_set_scm", "v_master_mode_cycle",
     "v_lights_on", "v_lights_off", "v_lights",
+    // VTOL: demo name only, the web app looks for any action with "vtol" in its name.
+    "v_vtol_toggle",
     // Weapon actions: demo names only. The web app takes the real ones from the game's list.
     "v_weapon_preset_next", "v_weapon_gimbal_lock_toggle",
     "v_weapon_countermeasure_decoy_launch", "v_weapon_countermeasure_noise_launch",
@@ -84,6 +86,7 @@ impl Demo {
                 }),
                 doors: Some(Doors { open: Some(false), locked: Some(true) }),
                 gear: Deployment::Deployed,
+                vtol: Deployment::Retracted,
                 landed: true,
                 master_mode: MasterMode::Navigation,
                 master_mode_spooled: true,
@@ -140,7 +143,7 @@ impl Demo {
             },
             sequence: 0,
             airborne_ticks: 0,
-            weapons: Weapons { decoys: Some(24), noise: Some(12), ..Weapons::default() },
+            weapons: Weapons { preset_index: 1, decoys: Some(24), noise: Some(12), ..Weapons::default() },
         }
     }
 
@@ -175,11 +178,13 @@ impl Demo {
             v.master_mode_spooled = true;
         }
         if self.sequence % 30 == 0 {
-            v.gear = match v.gear {
+            let settle = |d: Deployment| match d {
                 Deployment::Deploying => Deployment::Deployed,
                 Deployment::Retracting => Deployment::Retracted,
                 other => other,
             };
+            v.gear = settle(v.gear);
+            v.vtol = settle(v.vtol);
         }
         if let Some(power) = v.power.clone() {
             let level = |on: bool| Light::new(if on && powered { LightLevel::Nominal } else { LightLevel::Off });
@@ -258,7 +263,7 @@ impl Demo {
         let powered = v.power.as_ref().is_some_and(|p| p.powerplants && p.weapons);
         let ready = powered && v.master_mode == MasterMode::Scm && v.master_mode_spooled;
         let w = &mut self.weapons;
-        let (name, guns) = PRESETS[w.preset_index as usize % PRESETS.len()];
+        let (name, guns) = PRESETS[(w.preset_index.max(1) as usize - 1) % PRESETS.len()];
         w.preset_name = name.into();
         w.list = GUNS
             .iter()
@@ -272,7 +277,7 @@ impl Demo {
         let launch = |left: &mut Option<u32>| left.as_mut().map(|n| *n = n.saturating_sub(1)).is_some();
         let done = match action {
             "v_weapon_preset_next" => {
-                w.preset_index = (w.preset_index + 1) % PRESETS.len() as u32;
+                w.preset_index = w.preset_index % PRESETS.len() as u32 + 1;
                 true
             }
             "v_weapon_gimbal_lock_toggle" => {
@@ -339,6 +344,9 @@ impl Demo {
             "v_retract_landing_system" => v.gear = Deployment::Retracting,
             "v_toggle_landing_system" => {
                 v.gear = if v.gear.is_out_or_deploying() { Deployment::Retracting } else { Deployment::Deploying };
+            }
+            "v_vtol_toggle" => {
+                v.vtol = if v.vtol.is_out_or_deploying() { Deployment::Retracting } else { Deployment::Deploying };
             }
             "v_master_mode_set_nav" => set_mode(v, MasterMode::Navigation),
             "v_master_mode_set_scm" => set_mode(v, MasterMode::Scm),

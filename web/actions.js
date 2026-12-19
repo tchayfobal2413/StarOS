@@ -21,6 +21,19 @@ export const LIGHTS = { on: 'v_lights_on', off: 'v_lights_off', toggle: 'v_light
 export const FLIGHT_READY = 'v_flightready';
 
 /**
+ * VTOL: CIG doesn't document its action names, so they are found in the game's list. An explicit
+ * on/off pair is used when the game has one, else a toggle.
+ */
+export function vtolControl(available) {
+  const names = [...available].filter((n) => /vtol/i.test(n));
+  const find = (re) => names.find((n) => re.test(n)) ?? null;
+  const on = find(/(^|_)(on|enable|deploy|activate)(_|$)/);
+  const off = find(/(^|_)(off|disable|retract|deactivate)(_|$)/);
+  const toggle = find(/toggle/) ?? names.find((n) => n !== on && n !== off) ?? null;
+  return { on, off, toggle };
+}
+
+/**
  * Master switch: one game action per tap. On = Flight Ready (power, systems and engines up, or
  * plain power on when the game doesn't offer it); off = ship power off, which shuts every system.
  */
@@ -75,7 +88,7 @@ export function resolve(control, wantOn, available) {
 }
 
 export const canUse = (control, available) =>
-  available.has(control.on) || available.has(control.off) || (control.toggle && available.has(control.toggle));
+  [control.on, control.off, control.toggle].some((name) => name && available.has(name));
 
 /** French explanation of a trigger outcome. */
 export function explain(outcome, message) {

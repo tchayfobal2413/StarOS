@@ -182,6 +182,8 @@ pub struct Vehicle {
     pub power: Option<Power>,
     pub doors: Option<Doors>,
     pub gear: Deployment,
+    /// VTOL mode, for ships that have one; `Unknown` otherwise.
+    pub vtol: Deployment,
     pub landed: bool,
     pub master_mode: MasterMode,
     pub master_mode_spooled: bool,
@@ -250,6 +252,7 @@ pub struct Weapon {
 #[derive(Serialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Weapons {
+    /// Selected group, numbered from 1 as in the game's MFD.
     pub preset_index: u32,
     pub preset_name: String,
     pub gimbals_locked: bool,
@@ -381,6 +384,10 @@ impl Vehicle {
                 .and_then(|f| f.state.as_ref())
                 .filter(|st| st.gear.is_some())
                 .map_or(Deployment::Unknown, |st| deployment(st.gear())),
+            vtol: flight
+                .and_then(|f| f.state.as_ref())
+                .filter(|st| st.vtol.is_some())
+                .map_or(Deployment::Unknown, |st| deployment(st.vtol())),
             landed: flight.and_then(|f| f.state.as_ref()).is_some_and(|st| st.is_landed),
             master_mode: s.master_mode.as_ref().map_or(MasterMode::Unknown, |m| match m.mode() {
                 pb::VehicleMasterMode::Navigation => MasterMode::Navigation,
@@ -619,6 +626,7 @@ mod tests {
         assert_eq!(v.health, None);
         assert_eq!(v.shields, None);
         assert_eq!(v.gear, Deployment::Unknown);
+        assert_eq!(v.vtol, Deployment::Unknown);
         assert_eq!(v.instruments.altitude, None);
         assert_eq!(v.quantum, None);
     }

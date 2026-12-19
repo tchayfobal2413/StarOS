@@ -313,6 +313,8 @@ function ControlsPanel({ vehicle: v, actions }) {
   const locked = v?.doors?.locked ?? null;
   const gearOut = v ? v.gear === 'deployed' || v.gear === 'deploying' : null;
   const lights = v ? v.lightsOn : null;
+  const vtol = A.vtolControl(actions);
+  const vtolOn = v && v.vtol !== 'unknown' ? v.vtol === 'deployed' || v.vtol === 'deploying' : null;
   const two = (control, current) => () => connection.trigger(A.resolve(control, !current, actions));
   return html`
     <${Panel} title="Commandes">
@@ -322,6 +324,7 @@ function ControlsPanel({ vehicle: v, actions }) {
         <${SystemButton} icon=${locked ? 'lock' : 'unlock'} label=${locked ? 'Déverrouiller' : 'Verrouiller'} on=${locked}
           enabled=${!!v?.doors && A.canUse(A.DOOR_LOCKS, actions)} onPress=${two(A.DOOR_LOCKS, locked)} />
         <${SystemButton} icon="gear" label="Train" on=${gearOut} enabled=${!!v && A.canUse(A.GEAR, actions)} onPress=${two(A.GEAR, gearOut)} />
+        <${SystemButton} icon="vtol" label="VTOL" on=${vtolOn} enabled=${!!v && A.canUse(vtol, actions)} onPress=${two(vtol, vtolOn)} />
         <${SystemButton} icon="lights" label="Lumières" on=${lights} enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />
       </div>
       <${ModeSwitch} vehicle=${v} actions=${actions} />
@@ -372,16 +375,16 @@ function WeaponsPanel({ weapons: w, vehicle: v, actions }) {
 /** MFD-style grid: one row per weapon, one column per group; filled as groups are seen. */
 function WeaponGrid({ weapons: w, memory }) {
   const count = groupCount(memory, w.presetIndex);
-  const columns = Array.from({ length: count }, (_, i) => i);
+  const columns = Array.from({ length: count }, (_, i) => i + 1); // the game numbers groups from 1
   const groups = memory?.groups ?? {};
   const missing = columns.filter((i) => !groups[i]).length;
   const status = (x) => (x.ready ? 'ready' : x.powered ? 'powered' : 'off');
   const statusText = { ready: 'Prête', powered: 'Alimentée', off: 'Éteinte' };
   return html`
     <div class="mfd">
-      <div class="mfd-title"><span>${w.presetIndex + 1}</span><b>${w.presetName || 'Groupe ' + (w.presetIndex + 1)}</b></div>
+      <div class="mfd-title"><span>${w.presetIndex}</span><b>${w.presetName || 'Groupe ' + w.presetIndex}</b></div>
       <table>
-        <thead><tr><th></th>${columns.map((i) => html`<th class=${i === w.presetIndex ? 'current' : ''}>${i + 1}</th>`)}</tr></thead>
+        <thead><tr><th></th>${columns.map((i) => html`<th class=${i === w.presetIndex ? 'current' : ''}>${i}</th>`)}</tr></thead>
         <tbody>
           ${w.list.map((x, row) => html`
             <tr class=${x.inPreset ? 'in' : ''}>
