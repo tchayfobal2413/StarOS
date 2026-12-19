@@ -4,15 +4,19 @@
 //! - server → app: {"type":"auth","ok":bool}, {"type":"status","data":Status},
 //!   {"type":"actions","data":[ActionInfo]}, {"type":"snapshot","data":Snapshot|null},
 //!   {"type":"result","id":n,"data":TriggerReply}
+//! The models/ folder next to the executable is served at /models/ (list at /models/index.json), so
+//! the player can add 3D models without rebuilding.
+//!
 //! - app → server: {"type":"trigger","id":n,"action":"v_...","holdMs":n?}, sent only when the player
 //!   taps a control.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::{
     extract::{
         ws::{Message, WebSocket},
-        Query, State, WebSocketUpgrade,
+        Path as UrlPath, Query, State, WebSocketUpgrade,
     },
     http::{header, StatusCode, Uri},
     response::{IntoResponse, Response},
@@ -33,13 +37,60 @@ struct Assets;
 struct AppState {
     hub: Hub,
     access_code: Arc<str>,
+    models: Arc<PathBuf>,
 }
 
-pub fn router(hub: Hub, access_code: String) -> Router {
+pub fn router(hub: Hub, access_code: String, models: PathBuf) -> Router {
     Router::new()
         .route("/ws", get(websocket))
+        .route("/models/index.json", get(model_list))
+        .route("/models/{file}", get(model_file))
         .fallback(static_file)
-        .with_state(AppState { hub, access_code: access_code.into() })
+        .with_state(AppState { hub, access_code: access_code.into(), models: Arc::new(models) })
+}
+
+const MODEL_EXTENSIONS: [&str; 8] = ["glb", "gltf", "bin", "json", "png", "jpg", "jpeg", "webp"];
+
+/// A plain file name in the models folder, with an extension a model may use. No paths.
+fn is_model_file(name: &str) -> bool {
+    let extension = Path::new(name).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+    !name.is_empty()
+        && name.len() <= 128
+        && !name.starts_with('.')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ' '))
+        && extension.is_some_and(|e| MODEL_EXTENSIONS.contains(&e.as_str()))
+}
+
+async fn model_list(State(state): State<AppState>) -> Response {
+    let mut names = Vec::new();
+    if let Ok(mut entries) = tokio::fs::read_dir(&*state.models).await {
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            if let Some(name) = entry.file_name().to_str() {
+                if is_model_file(name) {
+                    names.push(name.to_owned());
+                }
+            }
+        }
+    }
+    names.sort();
+    ([(header::CACHE_CONTROL, "no-cache")], axum::Json(names)).into_response()
+}
+
+async fn model_file(State(state): State<AppState>, UrlPath(file): UrlPath<String>) -> Response {
+    if !is_model_file(&file) {
+        return (StatusCode::NOT_FOUND, "Not found").into_response();
+    }
+    match tokio::fs::read(state.models.join(&file)).await {
+        Ok(data) => {
+            let mime = match Path::new(&file).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
+                Some("glb") => "model/gltf-binary".to_owned(),
+                Some("gltf") => "model/gltf+json".to_owned(),
+                _ => mime_guess::from_path(&file).first_or_octet_stream().to_string(),
+            };
+            ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "no-cache".to_owned())], data).into_response()
+        }
+        Err(_) => (StatusCode::NOT_FOUND, "Not found").into_response(),
+    }
 }
 
 async fn static_file(uri: Uri) -> Response {
@@ -170,6 +221,19 @@ async fn handle(body: &str, hub: &Hub, replies: &mpsc::Sender<(u64, TriggerReply
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_files() {
+        assert!(is_model_file("anvil-asgard.glb"));
+        assert!(is_model_file("Asgard v2.GLTF"));
+        assert!(is_model_file("anvil-asgard.json"));
+        assert!(!is_model_file("../secret.glb"));
+        assert!(!is_model_file("a/b.glb"));
+        assert!(!is_model_file("..\\b.glb"));
+        assert!(!is_model_file(".hidden.glb"));
+        assert!(!is_model_file("staros-bridge.toml"));
+        assert!(!is_model_file("model.exe"));
+    }
 
     #[test]
     fn action_names() {

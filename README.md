@@ -17,6 +17,20 @@ Web app pour iPad (ou tout navigateur) qui affiche ton vaisseau Star Citizen en 
 
 Options : `--demo` (vaisseau simulé, sans le jeu), `--port`, `--passphrase`, `--game`, `--new-code`. Les réglages sont dans `staros-bridge.toml` à côté de l'exe.
 
+## Modèles 3D
+
+Par défaut, la web app affiche une forme stylisée. Pour un vrai modèle, pose un fichier `.glb` (ou `.gltf`) dans le dossier `models` à côté de l'exe, nommé d'après le vaisseau : `anvil-asgard.glb`, `asgard.glb`, `aegis-gladius.glb`… Il s'affiche quand tu es aux commandes de ce vaisseau.
+
+Un fichier `.json` du même nom (facultatif) règle l'orientation et les pièces mobiles :
+
+```json
+{ "rotateY": 180,
+  "ramp": { "node": "Ramp", "axis": "x", "angle": -100 },
+  "gear": { "clip": "LandingGear" } }
+```
+
+N'utilise que des modèles que tu as le droit d'utiliser (pas d'assets extraits du jeu).
+
 ## Développement
 
 ```sh

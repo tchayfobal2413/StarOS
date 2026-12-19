@@ -9,6 +9,7 @@ import * as F from './format.js';
 import * as A from './actions.js';
 import { Connection, saveAccessCode } from './connection.js';
 import { ShipScene, shieldValue } from './scene.js';
+import { modelFor } from './models.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
@@ -128,12 +129,41 @@ function Viewport({ state, vehicle }) {
     return () => scene.current.dispose();
   }, []);
   useEffect(() => scene.current?.update(vehicle), [vehicle]);
-  const generic = vehicle && !/asgard/i.test(`${vehicle.name} ${vehicle.className}`);
+
+  // A model from the bridge's models/ folder, when one matches the ship.
+  const [model, setModel] = useState({ state: 'none' });
+  const shipKey = vehicle ? `${vehicle.name}|${vehicle.className}` : '';
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const found = await modelFor(vehicle);
+      if (cancelled) return;
+      if (!found) {
+        setModel({ state: 'none' });
+        await scene.current.useModel(null);
+        return;
+      }
+      setModel({ state: 'loading', file: found.file });
+      try {
+        await scene.current.useModel(found.url, found.options);
+        if (!cancelled) setModel({ state: 'ready', file: found.file });
+      } catch (error) {
+        console.error(error);
+        if (!cancelled) setModel({ state: 'error', file: found.file });
+        await scene.current.useModel(null);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [shipKey]);
+
+  const generic = vehicle && model.state !== 'ready' && !/asgard/i.test(`${vehicle.name} ${vehicle.className}`);
   return html`
     <section class="viewport">
       <div class="canvas" ref=${container}></div>
       ${!vehicle && html`<div class="empty">🛫<br />${state.snapshot ? 'Installe-toi aux commandes de ton vaisseau' : 'En attente du jeu…'}</div>`}
       ${generic && html`<div class="generic">Modèle 3D générique (Asgard) : ${vehicle.name}</div>`}
+      ${model.state === 'loading' && html`<div class="generic">Chargement du modèle 3D ${model.file}…</div>`}
+      ${model.state === 'error' && html`<div class="generic warning">Impossible de charger ${model.file} : forme stylisée affichée.</div>`}
       ${vehicle?.shields && html`<${ShieldReadout} shields=${vehicle.shields} />`}
       ${vehicle && html`<${FlightHUD} instruments=${vehicle.instruments} />`}
       ${vehicle?.quantum && ['aligning', 'traveling'].includes(vehicle.quantum.state) && html`<${QuantumBanner} quantum=${vehicle.quantum} />`}

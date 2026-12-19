@@ -2,11 +2,15 @@
 // landing gear, engine glow, weapon tips, lights and hull damage.
 //
 // It is an original simplified shape, not the game's model (game assets are not licensed for reuse).
+// A model the player provides (glTF/GLB, see useModel) can replace it.
 // Axes: 1 unit = 1 m, nose toward +Z, up = +Y, right wing = +X. Drag to orbit, pinch to zoom.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const COLORS = {
   engine: new THREE.Color(0.35, 0.7, 1),
@@ -104,7 +108,73 @@ export class ShipScene {
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
+  /**
+   * Shows a glTF/GLB model in place of the stylized ship, or the stylized ship again with no url.
+   * options (from the model's .json file, all optional):
+   * - rotateX/rotateY/rotateZ: degrees to turn the model so its nose points away from the default camera
+   * - ramp / gear: {node | nodes, axis: 'x'|'y'|'z', angle: degrees} rotates named parts when open/deployed,
+   *   or {clip: 'name'} plays an animation of the file; clips named like ramp/door or gear/landing
+   *   are used on their own.
+   * Throws if the file can't be loaded.
+   */
+  async useModel(url, options = {}) {
+    const token = (this.modelToken = (this.modelToken ?? 0) + 1);
+    if (!url) {
+      this.removeModel();
+      return;
+    }
+    if (!this.loader) {
+      const draco = new DRACOLoader().setDecoderPath('vendor/draco/');
+      this.loader = new GLTFLoader().setDRACOLoader(draco);
+      // Reflections for the model's metal and paint (the stylized ship doesn't need them).
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    }
+    const gltf = await this.loader.loadAsync(url);
+    if (token !== this.modelToken) return; // another model was asked for meanwhile
+    this.removeModel();
+    this.model = new LoadedModel(gltf, options);
+    this.ship.add(this.model.root);
+    this.scene.environment = this.environment;
+    this.scene.environmentIntensity = 0.6;
+    this.stylized.visible = false;
+    this.fitShields(this.model.size);
+  }
+
+  removeModel() {
+    if (!this.model) return;
+    this.ship.remove(this.model.root);
+    this.model.dispose();
+    this.model = null;
+    this.scene.environment = null;
+    this.stylized.visible = true;
+    this.fitShields(null);
+  }
+
+  /** Sizes the shield bubble around the model (half extents in m), or back to the stylized ship. */
+  fitShields(size) {
+    for (const mesh of Object.values(this.shieldMeshes)) {
+      if (size) {
+        // An ellipsoid around a box needs about √3 × its half extents; real hulls are rounder.
+        mesh.scale.set(size.x * 0.8, Math.max(size.y * 0.8, size.x * 0.22), size.z * 0.8);
+        mesh.position.y = 0;
+      } else {
+        mesh.scale.set(17, 7.5, 21);
+        mesh.position.y = 0.3;
+      }
+    }
+    if (size) {
+      this.spot.position.set(0, 0, size.z / 2);
+      this.spot.target.position.set(0, -6, size.z / 2 + 22);
+    } else {
+      this.spot.position.set(0, -1.2, 18);
+      this.spot.target.position.set(0, -6, 40);
+    }
+  }
+
   dispose() {
+    this.removeModel();
     this.renderer.setAnimationLoop(null);
     this.observer.disconnect();
     this.controls.dispose();
@@ -125,6 +195,7 @@ export class ShipScene {
     this.state.ramp = ease(this.state.ramp, this.target.ramp, 0.06);
     this.state.gear = ease(this.state.gear, this.target.gear, 0.08);
     this.rampHinge.rotation.x = -1.75 * this.state.ramp;
+    if (this.model) this.model.animate(this.state);
     for (const leg of this.gear) {
       const s = 0.2 + 0.8 * this.state.gear;
       leg.scale.setScalar(s);
@@ -186,6 +257,8 @@ export class ShipScene {
     this.weaponTips = [];
     this.beacons = [];
 
+    this.stylized = new THREE.Group();
+    this.ship.add(this.stylized);
     const box = (w, h, l, r, material, x, y, z) => this.add(new RoundedBoxGeometry(w, h, l, 3, r), material, x, y, z);
     const cylinder = (radius, height, material, x, y, z) => {
       const mesh = this.add(new THREE.CylinderGeometry(radius, radius, height, 24), material, x, y, z);
@@ -221,7 +294,7 @@ export class ShipScene {
     const edge = new THREE.Mesh(new THREE.BoxGeometry(5.3, 0.25, 0.45), this.rampEdge);
     edge.position.set(0, 4.55, 0);
     this.rampHinge.add(ramp, edge);
-    this.ship.add(this.rampHinge);
+    this.stylized.add(this.rampHinge);
 
     // Landing gear.
     const gearMaterial = new THREE.MeshStandardMaterial({ color: 0x4d4d4d, metalness: 0.5, roughness: 0.6 });
@@ -232,7 +305,7 @@ export class ShipScene {
       foot.position.y = -1.2;
       leg.add(strut, foot);
       leg.position.set(x, -3.7, z);
-      this.ship.add(leg);
+      this.stylized.add(leg);
       return leg;
     });
 
@@ -265,7 +338,7 @@ export class ShipScene {
   add(geometry, material, x, y, z) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(x, y, z);
-    this.ship.add(mesh);
+    this.stylized.add(mesh);
     return mesh;
   }
 
@@ -279,5 +352,86 @@ export class ShipScene {
     const material = new THREE.MeshBasicMaterial({ color: COLORS.dim });
     this.weaponTips.push(material);
     this.add(new THREE.SphereGeometry(0.35, 12, 8), material, x, y, z);
+  }
+}
+
+/** Longest side of a loaded model, in scene units, so it fits the view like the stylized ship. */
+const MODEL_SIZE = 30;
+const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+
+/** A glTF model, centered and scaled to fit the view, with its moving parts. */
+class LoadedModel {
+  constructor(gltf, options) {
+    const deg = THREE.MathUtils.degToRad;
+    const model = gltf.scene;
+    model.rotation.set(deg(options.rotateX ?? 0), deg(options.rotateY ?? 0), deg(options.rotateZ ?? 0));
+    model.updateMatrixWorld(true);
+
+    // Center it on the origin and scale it to MODEL_SIZE, whatever its units.
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3());
+    const scale = MODEL_SIZE / Math.max(size.x, size.y, size.z, 1e-6);
+    this.root = new THREE.Group();
+    const pivot = new THREE.Group();
+    pivot.scale.setScalar(scale);
+    model.position.sub(box.getCenter(new THREE.Vector3()));
+    pivot.add(model);
+    this.root.add(pivot);
+    this.size = size.multiplyScalar(scale);
+
+    model.traverse((o) => {
+      if (o.isMesh) o.frustumCulled = false;
+    });
+
+    this.mixer = new THREE.AnimationMixer(model);
+    const clips = gltf.animations ?? [];
+    const part = (config, pattern) => {
+      if (config?.clip || !config) {
+        const clip = clips.find((c) => (config?.clip ? c.name === config.clip : pattern.test(c.name)));
+        if (clip) {
+          const action = this.mixer.clipAction(clip);
+          action.play();
+          action.paused = true;
+          return { clip, action };
+        }
+        return null;
+      }
+      const names = config.nodes ?? (config.node ? [config.node] : []);
+      const nodes = names.map((n) => model.getObjectByName(n)).filter(Boolean);
+      if (!nodes.length) return null;
+      const axis = AXES[config.axis ?? 'x'] ?? AXES.x;
+      return { nodes: nodes.map((n) => ({ n, base: n.quaternion.clone() })), axis, angle: deg(config.angle ?? -90) };
+    };
+    this.ramp = part(options.ramp, /ramp|door|hatch|rampe|porte/i);
+    this.gear = part(options.gear, /gear|landing|train/i);
+    this.turn = new THREE.Quaternion();
+  }
+
+  animate(state) {
+    let changed = false;
+    for (const [moving, value] of [[this.ramp, state.ramp], [this.gear, state.gear]]) {
+      if (!moving) continue;
+      if (moving.action) {
+        moving.action.time = value * moving.clip.duration;
+        changed = true;
+      } else {
+        for (const { n, base } of moving.nodes) {
+          n.quaternion.copy(base).multiply(this.turn.setFromAxisAngle(moving.axis, moving.angle * value));
+        }
+      }
+    }
+    if (changed) this.mixer.update(0);
+  }
+
+  dispose() {
+    this.mixer.stopAllAction();
+    this.root.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry.dispose();
+      for (const m of [o.material].flat()) {
+        for (const value of Object.values(m)) if (value?.isTexture) value.dispose();
+        m.dispose();
+      }
+    });
   }
 }

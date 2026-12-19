@@ -98,7 +98,11 @@ async fn run(args: Args) -> anyhow::Result<()> {
         .with_context(|| format!("le port {port} est déjà utilisé ; change port dans {}", config_path.display()))?;
 
     print_banner(port, &config.access_code, &source_label, &config_path);
-    axum::serve(listener, web::router(hub, config.access_code.clone())).await?;
+    let models = config_path.parent().map(|dir| dir.join("models")).unwrap_or_else(|| "models".into());
+    let _ = std::fs::create_dir_all(&models);
+    println!("  Modèles 3D (.glb) : {}", models.display());
+    println!();
+    axum::serve(listener, web::router(hub, config.access_code.clone(), models)).await?;
     Ok(())
 }
 
