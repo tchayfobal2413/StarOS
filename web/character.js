@@ -1,13 +1,16 @@
 // Character view: shown when the player isn't seated in a vehicle (on foot, EVA, or on a chair).
-// Vitals, surroundings, situation and tracked contract from the game, plus the character actions
-// the game offers (one per tap; CIG doesn't document them, so they come from the game's list).
+// Laid out like the ship view: the character in 3D on the left, vitals and tracked contract on the
+// right, plus the character actions the game offers (one per tap; CIG doesn't document them, so
+// they come from the game's list).
 
 import { h } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
 
 import * as F from './format.js';
 import * as A from './actions.js';
 import { Icon } from './icons.js';
+import { CharacterScene } from './character3d.js';
 
 const html = htm.bind(h);
 
@@ -39,68 +42,66 @@ export function characterActions(actions, categories) {
     .sort();
 }
 
-export function CharacterView({ state, onTrigger }) {
+/** Left side: the character in 3D, with situation and alerts over it (like the ship view). */
+export function CharacterViewport({ state }) {
+  const container = useRef(null);
+  const scene = useRef(null);
+  const s = state.snapshot;
+  const p = s?.pilot ?? null;
+  useEffect(() => {
+    scene.current = new CharacterScene(container.current);
+    return () => scene.current.dispose();
+  }, []);
+  useEffect(() => scene.current?.update(p), [p]);
+  const alerts = characterAlerts(s);
+  return html`
+    <section class="viewport">
+      <div class="canvas" ref=${container}></div>
+      ${p && html`
+        <div class="overlay situation">
+          <b>${LOCOMOTION[s.locomotion] ?? LOCOMOTION.unknown}</b>
+          ${s.seatName && html`<span>${s.seatName}</span>`}
+          ${p.armisticeZone && html`<span class="green">Zone d'armistice</span>`}
+          ${p.crimeStat > 0 && html`<span class="yellow">Crimestat ${p.crimeStat}</span>`}
+        </div>`}
+      ${alerts.length > 0 && html`
+        <ul class="overlay alerts">${alerts.map(([level, text]) => html`<li class=${level}><${Icon} name="warning" />${text}</li>`)}</ul>`}
+    </section>`;
+}
+
+/** Right side: vitals, tracked contract and character actions. */
+export function CharacterSidebar({ state, onTrigger }) {
   const s = state.snapshot;
   const p = s?.pilot;
   if (!p) return null;
-  const alerts = characterAlerts(s);
   const actions = characterActions(state.actions, state.categories ?? new Map());
   return html`
-    <div class="character">
-      <section class="hero panel">
-        <div class="hero-id">
-          <${Icon} name="person" className="big" />
-          <div>
-            <h2 class="hero-name">${p.playerName || 'Personnage'}</h2>
-            <p class="muted">${LOCOMOTION[s.locomotion] ?? LOCOMOTION.unknown}${s.seatName ? ` · ${s.seatName}` : ''}</p>
+    <aside>
+      <div class="panels">
+        <section class="panel">
+          <h2>Constantes</h2>
+          <${Gauge} label="Santé" level=${p.health} tone="health" />
+          <${Gauge} label="Oxygène" level=${p.oxygen} tone="health" />
+          <${Gauge} label="Faim" level=${p.hunger} />
+          <${Gauge} label="Soif" level=${p.thirst} />
+          <div class="facts">
+            <${Fact} label="Température corporelle" value=${p.bodyTemperature == null ? '—' : F.temperature(p.bodyTemperature)} />
+            <${Fact} label="Rythme cardiaque" value=${p.heartRate ? `${Math.round(p.heartRate)} bpm` : '—'} />
+            ${p.intoxication > 0 && html`<${Fact} label="Intoxication" value=${`Niveau ${p.intoxication}`} warn />`}
           </div>
-        </div>
-        <div class="badges">
-          ${p.armisticeZone && html`<span class="badge green">Zone d'armistice</span>`}
-          ${p.jurisdiction && html`<span class="badge">${p.jurisdiction}</span>`}
-          <span class="badge ${p.crimeStat > 0 ? 'yellow' : ''}">Crimestat ${p.crimeStat}</span>
-          <span class="badge">${F.uec(p.uec)}</span>
-        </div>
-        ${alerts.length > 0 && html`
-          <ul class="alerts">${alerts.map(([level, text]) => html`<li class=${level}><${Icon} name="warning" />${text}</li>`)}</ul>`}
-      </section>
-
-      <section class="panel">
-        <h2>Constantes</h2>
-        <${Gauge} label="Santé" level=${p.health} tone="health" />
-        <${Gauge} label="Oxygène" level=${p.oxygen} tone="health" />
-        <${Gauge} label="Faim" level=${p.hunger} />
-        <${Gauge} label="Soif" level=${p.thirst} />
-        <div class="facts">
-          <${Fact} label="Température corporelle" value=${p.bodyTemperature == null ? '—' : F.temperature(p.bodyTemperature)} />
-          <${Fact} label="Rythme cardiaque" value=${p.heartRate ? `${Math.round(p.heartRate)} bpm` : '—'} />
-          ${p.intoxication > 0 && html`<${Fact} label="Intoxication" value=${`Niveau ${p.intoxication}`} warn />`}
-        </div>
-      </section>
-
-      <section class="panel">
-        <h2>Environnement</h2>
-        <div class="facts">
-          <${Fact} label="Air" value=${p.breathableAtmosphere ? 'Respirable' : 'Non respirable'} warn=${!p.breathableAtmosphere} />
-          <${Fact} label="Température extérieure" value=${F.temperature(p.externalTemperature)} />
-          <${Fact} label="Radiations" value=${`${F.decimal(p.radiationRate, 2)} REM/s`} warn=${p.radiationRate > 1} />
-          <${Fact} label="Gravité" value=${F.gForce(p.gravity)} />
-        </div>
-        <p class="place"><${Icon} name="pin" />${p.location.length ? p.location.join(' › ') : 'Lieu inconnu'}</p>
-      </section>
-
-      <section class="panel">
-        <h2>Contrat suivi</h2>
-        <${ContractCard} contract=${s.contract} />
-      </section>
-
-      <section class="panel wide">
-        <h2>Actions personnage</h2>
-        ${actions.length > 0 ? html`
-          <div class="chips">${actions.map((n) => html`<button class="mode" onClick=${() => onTrigger(n)}>${A.actionLabel(n)}</button>`)}</div>`
-        : html`<p class="muted">Le jeu ne propose pas encore d'action pour le personnage hors vaisseau. Elles apparaîtront ici dès qu'il en proposera.</p>`}
-      </section>
-    </div>`;
+        </section>
+        <section class="panel">
+          <h2>Contrat suivi</h2>
+          <${ContractCard} contract=${s.contract} />
+        </section>
+        ${actions.length > 0 && html`
+          <section class="panel">
+            <h2>Actions personnage</h2>
+            <div class="chips">${actions.map((n) => html`<button class="mode" onClick=${() => onTrigger(n)}>${A.actionLabel(n)}</button>`)}</div>
+          </section>`}
+        <p class="legal">Projet non officiel, non affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
+      </div>
+    </aside>`;
 }
 
 function Gauge({ label, level, tone }) {

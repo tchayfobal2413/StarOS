@@ -12,7 +12,7 @@ import { ShipScene, shieldValue } from './scene.js';
 import { modelFor } from './models.js';
 import { Icon } from './icons.js';
 import { loadGroups, learnGroup, groupCount } from './presets.js';
-import { CharacterView } from './character.js';
+import { CharacterViewport, CharacterSidebar } from './character.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
@@ -36,7 +36,10 @@ function App() {
       <${TopBar} state=${state} />
       <${Banner} state=${state} />
       ${onFoot ? html`
-        <main class="scroll"><${CharacterView} state=${state} onTrigger=${(action) => connection.trigger(action)} /></main>` : html`
+        <main>
+          <${CharacterViewport} state=${state} />
+          <${CharacterSidebar} state=${state} onTrigger=${(action) => connection.trigger(action)} />
+        </main>` : html`
         <main>
           <${Viewport} state=${state} vehicle=${vehicle} />
           <${Sidebar} state=${state} vehicle=${vehicle} />
