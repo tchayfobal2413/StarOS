@@ -1,11 +1,19 @@
-// The player's character in 3D, shown in place of the ship when out of it. An original suit built
-// from simple shapes (nothing taken from the game). Its lights follow the vitals: chest light by
-// health, visor rim by oxygen.
+// The player's character in 3D, shown in place of the ship when out of it: a realistic soldier from
+// the Microsoft Rocketbox library (MIT, see characters/README.md), playing its idle clips. Nothing is
+// taken from the game. Until it loads (or if it can't), a simple suit built from shapes stands in.
+// The ring on the floor follows the vitals: its colour by health, a red pulse on low oxygen.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+const CHARACTER = 'characters/military-male-03.glb';
+const CLIPS = 'characters/anims-male.glb';
+/** Idle variations played now and then over the base idle. */
+const VARIATIONS = ['idle_look_around', 'idle_breathe'];
 
 const SUIT = 0x2b313b;
 const ARMOR = 0xc9ced6;
@@ -35,7 +43,7 @@ export class CharacterScene {
     this.scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.5;
+    this.scene.environmentIntensity = 0.6;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(35, 1, 0.1, 50);
@@ -64,6 +72,8 @@ export class CharacterScene {
     this.scene.add(this.figure);
     this.build();
     this.pilot = null;
+    this.clock = new THREE.Clock();
+    this.loadCharacter().catch((error) => console.warn('Personnage 3D indisponible', error));
 
     this.resize = this.resize.bind(this);
     this.observer = new ResizeObserver(this.resize);
@@ -159,11 +169,51 @@ export class CharacterScene {
       add(box(0.15, 0.1, 0.26, 0.04), mat.trim, 0, -0.83, 0.04, hip);
     }
 
+    this.stylized = [...this.figure.children];
+
     // Floor pad, like a holo-table, with a slowly turning ring.
     const pad = add(new THREE.CylinderGeometry(0.62, 0.66, 0.04, 6), new THREE.MeshStandardMaterial({ color: 0x10151d, roughness: 0.9, metalness: 0.1, envMapIntensity: 0.2 }), 0, 0.01, 0);
     pad.rotation.y = Math.PI / 6;
-    this.ring = add(new THREE.RingGeometry(0.66, 0.69, 6), new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.6, side: THREE.DoubleSide }), 0, 0.035, 0);
+    this.ringMaterial = new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
+    this.ring = add(new THREE.RingGeometry(0.66, 0.69, 6), this.ringMaterial, 0, 0.035, 0);
     this.ring.rotation.x = -Math.PI / 2;
+  }
+
+  /** Swaps the stand-in suit for the realistic character and starts its idle clips. */
+  async loadCharacter() {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const [character, clips] = await Promise.all([loader.loadAsync(CHARACTER), loader.loadAsync(CLIPS)]);
+    if (this.disposed) return;
+    const root = character.scene;
+    root.traverse((o) => {
+      if (o.isSkinnedMesh) o.frustumCulled = false; // its bounds don't follow the animation
+    });
+    this.figure.add(root);
+    for (const part of this.stylized) part.visible = false;
+    this.mixer = new THREE.AnimationMixer(root);
+    const clip = (name) => clips.animations.find((c) => c.name === name);
+    this.idle = this.mixer.clipAction(clip('idle'));
+    this.idle.play();
+    this.variations = VARIATIONS.map(clip).filter(Boolean).map((c) => {
+      const action = this.mixer.clipAction(c);
+      action.setLoop(THREE.LoopOnce, 1);
+      return action;
+    });
+    // Back to the base idle after each variation.
+    this.mixer.addEventListener('finished', (event) => {
+      event.action.fadeOut(0.6);
+      this.idle.reset().fadeIn(0.6).play();
+      this.nextVariation = performance.now() / 1000 + 8 + Math.random() * 10;
+    });
+    this.nextVariation = performance.now() / 1000 + 6;
+  }
+
+  playVariation() {
+    const action = this.variations[Math.floor(Math.random() * this.variations.length)];
+    if (!action) return;
+    this.nextVariation = Infinity;
+    this.idle.fadeOut(0.6);
+    action.reset().fadeIn(0.6).play();
   }
 
   // MARK: - State
@@ -172,10 +222,16 @@ export class CharacterScene {
   update(pilot) {
     this.pilot = pilot;
     vitalColor(ratio(pilot?.health), this.chestLight.color);
+    vitalColor(ratio(pilot?.health), this.health ?? (this.health = new THREE.Color()));
   }
 
   frame() {
     const t = performance.now() / 1000;
+    const dt = this.clock.getDelta();
+    if (this.mixer) {
+      this.mixer.update(dt);
+      if (t > this.nextVariation) this.playVariation();
+    }
     // Idle: breathing, a slight weight shift and head movement.
     const breath = Math.sin(t * 1.6);
     this.torso.scale.set(1 + breath * 0.008, 1 + breath * 0.012, 1 + breath * 0.012);
@@ -188,6 +244,9 @@ export class CharacterScene {
     const oxygen = ratio(this.pilot?.oxygen);
     if (oxygen < 0.25) this.visorRim.color.copy(red).multiplyScalar(0.6 + 0.4 * Math.abs(Math.sin(t * 4)));
     else this.visorRim.color.setHex(ACCENT);
+    // Floor ring: health colour, pulsing red when oxygen runs low.
+    if (oxygen < 0.25) this.ringMaterial.color.copy(red).multiplyScalar(0.5 + 0.5 * Math.abs(Math.sin(t * 4)));
+    else this.ringMaterial.color.copy(this.health ?? green);
 
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
@@ -202,6 +261,8 @@ export class CharacterScene {
   }
 
   dispose() {
+    this.disposed = true;
+    this.mixer?.stopAllAction();
     this.renderer.setAnimationLoop(null);
     this.observer.disconnect();
     this.controls.dispose();
