@@ -5,7 +5,8 @@
 //!   {"type":"actions","data":[ActionInfo]}, {"type":"snapshot","data":Snapshot|null},
 //!   {"type":"result","id":n,"data":TriggerReply}
 //! The models/ folder next to the executable is served at /models/ (list at /models/index.json), so
-//! the player can add 3D models without rebuilding.
+//! the player can add 3D models without rebuilding; its files win over the models built into the app
+//! (web/models/).
 //!
 //! - app → server: {"type":"trigger","id":n,"action":"v_...","holdMs":n?}, sent only when the player
 //!   taps a control.
@@ -72,6 +73,13 @@ async fn model_list(State(state): State<AppState>) -> Response {
             }
         }
     }
+    for path in Assets::iter() {
+        if let Some(name) = path.strip_prefix("models/") {
+            if is_model_file(name) && !names.iter().any(|n| n == name) {
+                names.push(name.to_owned());
+            }
+        }
+    }
     names.sort();
     ([(header::CACHE_CONTROL, "no-cache")], axum::Json(names)).into_response()
 }
@@ -80,8 +88,12 @@ async fn model_file(State(state): State<AppState>, UrlPath(file): UrlPath<String
     if !is_model_file(&file) {
         return (StatusCode::NOT_FOUND, "Not found").into_response();
     }
-    match tokio::fs::read(state.models.join(&file)).await {
-        Ok(data) => {
+    let data = match tokio::fs::read(state.models.join(&file)).await {
+        Ok(data) => Some(data),
+        Err(_) => Assets::get(&format!("models/{file}")).map(|f| f.data.into_owned()),
+    };
+    match data {
+        Some(data) => {
             let mime = match Path::new(&file).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
                 Some("glb") => "model/gltf-binary".to_owned(),
                 Some("gltf") => "model/gltf+json".to_owned(),
@@ -89,7 +101,7 @@ async fn model_file(State(state): State<AppState>, UrlPath(file): UrlPath<String
             };
             ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "no-cache".to_owned())], data).into_response()
         }
-        Err(_) => (StatusCode::NOT_FOUND, "Not found").into_response(),
+        None => (StatusCode::NOT_FOUND, "Not found").into_response(),
     }
 }
 
@@ -233,6 +245,12 @@ mod tests {
         assert!(!is_model_file(".hidden.glb"));
         assert!(!is_model_file("staros-bridge.toml"));
         assert!(!is_model_file("model.exe"));
+    }
+
+    #[test]
+    fn asgard_model_is_embedded() {
+        assert!(Assets::get("models/anvil-asgard.glb").is_some());
+        assert!(Assets::get("models/anvil-asgard.json").is_some());
     }
 
     #[test]

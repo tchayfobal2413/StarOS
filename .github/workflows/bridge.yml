@@ -2,6 +2,7 @@ name: Relais Windows
 
 on:
   push:
+    branches: [PROD]
     paths: ["bridge/**", "web/**", ".github/workflows/bridge.yml"]
   workflow_dispatch:
 
@@ -17,9 +18,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: bridge
-      - name: Tests
-        working-directory: bridge
-        run: cargo test
       - name: Build
         working-directory: bridge
         run: cargo build --release

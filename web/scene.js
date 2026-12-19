@@ -52,7 +52,7 @@ function shieldMaterial() {
       varying vec3 vView;
       void main() {
         float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vView)));
-        float glow = 0.04 + 0.6 * pow(rim, 3.0);
+        float glow = 0.025 + 0.45 * pow(rim, 4.0);
         gl_FragColor = vec4(color * glow * opacity, 1.0);
       }`,
     transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
@@ -140,6 +140,7 @@ export class ShipScene {
     this.scene.environmentIntensity = 0.6;
     this.stylized.visible = false;
     this.fitShields(this.model.size);
+    this.update(this.vehicle);
   }
 
   removeModel() {
@@ -212,6 +213,7 @@ export class ShipScene {
 
   /** Applies a vehicle from a snapshot (or null when the player isn't in a vehicle). */
   update(vehicle) {
+    this.vehicle = vehicle;
     this.ship.visible = !!vehicle;
     if (!vehicle) return;
     const power = vehicle.power;
@@ -234,6 +236,7 @@ export class ShipScene {
 
     const enginesOn = shipOn && !!power?.engines;
     for (const m of this.engineGlows) m.color.copy(enginesOn ? COLORS.engine : COLORS.off);
+    this.model?.setEngines(enginesOn);
     const weaponsOn = shipOn && !!power?.weapons;
     for (const m of this.weaponTips) m.color.copy(weaponsOn ? COLORS.weapon : COLORS.dim);
 
@@ -402,9 +405,26 @@ class LoadedModel {
       const axis = AXES[config.axis ?? 'x'] ?? AXES.x;
       return { nodes: nodes.map((n) => ({ n, base: n.quaternion.clone() })), axis, angle: deg(config.angle ?? -90) };
     };
+    // Engine exhausts: materials named like "EngineGlow" light up with engine power.
+    this.glows = [];
+    model.traverse((o) => {
+      for (const m of o.isMesh ? [o.material].flat() : []) {
+        if (/glow|exhaust/i.test(m.name) && !this.glows.includes(m)) this.glows.push(m);
+      }
+    });
+    this.glowIntensity = this.glows.map((m) => m.emissiveIntensity);
+    this.glowColor = this.glows.map((m) => m.color.clone());
     this.ramp = part(options.ramp, /ramp|door|hatch|rampe|porte/i);
     this.gear = part(options.gear, /gear|landing|train/i);
     this.turn = new THREE.Quaternion();
+  }
+
+  setEngines(on) {
+    this.glows.forEach((m, i) => {
+      m.emissiveIntensity = on ? this.glowIntensity[i] : 0;
+      if (on) m.color.copy(this.glowColor[i]);
+      else m.color.setScalar(0.08);
+    });
   }
 
   animate(state) {

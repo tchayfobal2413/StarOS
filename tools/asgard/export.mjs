@@ -1,0 +1,49 @@
+// Builds asgard.js in headless Chromium and writes web/models/anvil-asgard.glb.
+// Usage (from the repository root): node tools/asgard/export.mjs   (needs the playwright package)
+import { createServer } from 'node:http';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const types = { '.js': 'text/javascript', '.html': 'text/html' };
+const page = `<!doctype html><script type="importmap">{"imports":{
+  "three":"/web/vendor/three.module.js","three/addons/":"/web/vendor/addons/"}}</script>
+<script type="module">
+  import * as THREE from 'three';
+  import { GLTFExporter } from '/tools/asgard/GLTFExporter.js';
+  import { buildAsgard } from '/tools/asgard/asgard.js';
+  const scene = new THREE.Scene();
+  scene.add(buildAsgard(THREE));
+  const glb = await new GLTFExporter().parseAsync(scene, { binary: true });
+  let s = ''; const bytes = new Uint8Array(glb);
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  window.result = btoa(s);
+</script>`;
+
+const server = createServer(async (req, res) => {
+  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  if (path === '/') return res.end(page);
+  try {
+    res.setHeader('content-type', types[extname(path)] ?? 'application/octet-stream');
+    res.end(await readFile(join(root, path)));
+  } catch {
+    res.statusCode = 404;
+    res.end();
+  }
+}).listen(0);
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const browser = await chromium.launch();
+const tab = await browser.newPage();
+tab.on('pageerror', (e) => console.error(e));
+await tab.goto(`http://127.0.0.1:${server.address().port}/`);
+const base64 = await tab.waitForFunction(() => window.result, null, { timeout: 30000 }).then((h) => h.jsonValue());
+await browser.close();
+server.close();
+
+const out = join(root, 'web/models/anvil-asgard.glb');
+await mkdir(join(root, 'web/models'), { recursive: true });
+await writeFile(out, Buffer.from(base64, 'base64'));
+console.log(`${out}: ${Math.round(Buffer.from(base64, 'base64').length / 1024)} Ko`);

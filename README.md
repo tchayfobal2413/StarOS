@@ -19,7 +19,7 @@ Options : `--demo` (vaisseau simulé, sans le jeu), `--port`, `--passphrase`, `-
 
 ## Modèles 3D
 
-Par défaut, la web app affiche une forme stylisée. Pour un vrai modèle, pose un fichier `.glb` (ou `.gltf`) dans le dossier `models` à côté de l'exe, nommé d'après le vaisseau : `anvil-asgard.glb`, `asgard.glb`, `aegis-gladius.glb`… Il s'affiche quand tu es aux commandes de ce vaisseau.
+L'Asgard est fourni : un modèle low-poly original (`web/models/anvil-asgard.glb`, environ 400 Ko), modélisé à partir des vues publiques du wiki Star Citizen par `tools/asgard/asgard.js` (`node tools/asgard/export.mjs` pour le régénérer). Rampe, train et réacteurs sont animés. Pour les autres vaisseaux, la web app affiche une forme stylisée. Pour un vrai modèle, pose un fichier `.glb` (ou `.gltf`) dans le dossier `models` à côté de l'exe, nommé d'après le vaisseau : `anvil-asgard.glb`, `asgard.glb`, `aegis-gladius.glb`… Il s'affiche quand tu es aux commandes de ce vaisseau.
 
 Un fichier `.json` du même nom (facultatif) règle l'orientation et les pièces mobiles :
 
