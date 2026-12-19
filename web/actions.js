@@ -106,3 +106,24 @@ export function explain(outcome, message) {
     default: return message || 'Réponse inattendue du jeu';
   }
 }
+
+/**
+ * Character equipment buttons, with the names the game uses (seen in game); the pattern finds them
+ * if the game spells them differently. One tap = one action.
+ */
+export const CHARACTER_CONTROLS = [
+  { id: 'mobiglas', label: 'mobiGlas', icon: 'mobiglas', name: 'mobiglas', match: /mobi_?glas/i },
+  { id: 'helmet', label: 'Casque', icon: 'helmet', name: 'toggleEquipHelmet', match: /helmet/i },
+  { id: 'visor', label: 'Essuyer visière', icon: 'wipe', name: 'visor_wipe', match: /visor_?wipe/i },
+  { id: 'flashlight', label: 'Lampe torche', icon: 'flashlight', name: 'toggle_flashlight', match: /flashlight/i },
+  { id: 'inventory', label: 'Inventaire', icon: 'inventory', name: 'pc_pit_inventory', match: /inventory/i },
+];
+
+/** The character controls with the action found for each (null if the game doesn't offer it). */
+export function characterControls(available) {
+  const names = [...available];
+  return CHARACTER_CONTROLS.map((c) => ({
+    ...c,
+    action: available.has(c.name) ? c.name : names.find((n) => !n.startsWith('v_') && c.match.test(n)) ?? null,
+  }));
+}

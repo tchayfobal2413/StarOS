@@ -4,7 +4,7 @@
 // they come from the game's list).
 
 import { h } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import * as F from './format.js';
@@ -74,7 +74,9 @@ export function CharacterSidebar({ state, onTrigger }) {
   const s = state.snapshot;
   const p = s?.pilot;
   if (!p) return null;
-  const actions = characterActions(state.actions, state.categories ?? new Map());
+  const controls = A.characterControls(state.actions);
+  const used = new Set(controls.map((c) => c.action));
+  const actions = characterActions(state.actions, state.categories ?? new Map()).filter((n) => !used.has(n));
   return html`
     <aside>
       <div class="panels">
@@ -94,14 +96,39 @@ export function CharacterSidebar({ state, onTrigger }) {
           <h2>Contrat suivi</h2>
           <${ContractCard} contract=${s.contract} />
         </section>
-        ${actions.length > 0 && html`
-          <section class="panel">
-            <h2>Actions personnage</h2>
-            <div class="chips">${actions.map((n) => html`<button class="mode" onClick=${() => onTrigger(n)}>${A.actionLabel(n)}</button>`)}</div>
-          </section>`}
+        <section class="panel">
+          <h2>Équipement</h2>
+          <div class="grid">
+            ${controls.map((c) => html`
+              <button class="system" disabled=${!c.action} title=${c.action ?? 'Action non proposée par le jeu'}
+                      onClick=${() => onTrigger(c.action)}>
+                <${Icon} name=${c.icon} /><span>${c.label}</span>
+              </button>`)}
+          </div>
+        </section>
+        ${actions.length > 0 && html`<${ActionList} actions=${actions} onTrigger=${onTrigger} />`}
         <p class="legal">Projet non officiel, non affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
       </div>
     </aside>`;
+}
+
+const LIST_OPEN = 'staros.characterActionsOpen';
+
+/** The game's other character actions, in a list the player opens and closes (remembered). */
+function ActionList({ actions, onTrigger }) {
+  const [open, setOpen] = useState(() => localStorage.getItem(LIST_OPEN) === '1');
+  const toggle = () => {
+    localStorage.setItem(LIST_OPEN, open ? '0' : '1');
+    setOpen(!open);
+  };
+  return html`
+    <section class="panel">
+      <button class="fold ${open ? 'open' : ''}" aria-expanded=${open} onClick=${toggle}>
+        <h2>Actions personnage <span class="count">${actions.length}</span></h2>
+      </button>
+      ${open && html`
+        <div class="chips">${actions.map((n) => html`<button class="mode" onClick=${() => onTrigger(n)}>${A.actionLabel(n)}</button>`)}</div>`}
+    </section>`;
 }
 
 function Gauge({ label, level, tone }) {

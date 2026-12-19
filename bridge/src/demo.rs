@@ -28,6 +28,10 @@ pub const ACTIONS: [&str; 33] = [
 ];
 
 /// Demo weapon groups: name and the guns (by index) that fire in it.
+/// Character actions the player reported from the game (equipment), plus one more for the list.
+pub const CHARACTER_ACTIONS: [&str; 6] =
+    ["mobiglas", "toggleEquipHelmet", "visor_wipe", "toggle_flashlight", "pc_pit_inventory", "emote_wave"];
+
 const PRESETS: [(&str, &[usize]); 4] = [
     ("Combinées", &[0, 1, 2, 3, 4, 5]),
     ("Nez", &[0, 1]),
@@ -301,6 +305,9 @@ impl Demo {
 
     /// Applies an action like the game would. Returns false for an unknown action.
     pub fn apply(&mut self, action: &str) -> bool {
+        if CHARACTER_ACTIONS.contains(&action) {
+            return true; // nothing to show for them in the demo
+        }
         if let Some(done) = self.apply_weapons(action) {
             return done;
         }
@@ -385,7 +392,11 @@ pub async fn run(mut publisher: Publisher, on_foot: bool) {
     let mut demo = Demo { on_foot, ..Demo::new() };
     publisher.status.send_replace(Status::Demo);
     publisher.actions.send_replace(Arc::new(
-        ACTIONS.iter().map(|a| ActionInfo { name: (*a).into(), category: "demo".into(), holdable: false }).collect(),
+        ACTIONS
+            .iter()
+            .map(|a| ActionInfo { name: (*a).into(), category: "demo".into(), holdable: false })
+            .chain(CHARACTER_ACTIONS.iter().map(|a| ActionInfo { name: (*a).into(), category: "player".into(), holdable: false }))
+            .collect(),
     ));
     let mut ticker = tokio::time::interval(Duration::from_millis(50));
     loop {

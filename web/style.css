@@ -414,3 +414,11 @@ button:disabled { opacity: 0.4; cursor: default; }
 .objective { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; color: #cfe9ff;
   background: rgba(79, 195, 255, 0.08); padding: 8px 10px; border-left: 2px solid var(--accent); }
 .objective svg.icon { color: var(--accent); margin-top: 2px; }
+
+/* A panel title that opens and closes its content. */
+.fold { all: unset; display: block; width: 100%; cursor: pointer; }
+.fold h2 { margin: 0; }
+.fold h2 .count { color: var(--muted); letter-spacing: 0.08em; }
+.fold h2::after { content: '▸'; flex: none; width: auto; height: auto; background: none; color: var(--accent); font-size: 14px; letter-spacing: 0; margin-left: auto; transition: transform 0.2s; }
+.fold.open h2::after { transform: rotate(90deg); }
+.fold:focus-visible { outline: 1px solid var(--accent); outline-offset: 4px; }
