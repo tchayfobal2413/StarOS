@@ -21,7 +21,7 @@ use tray_icon::{
     menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem},
     Icon as TrayIconImage, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
 };
-use wry::{WebView, WebViewBuilder};
+use wry::{WebContext, WebView, WebViewBuilder};
 
 use crate::{config::Config, hub::Status, Args, Bridge};
 
@@ -105,8 +105,11 @@ pub fn main(args: Args) {
         .build(&event_loop)
         .expect("fenêtre");
 
+    // WebView2 keeps its data next to the executable by default: read-only in Program Files
+    // ("Accès refusé"). Keep it with the settings instead.
+    let mut web_context = WebContext::new(Some(crate::config_dir(&config_path).join("WebView2")));
     let page_proxy = proxy.clone();
-    let webview = WebViewBuilder::new()
+    let webview = WebViewBuilder::new_with_web_context(&mut web_context)
         .with_html(PAGE)
         .with_background_color((7, 9, 13, 255))
         .with_devtools(cfg!(debug_assertions))
@@ -125,7 +128,7 @@ pub fn main(args: Args) {
         let _ = menu_proxy.send_event(UserEvent::Menu(event));
     })));
 
-    let mut app = App { bridge, error, log_path, window, webview, tray: None, restart_needed: false, args };
+    let mut app = App { bridge, error, log_path, window, webview, _web_context: web_context, tray: None, restart_needed: false, args };
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
@@ -191,6 +194,8 @@ struct App {
     log_path: PathBuf,
     window: Window,
     webview: WebView,
+    /// Must outlive the web view.
+    _web_context: WebContext,
     tray: Option<Tray>,
     /// Settings saved: they apply after a restart.
     restart_needed: bool,
