@@ -19,7 +19,7 @@ function random(seed) {
  * little wear. White, so the material colour tints it.
  */
 const TILE = 8;
-function panelTexture(THREE) {
+export function panelTexture(THREE) {
   const size = 512;
   const px = size / TILE;
   const canvas = document.createElement('canvas');

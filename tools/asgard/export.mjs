@@ -1,5 +1,7 @@
-// Builds asgard.js in headless Chromium and writes web/models/anvil-asgard.glb.
-// Usage (from the repository root): node tools/asgard/export.mjs   (needs the playwright package)
+// Builds a hand-made ship model in headless Chromium and writes it to web/models/.
+// Usage (from the repository root, needs the playwright package):
+//   node tools/asgard/export.mjs            → web/models/anvil-asgard.glb (tools/asgard/asgard.js)
+//   node tools/asgard/export.mjs polaris    → web/models/rsi-polaris.glb (tools/polaris/polaris.js)
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -7,15 +9,21 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
+const SHIPS = {
+  asgard: { module: '/tools/asgard/asgard.js', build: 'buildAsgard', file: 'anvil-asgard.glb' },
+  polaris: { module: '/tools/polaris/polaris.js', build: 'buildPolaris', file: 'rsi-polaris.glb' },
+};
+const ship = SHIPS[process.argv[2] ?? 'asgard'];
+if (!ship) throw new Error(`modèle inconnu : ${process.argv[2]} (${Object.keys(SHIPS).join(', ')})`);
 const types = { '.js': 'text/javascript', '.html': 'text/html' };
 const page = `<!doctype html><script type="importmap">{"imports":{
   "three":"/web/vendor/three.module.js","three/addons/":"/web/vendor/addons/"}}</script>
 <script type="module">
   import * as THREE from 'three';
   import { GLTFExporter } from '/tools/asgard/GLTFExporter.js';
-  import { buildAsgard } from '/tools/asgard/asgard.js';
+  import { ${ship.build} as build } from '${ship.module}';
   const scene = new THREE.Scene();
-  scene.add(buildAsgard(THREE));
+  scene.add(build(THREE));
   const glb = await new GLTFExporter().parseAsync(scene, { binary: true });
   let s = ''; const bytes = new Uint8Array(glb);
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -43,7 +51,7 @@ const base64 = await tab.waitForFunction(() => window.result, null, { timeout: 3
 await browser.close();
 server.close();
 
-const out = join(root, 'web/models/anvil-asgard.glb');
+const out = join(root, 'web/models', ship.file);
 await mkdir(join(root, 'web/models'), { recursive: true });
 await writeFile(out, Buffer.from(base64, 'base64'));
 console.log(`${out}: ${Math.round(Buffer.from(base64, 'base64').length / 1024)} Ko`);
