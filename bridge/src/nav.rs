@@ -1,0 +1,762 @@
+//! Destination shortcuts: one tap on the iPad plots a Star Map route on the PC.
+//!
+//! CIG's telemetry SDK has no command to set a route (game actions take no argument), so the
+//! bridge replays the inputs the player would make: open the Star Map, search the destination,
+//! pick the first result, press the Set Route key (R). The two click positions are taught once by
+//! the player (calibration), as fractions of the game window, so they survive a window move or
+//! resize.
+//!
+//! Inputs only go to Star Citizen while it is the foreground window: the macro stops as soon as
+//! another window takes the focus. It runs only when the player taps a shortcut.
+//!
+//! The list and the settings are kept in `staros-nav.json` next to the executable.
+
+use std::{
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    time::Duration,
+};
+
+use serde::{Deserialize, Serialize};
+use tokio::sync::watch;
+
+use crate::hub::TriggerReply;
+
+pub const NAV_FILE: &str = "staros-nav.json";
+const MAX_DESTINATIONS: usize = 48;
+const MAX_NAME: usize = 48;
+const MAX_QUERY: usize = 64;
+
+// MARK: - Stored data
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Destination {
+    pub id: String,
+    /// Label on the button.
+    pub name: String,
+    /// Text typed in the Star Map search; empty = the name.
+    #[serde(default)]
+    pub query: String,
+}
+
+impl Destination {
+    pub fn search_text(&self) -> &str {
+        if self.query.trim().is_empty() { self.name.trim() } else { self.query.trim() }
+    }
+}
+
+/// A point in the game window, as fractions of its client area (0..1).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Points {
+    /// The Star Map's search field.
+    pub search: Option<Point>,
+    /// The first search result.
+    pub result: Option<Point>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MacroSettings {
+    /// Key bound to the Star Map in the game (F2 by default).
+    pub open_key: String,
+    /// Key that sets the route to the selected place in the Star Map (R by default).
+    pub route_key: String,
+    /// Press the key again at the end to close the Star Map.
+    pub close_after: bool,
+    /// Multiplies every wait: raise it if the game is slow to open the map or show results.
+    pub slowness: f64,
+    /// The game window's title starts with this.
+    pub window_title: String,
+    pub points: Points,
+}
+
+impl Default for MacroSettings {
+    fn default() -> Self {
+        Self {
+            open_key: "F2".into(),
+            route_key: "R".into(),
+            close_after: true,
+            slowness: 1.0,
+            window_title: "Star Citizen".into(),
+            points: Points::default(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct NavFile {
+    pub destinations: Vec<Destination>,
+    #[serde(rename = "macro")]
+    pub settings: MacroSettings,
+}
+
+impl Default for NavFile {
+    fn default() -> Self {
+        // A few common Stanton stops to start with; the player edits the list on the iPad.
+        let starters = [
+            ("Everus Harbor", ""),
+            ("Port Tressler", ""),
+            ("Seraphim Station", ""),
+            ("Baijini Point", ""),
+            ("Area18", ""),
+            ("Lorville", ""),
+            ("New Babbage", ""),
+            ("Orison", ""),
+        ];
+        Self {
+            destinations: starters
+                .iter()
+                .enumerate()
+                .map(|(i, (name, query))| Destination { id: format!("d{}", i + 1), name: (*name).into(), query: (*query).into() })
+                .collect(),
+            settings: MacroSettings::default(),
+        }
+    }
+}
+
+// MARK: - Validation of what the web app sends
+
+#[derive(Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct DestinationIn {
+    #[serde(default)]
+    pub id: Option<String>,
+    pub name: String,
+    #[serde(default)]
+    pub query: String,
+}
+
+fn clean(text: &str, max: usize) -> Result<String, String> {
+    let text = text.trim();
+    if text.chars().count() > max {
+        return Err(format!("Texte trop long ({max} caractères max.)"));
+    }
+    if text.chars().any(char::is_control) {
+        return Err("Caractère non autorisé".into());
+    }
+    Ok(text.to_owned())
+}
+
+fn is_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 24 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Checks the list from the web app and gives an id to new entries.
+pub fn validate(list: Vec<DestinationIn>) -> Result<Vec<Destination>, String> {
+    if list.len() > MAX_DESTINATIONS {
+        return Err(format!("{MAX_DESTINATIONS} destinations au maximum"));
+    }
+    // Existing entries keep their id (the first one wins a duplicate); new ones get a free one.
+    let mut taken = std::collections::HashSet::new();
+    let kept: Vec<Option<String>> = list
+        .iter()
+        .map(|item| item.id.clone().filter(|id| is_id(id) && taken.insert(id.clone())))
+        .collect();
+    let mut next = 1;
+    let mut out = Vec::with_capacity(list.len());
+    for (item, id) in list.into_iter().zip(kept) {
+        let name = clean(&item.name, MAX_NAME)?;
+        if name.is_empty() {
+            return Err("Une destination n'a pas de nom".into());
+        }
+        let query = clean(&item.query, MAX_QUERY)?;
+        let id = id.unwrap_or_else(|| loop {
+            let candidate = format!("d{next}");
+            next += 1;
+            if taken.insert(candidate.clone()) {
+                break candidate;
+            }
+        });
+        out.push(Destination { id, name, query });
+    }
+    Ok(out)
+}
+
+// MARK: - Keys
+
+/// A Windows virtual-key code for a key name such as "F2", "M" or "5".
+pub fn virtual_key(name: &str) -> Option<u16> {
+    let name = name.trim().to_ascii_uppercase();
+    if let Some(n) = name.strip_prefix('F').and_then(|n| n.parse::<u16>().ok()) {
+        return (1..=24).contains(&n).then_some(0x70 + n - 1);
+    }
+    match name.as_str() {
+        "TAB" => Some(0x09),
+        "ENTER" => Some(0x0D),
+        "ESC" | "ESCAPE" => Some(0x1B),
+        "SPACE" => Some(0x20),
+        _ => {
+            let mut chars = name.chars();
+            match (chars.next(), chars.next()) {
+                (Some(c), None) if c.is_ascii_alphanumeric() => Some(c as u16),
+                _ => None,
+            }
+        }
+    }
+}
+
+// MARK: - The macro
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Step {
+    Key(u16),
+    Click(Point),
+    /// Ctrl+A, so the new search replaces any old text.
+    SelectAll,
+    Type(String),
+    Wait(u64),
+}
+
+/// The inputs for one route, or why it can't run yet.
+pub fn plan(settings: &MacroSettings, query: &str) -> Result<Vec<Step>, String> {
+    let key = virtual_key(&settings.open_key)
+        .ok_or_else(|| format!("Touche Star Map inconnue : « {} »", settings.open_key))?;
+    let route = virtual_key(&settings.route_key)
+        .ok_or_else(|| format!("Touche itinéraire inconnue : « {} »", settings.route_key))?;
+    let (Some(search), Some(result)) = (settings.points.search, settings.points.result) else {
+        return Err("Configure d'abord la macro (bouton « Configurer » de la page Nav)".into());
+    };
+    let slow = settings.slowness.clamp(0.5, 4.0);
+    let wait = |ms: f64| Step::Wait((ms * slow).round() as u64);
+    let mut steps = vec![
+        Step::Key(key),
+        wait(1500.0),
+        Step::Click(search),
+        wait(250.0),
+        Step::SelectAll,
+        Step::Wait(80),
+        Step::Type(query.to_owned()),
+        wait(1000.0),
+        Step::Click(result),
+        wait(1300.0),
+        Step::Key(route),
+    ];
+    if settings.close_after {
+        steps.extend([wait(600.0), Step::Key(key)]);
+    }
+    Ok(steps)
+}
+
+/// Where the inputs go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Driver {
+    /// The real game, through Windows' input functions.
+    System,
+    /// `--demo`: nothing is sent, the steps are only timed and logged.
+    Simulated,
+}
+
+impl Driver {
+    pub fn for_mode(demo: bool) -> Self {
+        if demo { Driver::Simulated } else { Driver::System }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Driver::Simulated => "demo",
+            Driver::System if cfg!(windows) => "windows",
+            Driver::System => "unavailable",
+        }
+    }
+
+    fn run(self, steps: &[Step], window_title: &str) -> Result<(), String> {
+        match self {
+            Driver::Simulated => {
+                for step in steps {
+                    match step {
+                        Step::Wait(ms) => std::thread::sleep(Duration::from_millis(*ms)),
+                        other => tracing::info!(?other, "macro (démo)"),
+                    }
+                }
+                Ok(())
+            }
+            Driver::System => system::run(steps, window_title),
+        }
+    }
+
+    fn capture(self, window_title: &str) -> Result<Point, String> {
+        match self {
+            // Somewhere plausible, so the demo can be calibrated too.
+            Driver::Simulated => Ok(Point { x: 0.5, y: 0.5 }),
+            Driver::System => system::capture(window_title),
+        }
+    }
+}
+
+// MARK: - Shared state
+
+pub struct Nav {
+    path: PathBuf,
+    data: Mutex<NavFile>,
+    driver: Driver,
+    running: AtomicBool,
+    state: watch::Sender<Arc<str>>,
+    /// The last destination the macro was run for (read by the demo).
+    route: watch::Sender<Option<String>>,
+}
+
+impl Nav {
+    /// Loads the file next to the settings, or starts with a few destinations.
+    pub fn load(path: PathBuf, driver: Driver) -> Arc<Self> {
+        let data = match std::fs::read_to_string(&path) {
+            Ok(text) => serde_json::from_str(&text).unwrap_or_else(|error| {
+                tracing::warn!(%error, "{} invalide, liste par défaut", path.display());
+                NavFile::default()
+            }),
+            Err(_) => NavFile::default(),
+        };
+        let nav = Arc::new(Self {
+            path,
+            data: Mutex::new(data),
+            driver,
+            running: AtomicBool::new(false),
+            state: watch::channel(Arc::from("")).0,
+            route: watch::channel(None).0,
+        });
+        nav.publish();
+        nav
+    }
+
+    /// The `{"type":"nav",...}` message, updated on every change.
+    pub fn subscribe(&self) -> watch::Receiver<Arc<str>> {
+        self.state.subscribe()
+    }
+
+    pub fn route(&self) -> watch::Receiver<Option<String>> {
+        self.route.subscribe()
+    }
+
+    fn publish(&self) {
+        let data = self.data.lock().unwrap().clone();
+        let p = &data.settings.points;
+        let message = serde_json::json!({
+            "type": "nav",
+            "data": {
+                "destinations": data.destinations,
+                "settings": {
+                    "openKey": data.settings.open_key,
+                    "routeKey": data.settings.route_key,
+                    "closeAfter": data.settings.close_after,
+                    "slowness": data.settings.slowness,
+                },
+                "calibrated": { "search": p.search.is_some(), "result": p.result.is_some() },
+                "driver": self.driver.label(),
+                "running": self.running.load(Ordering::SeqCst),
+            }
+        });
+        self.state.send_replace(Arc::from(message.to_string()));
+    }
+
+    fn change(&self, edit: impl FnOnce(&mut NavFile)) -> Result<(), String> {
+        let snapshot = {
+            let mut data = self.data.lock().unwrap();
+            edit(&mut data);
+            data.clone()
+        };
+        let text = serde_json::to_string_pretty(&snapshot).map_err(|e| e.to_string())?;
+        let saved = std::fs::write(&self.path, text)
+            .map_err(|e| format!("Impossible d'enregistrer {} : {e}", self.path.display()));
+        self.publish();
+        saved
+    }
+
+    pub fn save_destinations(&self, list: Vec<DestinationIn>) -> TriggerReply {
+        match validate(list).and_then(|list| self.change(|d| d.destinations = list)) {
+            Ok(()) => TriggerReply::new("ok", ""),
+            Err(message) => TriggerReply::new("notAllowed", message),
+        }
+    }
+
+    pub fn save_settings(&self, open_key: String, route_key: String, close_after: bool, slowness: f64) -> TriggerReply {
+        for key in [&open_key, &route_key] {
+            if virtual_key(key).is_none() {
+                return TriggerReply::new("notAllowed", format!("Touche inconnue : « {key} » (ex. F2, R)"));
+            }
+        }
+        if !slowness.is_finite() {
+            return TriggerReply::new("notAllowed", "Vitesse invalide");
+        }
+        let result = self.change(|d| {
+            d.settings.open_key = open_key.trim().to_ascii_uppercase();
+            d.settings.route_key = route_key.trim().to_ascii_uppercase();
+            d.settings.close_after = close_after;
+            d.settings.slowness = slowness.clamp(0.5, 4.0);
+        });
+        match result {
+            Ok(()) => TriggerReply::new("ok", ""),
+            Err(message) => TriggerReply::new("error", message),
+        }
+    }
+
+    /// Records the mouse position in the game window for one step of the macro.
+    pub async fn calibrate(self: &Arc<Self>, point: &str) -> TriggerReply {
+        if !matches!(point, "search" | "result") {
+            return TriggerReply::new("notAllowed", "Point inconnu");
+        }
+        let title = self.data.lock().unwrap().settings.window_title.clone();
+        let driver = self.driver;
+        let captured = tokio::task::spawn_blocking(move || driver.capture(&title))
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+        let point_name = point.to_owned();
+        match captured.and_then(|p| {
+            self.change(|d| {
+                let slot = match point_name.as_str() {
+                    "search" => &mut d.settings.points.search,
+                    _ => &mut d.settings.points.result,
+                };
+                *slot = Some(p);
+            })
+            .map(|()| p)
+        }) {
+            Ok(p) => {
+                tracing::info!(point, x = p.x, y = p.y, "macro calibrée");
+                TriggerReply::new("ok", format!("Position enregistrée ({:.0} %, {:.0} %)", p.x * 100.0, p.y * 100.0))
+            }
+            Err(message) => TriggerReply::new("failed", message),
+        }
+    }
+
+    /// Plots the route to one destination. One macro at a time.
+    pub async fn go(self: &Arc<Self>, id: &str) -> TriggerReply {
+        let (name, steps, title) = {
+            let data = self.data.lock().unwrap();
+            let Some(destination) = data.destinations.iter().find(|d| d.id == id) else {
+                return TriggerReply::new("notAllowed", "Destination inconnue");
+            };
+            match plan(&data.settings, destination.search_text()) {
+                Ok(steps) => (destination.name.clone(), steps, data.settings.window_title.clone()),
+                Err(message) => return TriggerReply::new("notAllowed", message),
+            }
+        };
+        if self.running.swap(true, Ordering::SeqCst) {
+            return TriggerReply::new("rateLimited", "Une macro est déjà en cours");
+        }
+        self.publish();
+        let driver = self.driver;
+        let result = tokio::task::spawn_blocking(move || driver.run(&steps, &title))
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+        self.running.store(false, Ordering::SeqCst);
+        self.publish();
+        match result {
+            Ok(()) => {
+                tracing::info!(destination = %name, "route envoyée à la Star Map");
+                self.route.send_replace(Some(name.clone()));
+                TriggerReply::new("ok", format!("Route vers {name} envoyée"))
+            }
+            Err(message) => {
+                tracing::warn!(destination = %name, %message, "macro interrompue");
+                TriggerReply::new("failed", message)
+            }
+        }
+    }
+}
+
+// MARK: - Windows input
+
+#[cfg(windows)]
+mod system {
+    use std::{mem::size_of, thread::sleep, time::Duration};
+
+    use windows_sys::Win32::{
+        Foundation::{HWND, POINT, RECT},
+        Graphics::Gdi::ClientToScreen,
+        UI::{
+            Input::KeyboardAndMouse::{
+                MapVirtualKeyW, SendInput, VkKeyScanW, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
+                KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOUSEEVENTF_LEFTDOWN,
+                MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT, VK_CONTROL, VK_MENU, VK_SHIFT,
+            },
+            WindowsAndMessaging::{GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowTextW, SetCursorPos},
+        },
+    };
+
+    use super::{Point, Step};
+
+    /// The foreground window, if its title starts with `title`.
+    fn game_window(title: &str) -> Result<HWND, String> {
+        let not_front = || format!("{title} doit être au premier plan sur le PC");
+        let hwnd = unsafe { GetForegroundWindow() };
+        if hwnd.is_null() {
+            return Err(not_front());
+        }
+        let mut buffer = [0u16; 256];
+        let len = unsafe { GetWindowTextW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32) };
+        let text = String::from_utf16_lossy(&buffer[..len.max(0) as usize]);
+        if text.trim_start().starts_with(title) { Ok(hwnd) } else { Err(not_front()) }
+    }
+
+    /// The client area in screen pixels: left, top, width, height.
+    fn client_area(hwnd: HWND) -> Result<(i32, i32, i32, i32), String> {
+        let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        let mut origin = POINT { x: 0, y: 0 };
+        let ok = unsafe { GetClientRect(hwnd, &mut rect) != 0 && ClientToScreen(hwnd, &mut origin) != 0 };
+        let (w, h) = (rect.right - rect.left, rect.bottom - rect.top);
+        if !ok || w <= 0 || h <= 0 {
+            return Err("Fenêtre du jeu introuvable".into());
+        }
+        Ok((origin.x, origin.y, w, h))
+    }
+
+    pub fn capture(title: &str) -> Result<Point, String> {
+        let hwnd = game_window(title)?;
+        let (left, top, w, h) = client_area(hwnd)?;
+        let mut cursor = POINT { x: 0, y: 0 };
+        if unsafe { GetCursorPos(&mut cursor) } == 0 {
+            return Err("Position de la souris illisible".into());
+        }
+        let x = f64::from(cursor.x - left) / f64::from(w);
+        let y = f64::from(cursor.y - top) / f64::from(h);
+        if !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) {
+            return Err("La souris n'est pas dans la fenêtre du jeu".into());
+        }
+        Ok(Point { x, y })
+    }
+
+    fn send(inputs: &[INPUT]) -> Result<(), String> {
+        let sent = unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32) };
+        if sent as usize == inputs.len() { Ok(()) } else { Err("Windows a refusé les entrées clavier/souris".into()) }
+    }
+
+    fn key_input(scan: u16, unicode: bool, up: bool) -> INPUT {
+        let mut flags = if unicode { KEYEVENTF_UNICODE } else { KEYEVENTF_SCANCODE };
+        if up {
+            flags |= KEYEVENTF_KEYUP;
+        }
+        INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: 0, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+        }
+    }
+
+    fn mouse_input(flags: u32) -> INPUT {
+        INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+        }
+    }
+
+    /// Scan code of a virtual key in the current keyboard layout (AZERTY included).
+    fn scan(vk: u16) -> u16 {
+        unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_VSC) as u16 }
+    }
+
+    /// Games read scan codes, so keys go as physical presses with a short hold.
+    fn press(vk: u16, modifiers: &[u16]) -> Result<(), String> {
+        for m in modifiers {
+            send(&[key_input(scan(*m), false, false)])?;
+        }
+        send(&[key_input(scan(vk), false, false)])?;
+        sleep(Duration::from_millis(40));
+        send(&[key_input(scan(vk), false, true)])?;
+        for m in modifiers.iter().rev() {
+            send(&[key_input(scan(*m), false, true)])?;
+        }
+        Ok(())
+    }
+
+    fn type_char(c: char) -> Result<(), String> {
+        let mut units = [0u16; 2];
+        let encoded = c.encode_utf16(&mut units);
+        if encoded.len() == 1 {
+            let found = unsafe { VkKeyScanW(encoded[0]) };
+            if found != -1 {
+                let vk = (found & 0xFF) as u16;
+                let state = (found >> 8) & 0xFF;
+                let mut modifiers = Vec::new();
+                if state & 1 != 0 {
+                    modifiers.push(VK_SHIFT);
+                }
+                if state & 2 != 0 {
+                    modifiers.push(VK_CONTROL);
+                }
+                if state & 4 != 0 {
+                    modifiers.push(VK_MENU);
+                }
+                return press(vk, &modifiers);
+            }
+        }
+        // Not on the keyboard layout: send it as a character.
+        for unit in encoded.iter() {
+            send(&[key_input(*unit, true, false), key_input(*unit, true, true)])?;
+        }
+        Ok(())
+    }
+
+    fn click(hwnd: HWND, p: Point) -> Result<(), String> {
+        let (left, top, w, h) = client_area(hwnd)?;
+        let x = left + (p.x * f64::from(w)).round() as i32;
+        let y = top + (p.y * f64::from(h)).round() as i32;
+        unsafe { SetCursorPos(x, y) };
+        sleep(Duration::from_millis(40));
+        // A small real move, so the game's UI notices the cursor before the click.
+        send(&[mouse_input(MOUSEEVENTF_MOVE)])?;
+        sleep(Duration::from_millis(40));
+        send(&[mouse_input(MOUSEEVENTF_LEFTDOWN)])?;
+        sleep(Duration::from_millis(60));
+        send(&[mouse_input(MOUSEEVENTF_LEFTUP)])
+    }
+
+    pub fn run(steps: &[Step], title: &str) -> Result<(), String> {
+        for step in steps {
+            // Stop at once if the player switched to another window.
+            let hwnd = game_window(title).map_err(|e| format!("Macro interrompue : {e}"))?;
+            match step {
+                Step::Key(vk) => press(*vk, &[])?,
+                Step::Click(p) => click(hwnd, *p)?,
+                Step::SelectAll => press(u16::from(b'A'), &[VK_CONTROL])?,
+                Step::Type(text) => {
+                    for c in text.chars() {
+                        type_char(c)?;
+                        sleep(Duration::from_millis(25));
+                    }
+                }
+                Step::Wait(ms) => sleep(Duration::from_millis(*ms)),
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(not(windows))]
+mod system {
+    use super::{Point, Step};
+
+    const ONLY_WINDOWS: &str = "La macro Star Map ne fonctionne que sur le PC Windows du jeu";
+
+    pub fn capture(_title: &str) -> Result<Point, String> {
+        Err(ONLY_WINDOWS.into())
+    }
+
+    pub fn run(_steps: &[Step], _title: &str) -> Result<(), String> {
+        Err(ONLY_WINDOWS.into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn input(id: Option<&str>, name: &str) -> DestinationIn {
+        DestinationIn { id: id.map(Into::into), name: name.into(), query: String::new() }
+    }
+
+    #[test]
+    fn keys() {
+        assert_eq!(virtual_key("F2"), Some(0x71));
+        assert_eq!(virtual_key("f12"), Some(0x7B));
+        assert_eq!(virtual_key("m"), Some(u16::from(b'M')));
+        assert_eq!(virtual_key("5"), Some(u16::from(b'5')));
+        assert_eq!(virtual_key("F0"), None);
+        assert_eq!(virtual_key("ctrl"), None);
+        assert_eq!(virtual_key(""), None);
+    }
+
+    #[test]
+    fn validates_the_list() {
+        let list = validate(vec![input(Some("d1"), " Everus Harbor "), input(None, "Lorville"), input(Some("d1"), "Area18")]).unwrap();
+        assert_eq!(list[0], Destination { id: "d1".into(), name: "Everus Harbor".into(), query: String::new() });
+        let ids: Vec<_> = list.iter().map(|d| d.id.as_str()).collect();
+        assert_eq!(ids.len(), 3);
+        assert!(ids[1] != ids[0] && ids[2] != ids[0] && ids[2] != ids[1], "unique ids: {ids:?}");
+        assert!(validate(vec![input(None, "  ")]).is_err());
+        assert!(validate(vec![input(None, "a\nb")]).is_err());
+        assert!(validate(vec![input(None, &"x".repeat(80))]).is_err());
+        assert!(validate((0..60).map(|i| input(None, &format!("D{i}"))).collect()).is_err());
+        assert!(validate(vec![input(Some("../x"), "A")]).unwrap()[0].id.starts_with('d'));
+    }
+
+    #[test]
+    fn a_new_entry_never_takes_an_existing_id() {
+        // The new entry (no id) comes first and would get d1, which the next entry already has.
+        let list = validate(vec![input(None, "New"), input(Some("d1"), "Old")]).unwrap();
+        assert_eq!(list[1].id, "d1");
+        assert_ne!(list[0].id, "d1");
+    }
+
+    #[test]
+    fn plans_the_inputs() {
+        let mut settings = MacroSettings::default();
+        assert!(plan(&settings, "Everus").unwrap_err().contains("Configure"));
+        let p = Point { x: 0.1, y: 0.2 };
+        settings.points = Points { search: Some(p), result: Some(p) };
+        let steps = plan(&settings, "Everus Harbor").unwrap();
+        assert_eq!(steps.first(), Some(&Step::Key(0x71)));
+        assert!(steps.contains(&Step::Type("Everus Harbor".into())));
+        assert_eq!(steps.iter().filter(|s| matches!(s, Step::Click(_))).count(), 2);
+        assert!(steps.contains(&Step::Key(u16::from(b'R'))), "sets the route with R");
+        assert_eq!(steps.last(), Some(&Step::Key(0x71)), "closes the map");
+
+        settings.close_after = false;
+        settings.slowness = 2.0;
+        let steps = plan(&settings, "X").unwrap();
+        assert_eq!(steps.last(), Some(&Step::Key(u16::from(b'R'))));
+        assert_eq!(steps[1], Step::Wait(3000));
+
+        settings.route_key = "nope".into();
+        assert!(plan(&settings, "X").is_err());
+        settings.route_key = "R".into();
+        settings.open_key = "nope".into();
+        assert!(plan(&settings, "X").is_err());
+    }
+
+    #[test]
+    fn reads_a_file_from_the_first_version() {
+        // Saved before the route key: a "route" point, no routeKey.
+        let old = r#"{"destinations":[{"id":"d1","name":"Everus Harbor","query":""}],
+            "macro":{"openKey":"F2","closeAfter":true,"slowness":1.0,"windowTitle":"Star Citizen",
+            "points":{"search":{"x":0.1,"y":0.1},"result":{"x":0.2,"y":0.3},"route":{"x":0.8,"y":0.9}}}}"#;
+        let file: NavFile = serde_json::from_str(old).unwrap();
+        assert_eq!(file.settings.route_key, "R");
+        assert_eq!(file.settings.points.result, Some(Point { x: 0.2, y: 0.3 }));
+    }
+
+    #[test]
+    fn search_text_defaults_to_the_name() {
+        let d = Destination { id: "d1".into(), name: "Everus Harbor".into(), query: " ".into() };
+        assert_eq!(d.search_text(), "Everus Harbor");
+        let d = Destination { query: "Everus".into(), ..d };
+        assert_eq!(d.search_text(), "Everus");
+    }
+
+    #[tokio::test]
+    async fn runs_in_the_demo_and_saves_the_file() {
+        let path = std::env::temp_dir().join(format!("staros-nav-{}.json", std::process::id()));
+        std::fs::remove_file(&path).ok();
+        let nav = Nav::load(path.clone(), Driver::Simulated);
+        let first = nav.data.lock().unwrap().destinations[0].id.clone();
+        assert_eq!(nav.go(&first).await.outcome, "notAllowed", "not calibrated yet");
+        assert_eq!(nav.calibrate("route").await.outcome, "notAllowed", "only two points now");
+        for point in ["search", "result"] {
+            assert_eq!(nav.calibrate(point).await.outcome, "ok");
+        }
+        assert_eq!(nav.save_settings("f2".into(), "x!".into(), false, 0.5).outcome, "notAllowed");
+        assert_eq!(nav.save_settings("f2".into(), "t".into(), false, 0.5).outcome, "ok");
+        let mut route = nav.route();
+        assert_eq!(nav.go(&first).await.outcome, "ok");
+        assert_eq!(route.borrow_and_update().as_deref(), Some("Everus Harbor"));
+        assert_eq!(nav.go("nope").await.outcome, "notAllowed");
+
+        let saved: NavFile = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(saved.settings.points.result.is_some());
+        assert_eq!(saved.settings.open_key, "F2");
+        assert_eq!(saved.settings.route_key, "T");
+        let again = Nav::load(path.clone(), Driver::Simulated);
+        assert_eq!(*again.data.lock().unwrap(), saved, "kept between runs");
+        assert!(nav.subscribe().borrow().contains("\"calibrated\":{\"result\":true,\"search\":true}"));
+        std::fs::remove_file(path).ok();
+    }
+}

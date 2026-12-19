@@ -17,6 +17,17 @@ Web app pour iPad (ou tout navigateur) qui affiche ton vaisseau Star Citizen en 
 
 Options : `--demo` (vaisseau simulé, sans le jeu), `--port`, `--passphrase`, `--game`, `--new-code`. Les réglages sont dans `staros-bridge.toml` à côté de l'exe.
 
+## Raccourcis de destination (page Nav)
+
+Un appui sur une destination (Everus Harbor, Port Tressler…) trace la route dans la Star Map du jeu. Le SDK de CIG n'a pas de commande pour ça : le relais rejoue donc tes propres gestes sur le PC (touche Star Map, recherche, premier résultat, touche R) via les entrées clavier/souris de Windows.
+
+- La liste se gère depuis l'iPad (ajouter, renommer, réordonner, supprimer). Elle est enregistrée dans `staros-nav.json` à côté de l'exe. Le champ « Recherche » est le texte tapé dans la Star Map ; vide, c'est le nom qui est utilisé.
+- Configuration guidée : à la première ouverture de la page Nav, un assistant en 2 étapes demande de placer la souris sur le champ de recherche de la Star Map, puis sur le premier résultat (*Capturer la position* sur l'iPad). L'itinéraire est ensuite lancé par la touche *Set Route* du jeu (R par défaut). Les positions sont relatives à la fenêtre du jeu ; l'assistant se relance depuis les réglages.
+- Star Citizen doit être au premier plan : la macro s'arrête dès qu'une autre fenêtre prend le focus. Si un clic tombe à côté, recalibre ou passe la vitesse en « Lente ».
+- Les touches Star Map (F2) et itinéraire (R), la vitesse et la fermeture de la carte à la fin se règlent dans *Réglages de la macro Star Map*.
+
+⚠️ Cette macro sort du cadre de la licence du SDK (commandes non documentées, entrées simulées). Elle reste déclenchée uniquement par un appui volontaire, mais à utiliser en connaissance de cause.
+
 ## Modèles 3D
 
 L'Asgard est fourni : un modèle low-poly original (`web/models/anvil-asgard.glb`, environ 700 Ko, texture de panneaux incluse), modélisé à partir des vues publiques du wiki Star Citizen par `tools/asgard/asgard.js` (`node tools/asgard/export.mjs` pour le régénérer). Rampe, train et réacteurs sont animés. Pour les autres vaisseaux, la web app affiche une forme stylisée. Pour un vrai modèle, pose un fichier `.glb` (ou `.gltf`) dans le dossier `models` à côté de l'exe, nommé d'après le vaisseau : `anvil-asgard.glb`, `asgard.glb`, `aegis-gladius.glb`… Il s'affiche quand tu es aux commandes de ce vaisseau.
@@ -43,6 +54,7 @@ cargo test
 
 - L'énergie se pilote en marche/arrêt par système : le jeu n'expose pas la répartition fine.
 - Une seule commande pour toutes les portes.
+- Macro Star Map : dépend de l'interface du jeu, à recalibrer si un patch la modifie. Windows uniquement.
 - Position : noms de lieux seulement, pas de coordonnées.
 - Le modèle 3D est une forme stylisée originale (les assets du jeu ne peuvent pas être réutilisés).
 

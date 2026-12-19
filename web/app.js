@@ -13,6 +13,7 @@ import { modelFor } from './models.js';
 import { Icon } from './icons.js';
 import { loadGroups, learnGroup, groupCount } from './presets.js';
 import { CharacterViewport, CharacterSidebar } from './character.js';
+import { NavPage } from './nav.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
@@ -49,7 +50,7 @@ function App() {
 }
 
 const PAGE_KEY = 'staros.page';
-const PAGES = [['ship', 'Vaisseau', 'ship'], ['weapons', 'Armes', 'weapons']];
+const PAGES = [['ship', 'Vaisseau', 'ship'], ['weapons', 'Armes', 'weapons'], ['nav', 'Nav', 'nav']];
 
 /** Right column: one page at a time, so each control gets room and nothing needs scrolling. */
 function Sidebar({ state, vehicle }) {
@@ -72,7 +73,9 @@ function Sidebar({ state, vehicle }) {
           <p class="warning">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
         ${page === 'ship' ? html`
           <${PowerPanel} vehicle=${vehicle} actions=${actions} />
-          <${ControlsPanel} vehicle=${vehicle} actions=${actions} />` : html`
+          <${ControlsPanel} vehicle=${vehicle} actions=${actions} />`
+        : page === 'nav' ? html`
+          <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} />` : html`
           <${WeaponsPanel} weapons=${state.snapshot?.weapons ?? null} vehicle=${vehicle} actions=${actions} />`}
         <p class="legal">Projet non officiel, non affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
       </div>

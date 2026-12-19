@@ -8,6 +8,7 @@ mod demo;
 mod game;
 mod hub;
 mod model;
+mod nav;
 mod web;
 
 use std::{net::SocketAddr, path::PathBuf, sync::Arc};
@@ -72,8 +73,10 @@ async fn run(args: Args) -> anyhow::Result<()> {
     let port = args.port.unwrap_or(config.port);
 
     let (publisher, hub) = hub::channel();
+    let nav_path = config_path.parent().map(|dir| dir.join(nav::NAV_FILE)).unwrap_or_else(|| nav::NAV_FILE.into());
+    let nav = nav::Nav::load(nav_path, nav::Driver::for_mode(args.demo || args.demo_on_foot));
     let source_label = if args.demo || args.demo_on_foot {
-        tokio::spawn(demo::run(publisher, args.demo_on_foot));
+        tokio::spawn(demo::run(publisher, args.demo_on_foot, nav.route()));
         "démo (Asgard simulé)".to_owned()
     } else {
         let addr = args.game.clone().unwrap_or_else(|| config.game_address.clone());
@@ -107,7 +110,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
     let _ = std::fs::create_dir_all(&models);
     println!("  Modèles 3D (.glb) : {}", models.display());
     println!();
-    axum::serve(listener, web::router(hub, config.access_code.clone(), models)).await?;
+    axum::serve(listener, web::router(hub, nav, config.access_code.clone(), models)).await?;
     Ok(())
 }
 
