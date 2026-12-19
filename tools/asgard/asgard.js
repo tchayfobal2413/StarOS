@@ -1,7 +1,7 @@
 // Original low-poly Anvil Asgard, modelled by hand from public reference views
 // (top, side, front and rear renders on the Star Citizen Wiki). No game asset is used.
 //
-// Units: metres. Nose toward +Z, up = +Y, starboard = +X. About 48.7 × 34.1 × 12.1 m.
+// Units: metres. Nose toward +Z, up = +Y, port = +X (starboard = −X). About 48.7 × 34.1 × 12.1 m.
 // Named nodes for the app: "Ramp" (hinged at its bottom edge, closed = upright) and
 // "Gear_*" (folded = as stored; turning +90° about X deploys them). Materials named
 // "EngineGlow" light up with engine power.
@@ -19,7 +19,7 @@ function random(seed) {
  * little wear. White, so the material colour tints it.
  */
 const TILE = 8;
-function panelTexture(THREE) {
+export function panelTexture(THREE) {
   const size = 512;
   const px = size / TILE;
   const canvas = document.createElement('canvas');
@@ -212,7 +212,7 @@ export function buildAsgard(THREE) {
   both((s) => {
     const edge = box(0.35, 0.5, 7.4, 12 * s, 1.85, 5.9, M.panel);
     edge.rotation.y = 1.23 * s;
-    mesh(new THREE.SphereGeometry(0.22, 10, 6), s > 0 ? M.navGreen : M.navRed, s > 0 ? 'NavLightR' : 'NavLightL')
+    mesh(new THREE.SphereGeometry(0.22, 10, 6), s > 0 ? M.navRed : M.navGreen, s > 0 ? 'NavLightPort' : 'NavLightStarboard')
       .position.set(15.75 * s, 1.85, 2.7);
   });
   mesh(new THREE.SphereGeometry(0.2, 10, 6), M.navWhite, 'NavLightTail').position.set(0, 3.5, -21.3);
