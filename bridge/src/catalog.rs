@@ -25,7 +25,7 @@ pub const CATALOG_FILE: &str = "staros-catalog.json";
 const BASES: [&str; 2] = ["https://api.uexcorp.uk/2.0/", "https://api.uexcorp.space/2.0/"];
 const ENDPOINTS: [&str; 7] = ["star_systems", "planets", "moons", "space_stations", "cities", "outposts", "poi"];
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Node {
     /// Kind letter and UEX id: s68, p4, m74, st1, c1, o1, i1.
@@ -41,6 +41,19 @@ pub struct Node {
     /// Short name players use (e.g. "Grim HEX", "ARC-L1"), for the search.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub alias: String,
+    /// Rank from the star (planets: Stanton I = 1) or around the planet (moons: Stanton I a = 1), for the map.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub order: u8,
+    /// Lagrange point (1 to 5) of a station, from its orbit.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub lagrange: u8,
+    /// For a jump point: the system it leads to.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub gateway: String,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -84,6 +97,49 @@ fn live(v: &Value) -> bool {
     int(v, "is_available_live") == 1 && int(v, "is_visible") == 1 && int(v, "is_decommissioned") == 0
 }
 
+/// "Stanton III" → 3: rank of a planet from its catalogue name.
+fn planet_order(v: &Value) -> u8 {
+    let origin = text(v, "name_origin");
+    let last = origin.rsplit(' ').next().unwrap_or_default();
+    let mut total = 0i32;
+    let mut previous = 0;
+    for c in last.chars().rev() {
+        let value = match c {
+            'I' => 1,
+            'V' => 5,
+            'X' => 10,
+            _ => return 0,
+        };
+        total += if value < previous { -value } else { value };
+        previous = previous.max(value);
+    }
+    u8::try_from(total).unwrap_or(0)
+}
+
+/// "Stanton I b" → 2: rank of a moon around its planet.
+fn moon_order(v: &Value) -> u8 {
+    let origin = text(v, "name_origin");
+    match origin.rsplit(' ').next().map(|s| s.as_bytes()) {
+        Some([c @ b'a'..=b'z']) if origin.contains(' ') => c - b'a' + 1,
+        _ => 0,
+    }
+}
+
+/// "ArcCorp Lagrange Point 4" → 4.
+fn lagrange(v: &Value) -> u8 {
+    let orbit = text(v, "orbit_name");
+    let Some((_, rest)) = orbit.split_once("Lagrange Point ") else { return 0 };
+    rest.trim().parse().ok().filter(|n| (1..=5).contains(n)).unwrap_or(0)
+}
+
+/// "Pyro Gateway (Stanton)" → "Pyro": where a jump point leads.
+fn gateway(v: &Value) -> String {
+    if int(v, "is_jump_point") != 1 {
+        return String::new();
+    }
+    text(v, "name").split_once(" Gateway").map(|(target, _)| target.trim().to_owned()).unwrap_or_default()
+}
+
 /// Builds the tree from UEX's lists, keyed by endpoint name. Each place hangs under the most precise
 /// parent the catalog has: its station/city/outpost (points of interest), moon, planet, then system.
 pub fn build(lists: &HashMap<&str, Vec<Value>>, updated_at: u64) -> Catalog {
@@ -98,7 +154,7 @@ pub fn build(lists: &HashMap<&str, Vec<Value>>, updated_at: u64) -> Catalog {
     };
 
     for v in list("star_systems") {
-        add(&mut nodes, &mut known, Node { id: format!("s{}", int(v, "id")), name: text(v, "name"), kind: "system".into(), parent: None, detail: String::new(), alias: String::new() });
+        add(&mut nodes, &mut known, Node { id: format!("s{}", int(v, "id")), name: text(v, "name"), kind: "system".into(), ..Node::default() });
     }
     // The first existing ancestor among these, most precise first.
     let parent_of = |known: &HashSet<String>, v: &Value, keys: &[(&str, &str)]| -> Option<String> {
@@ -115,20 +171,27 @@ pub fn build(lists: &HashMap<&str, Vec<Value>>, updated_at: u64) -> Catalog {
 
     for v in list("planets") {
         if let Some(parent) = parent_of(&known, v, &[SYSTEM]) {
-            add(&mut nodes, &mut known, Node { id: format!("p{}", int(v, "id")), name: text(v, "name"), kind: "planet".into(), parent: Some(parent), detail: String::new(), alias: String::new() });
+            add(&mut nodes, &mut known, Node { id: format!("p{}", int(v, "id")), name: text(v, "name"), kind: "planet".into(), parent: Some(parent), order: planet_order(v), ..Node::default() });
         }
     }
     for v in list("moons") {
         if let Some(parent) = parent_of(&known, v, &[PLANET, SYSTEM]) {
-            add(&mut nodes, &mut known, Node { id: format!("m{}", int(v, "id")), name: text(v, "name"), kind: "moon".into(), parent: Some(parent), detail: String::new(), alias: String::new() });
+            add(&mut nodes, &mut known, Node { id: format!("m{}", int(v, "id")), name: text(v, "name"), kind: "moon".into(), parent: Some(parent), order: moon_order(v), ..Node::default() });
         }
     }
     let places = [("cities", "c", "city"), ("space_stations", "st", "station"), ("outposts", "o", "outpost")];
     for (endpoint, prefix, kind) in places {
         for v in list(endpoint) {
             if let Some(parent) = parent_of(&known, v, &[MOON, PLANET, SYSTEM]) {
-                let detail = if int(v, "is_lagrange") == 1 { "Lagrange".to_owned() } else { String::new() };
-                add(&mut nodes, &mut known, Node { id: format!("{prefix}{}", int(v, "id")), name: text(v, "name"), kind: kind.into(), parent: Some(parent), detail, alias: alias(v) });
+                let (point, gateway) = (lagrange(v), gateway(v));
+                let detail = if !gateway.is_empty() {
+                    "Portail".to_owned()
+                } else if point > 0 || int(v, "is_lagrange") == 1 {
+                    "Lagrange".to_owned()
+                } else {
+                    String::new()
+                };
+                add(&mut nodes, &mut known, Node { id: format!("{prefix}{}", int(v, "id")), name: text(v, "name"), kind: kind.into(), parent: Some(parent), detail, alias: alias(v), lagrange: point, gateway, ..Node::default() });
             }
         }
     }
@@ -145,7 +208,7 @@ pub fn build(lists: &HashMap<&str, Vec<Value>>, updated_at: u64) -> Catalog {
             (t, s) if !s.is_empty() && s != t => s,
             (t, _) => t,
         };
-        add(&mut nodes, &mut known, Node { id: format!("i{}", int(v, "id")), name, kind: "poi".into(), parent: Some(parent), detail, alias: alias(v) });
+        add(&mut nodes, &mut known, Node { id: format!("i{}", int(v, "id")), name, kind: "poi".into(), parent: Some(parent), detail, alias: alias(v), ..Node::default() });
     }
     Catalog { source: "UEX".into(), updated_at, nodes }
 }
@@ -324,20 +387,24 @@ mod tests {
             json!({ "id": 1, "name": "78 Leonis", "is_available_live": 0, "is_visible": 0 }),
         ]);
         lists.insert("planets", vec![
-            json!({ "id": 116, "name": "Hurston", "id_star_system": 68, "is_available_live": 1, "is_visible": 1 }),
+            json!({ "id": 116, "name": "Hurston", "name_origin": "Stanton I", "id_star_system": 68, "is_available_live": 1, "is_visible": 1 }),
+            json!({ "id": 190, "name": "MicroTech", "name_origin": "Stanton IV", "id_star_system": 68, "is_available_live": 1, "is_visible": 1 }),
             json!({ "id": 2, "name": "Abyss", "id_star_system": 1, "is_available_live": 1, "is_visible": 1 }),
         ]);
-        lists.insert("moons", vec![json!({ "id": 1, "name": "Aberdeen", "id_star_system": 68, "id_planet": 116,
+        lists.insert("moons", vec![json!({ "id": 1, "name": "Aberdeen", "name_origin": "Stanton I b", "id_star_system": 68, "id_planet": 116,
                                             "is_available_live": 1, "is_visible": 1 })]);
         let mut lagrange = place(5, "HUR-L1 Green Glade Station", 68, 116, 0);
         lagrange["is_lagrange"] = json!(1);
+        lagrange["orbit_name"] = json!("Hurston Lagrange Point 1");
+        let mut gate = place(11, "Pyro Gateway (Stanton)", 68, 0, 0);
+        gate["is_jump_point"] = json!(1);
         let mut gone = place(6, "Old Station", 68, 116, 0);
         gone["is_decommissioned"] = json!(1);
         let mut grim = place(10, "Green Imperial Housing Exchange", 68, 116, 0);
         grim["nickname"] = json!("Grim HEX");
         let mut everus = place(4, "Everus Harbor", 68, 116, 0);
         everus["nickname"] = json!("Everus");
-        lists.insert("space_stations", vec![everus, lagrange, gone, grim]);
+        lists.insert("space_stations", vec![everus, lagrange, gone, grim, gate]);
         lists.insert("cities", vec![place(2, "Lorville", 68, 116, 0)]);
         lists.insert("outposts", vec![place(9, "HDMS-Bezdek", 68, 116, 1)]);
         let mut ugf = place(3, "Kluger's Drop", 68, 116, 1);
@@ -368,6 +435,13 @@ mod tests {
         assert_eq!(parent("i8").as_deref(), Some("s68"), "no planet: under the system");
         assert_eq!(catalog.find("st10").unwrap().alias, "Grim HEX");
         assert_eq!(catalog.find("st4").unwrap().alias, "", "nickname already in the name");
+        assert_eq!(catalog.find("p116").unwrap().order, 1);
+        assert_eq!(catalog.find("p190").unwrap().order, 4);
+        assert_eq!(catalog.find("m1").unwrap().order, 2);
+        assert_eq!(catalog.find("st5").unwrap().lagrange, 1);
+        assert_eq!(catalog.find("st4").unwrap().lagrange, 0);
+        let gate = catalog.find("st11").unwrap();
+        assert_eq!((gate.gateway.as_str(), gate.detail.as_str(), gate.parent.as_deref()), ("Pyro", "Portail", Some("s68")));
         assert_eq!(catalog.updated_at, 42);
     }
 

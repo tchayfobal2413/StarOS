@@ -8,6 +8,7 @@ import htm from 'htm';
 
 import { Icon } from './icons.js';
 import { Explorer, KINDS, compact, isFolder, useCatalog } from './explorer.js';
+import { focus, useFocus } from './navfocus.js';
 
 const html = htm.bind(h);
 
@@ -27,6 +28,26 @@ function isCurrent(destination, current) {
   return c === name || c.includes(query) || name.includes(c);
 }
 
+/** The macro can plot a route now: on the PC, set up, and not already busy. */
+export const routeReady = (nav) => !!nav && nav.driver !== 'unavailable' && POINTS.every((id) => nav.calibrated[id]) && !nav.running;
+
+/** Favorites (kept on the PC) seen from the catalog: is a place starred, star it, plot a route to it. */
+export function favoriteTools(connection, nav, catalog) {
+  const favorites = nav?.destinations ?? [];
+  // Favorites added by hand (before the catalog) match by name, so they aren't added twice.
+  const matches = (d, node) => d.node === node.id || (!d.node && [node.name, node.alias].some((n) => n && compact(n) === compact(d.name)));
+  const isFavorite = (node) => favorites.some((d) => matches(d, node));
+  const toggleFavorite = (node) => {
+    const added = !isFavorite(node);
+    const list = added
+      ? [...favorites, { id: null, name: node.name, query: '', node: node.id, folder: !!catalog && isFolder(catalog, node) }]
+      : favorites.filter((d) => !matches(d, node));
+    connection.request('navSave', { destinations: list }, added ? `${node.name} ajouté aux favoris` : `${node.name} retiré des favoris`);
+  };
+  const goPlace = (node) => connection.request('navGoPlace', { node: node.id }, `Route vers ${node.name} envoyée`);
+  return { favorites, isFavorite, toggleFavorite, goPlace };
+}
+
 function remember(key) {
   try { localStorage.setItem(key, '1'); } catch { /* private browsing */ }
 }
@@ -34,7 +55,7 @@ function remember(key) {
 export function NavPage({ connection, nav, vehicle, catalogStatus }) {
   const [draft, setDraft] = useState(null);
   const [wizard, setWizard] = useState(false);
-  const [path, setPath] = useState(null);
+  const { path, selected } = useFocus();
   const catalog = useCatalog(catalogStatus);
   const usable = nav?.driver !== 'unavailable';
   const calibrated = !!nav && POINTS.every((id) => nav.calibrated[id]);
@@ -50,25 +71,14 @@ export function NavPage({ connection, nav, vehicle, catalogStatus }) {
   const current = vehicle?.quantum?.destination ?? null;
   const canRoute = usable && calibrated && !nav.running;
   const go = (d) => connection.request('navGo', { destination: d.id }, `Route vers ${d.name} envoyée`);
-  const goPlace = (node) => connection.request('navGoPlace', { node: node.id }, `Route vers ${node.name} envoyée`);
   const closeWizard = () => {
     remember(SETUP_SEEN);
     setWizard(false);
   };
 
-  const favorites = nav.destinations;
-  // Favorites added by hand (before the catalog) match by name, so they aren't added twice.
-  const matches = (d, node) => d.node === node.id || (!d.node && [node.name, node.alias].some((n) => n && compact(n) === compact(d.name)));
-  const isFavorite = (node) => favorites.some((d) => matches(d, node));
-  const toggleFavorite = (node) => {
-    const list = isFavorite(node)
-      ? favorites.filter((d) => !matches(d, node))
-      : [...favorites, { id: null, name: node.name, query: '', node: node.id, folder: !!catalog && isFolder(catalog, node) }];
-    const added = !isFavorite(node);
-    connection.request('navSave', { destinations: list }, added ? `${node.name} ajouté aux favoris` : `${node.name} retiré des favoris`);
-  };
+  const { favorites, isFavorite, toggleFavorite, goPlace } = favoriteTools(connection, nav, catalog);
   const openFolder = (d) => {
-    setPath(d.node);
+    focus.open(d.node);
     document.getElementById('explorer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   /** Where a favorite from the catalog sits, e.g. "Hurston · Stanton". */
@@ -112,7 +122,8 @@ export function NavPage({ connection, nav, vehicle, catalogStatus }) {
             </button>`}
         </section>`}
     ${!draft && html`
-      <${Explorer} catalog=${catalog} status=${catalogStatus} path=${path} setPath=${setPath}
+      <${Explorer} catalog=${catalog} status=${catalogStatus} path=${path} setPath=${focus.open}
+        selected=${selected} onSelect=${focus.select}
         isFavorite=${isFavorite} onStar=${toggleFavorite} onRoute=${goPlace} canRoute=${canRoute}
         onRefresh=${() => connection.request('catalogRefresh', {})} />`}
     <${MacroSettings} nav=${nav} connection=${connection} calibrated=${calibrated} usable=${usable}

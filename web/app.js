@@ -13,6 +13,7 @@ import { modelFor } from './models.js';
 import { Icon } from './icons.js';
 import { loadGroups, learnGroup, groupCount } from './presets.js';
 import { NavPage } from './nav.js';
+import { StarMapView } from './mapview.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
@@ -27,6 +28,11 @@ function useConnection() {
 
 function App() {
   const state = useConnection();
+  const [page, setPage] = useState(() => localStorage.getItem(PAGE_KEY) ?? 'ship');
+  const choose = (id) => {
+    setPage(id);
+    try { localStorage.setItem(PAGE_KEY, id); } catch { /* private browsing */ }
+  };
   if (state.link === 'needCode') return html`<${CodeScreen} />`;
   const vehicle = state.snapshot?.vehicle ?? null;
   return html`
@@ -34,8 +40,10 @@ function App() {
       <${TopBar} state=${state} />
       <${Banner} state=${state} />
       <main>
-        <${Viewport} state=${state} vehicle=${vehicle} />
-        <${Sidebar} state=${state} vehicle=${vehicle} />
+        ${page === 'nav'
+          ? html`<${StarMapView} state=${state} connection=${connection} />`
+          : html`<${Viewport} state=${state} vehicle=${vehicle} />`}
+        <${Sidebar} state=${state} vehicle=${vehicle} page=${page} choose=${choose} />
       </main>
       <${Toast} feedback=${state.feedback} />
     </div>`;
@@ -45,12 +53,7 @@ const PAGE_KEY = 'staros.page';
 const PAGES = [['ship', 'Vaisseau', 'ship'], ['weapons', 'Armes', 'weapons'], ['nav', 'Nav', 'nav']];
 
 /** Right column: one page at a time, so each control gets room and nothing needs scrolling. */
-function Sidebar({ state, vehicle }) {
-  const [page, setPage] = useState(() => localStorage.getItem(PAGE_KEY) ?? 'ship');
-  const choose = (id) => {
-    setPage(id);
-    try { localStorage.setItem(PAGE_KEY, id); } catch { /* private browsing */ }
-  };
+function Sidebar({ state, vehicle, page, choose }) {
   const { actions } = state;
   return html`
     <aside>

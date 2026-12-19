@@ -26,6 +26,8 @@ const fold = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toL
 /** For comparing names: "Area18" and "Area 18" are the same place. */
 export const compact = (text) => fold(text ?? '').replace(/[^a-z0-9]/g, '');
 const byName = (a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true, sensitivity: 'base' });
+/** Planets and moons in their order from the star (Hurston, Crusader…), the rest by name. */
+const byOrder = (a, b) => (a.order || 99) - (b.order || 99) || byName(a, b);
 
 /** Lookup tables for the flat list of nodes: by id, children, and places below each folder. */
 export function indexCatalog(raw) {
@@ -36,7 +38,7 @@ export function indexCatalog(raw) {
     if (!children.has(key)) children.set(key, []);
     children.get(key).push(n);
   }
-  for (const list of children.values()) list.sort(byName);
+  for (const list of children.values()) list.sort(byOrder);
   const below = new Map();
   const count = (id) => {
     if (below.has(id)) return below.get(id);
@@ -52,20 +54,71 @@ export function indexCatalog(raw) {
     return out;
   };
   const search = raw.nodes.map((n) => [fold(n.alias ? `${n.name} ${n.alias}` : n.name), n]);
-  return { ...raw, byId, children, below, path, search };
+
+  // By name, to find the places the game names (location, quantum destination).
+  const byKey = new Map();
+  for (const n of raw.nodes) {
+    for (const name of [n.name, n.alias]) {
+      const key = compact(name);
+      if (!key) continue;
+      if (!byKey.has(key)) byKey.set(key, []);
+      byKey.get(key).push(n);
+    }
+  }
+  const isUnder = (node, ancestor) => {
+    for (let n = byId.get(node.parent); n; n = byId.get(n.parent)) if (n.id === ancestor) return true;
+    return false;
+  };
+  /** The place a name from the game means, within `within` when given. */
+  const find = (name, within = null) => {
+    const key = compact(name);
+    if (key.length < 3) return null;
+    const ok = (n) => !within || isUnder(n, within);
+    const exact = (byKey.get(key) ?? []).find(ok);
+    if (exact) return exact;
+    // "Everus Harbor (Hurston)" or "ARC-L1" alone: a name starting with the other.
+    let best = null;
+    for (const [k, list] of byKey) {
+      if (k.length < 4 || !(key.startsWith(k) || k.startsWith(key))) continue;
+      const n = list.find(ok);
+      if (n && (!best || compact(best.name).length < k.length)) best = n;
+    }
+    return best;
+  };
+  /** The most precise place of the player's location (["Stanton", "Hurston", "Lorville"]). */
+  const locate = (names) => {
+    let found = null;
+    for (const name of names ?? []) {
+      const hit = find(name, found?.id ?? null);
+      if (hit) found = hit;
+    }
+    return found;
+  };
+  return { ...raw, byId, children, below, path, search, find, locate };
 }
+
+// One download per version, shared by the map and the explorer.
+const shared = { version: null, catalog: null, loading: null };
 
 /** Downloads /catalog.json again whenever the bridge has a new version. */
 export function useCatalog(status) {
-  const [catalog, setCatalog] = useState(null);
+  const [catalog, setCatalog] = useState(shared.catalog);
   const version = status && status.count > 0 ? `${status.updatedAt}:${status.count}` : null;
   useEffect(() => {
     if (!version) return;
+    if (shared.version !== version) {
+      shared.version = version;
+      shared.loading = fetch('/catalog.json', { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((raw) => (shared.catalog = indexCatalog(raw)))
+        .catch((error) => {
+          shared.version = null;
+          console.error('catalog', error);
+          return shared.catalog;
+        });
+    }
     let cancelled = false;
-    fetch('/catalog.json', { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((raw) => !cancelled && setCatalog(indexCatalog(raw)))
-      .catch((error) => console.error('catalog', error));
+    shared.loading.then((c) => !cancelled && c && setCatalog(c));
     return () => { cancelled = true; };
   }, [version]);
   return catalog;
@@ -101,13 +154,13 @@ function RouteButton({ node, canRoute, onRoute }) {
 }
 
 /** One line of the explorer: a folder opens, a place has its route button. */
-function Row({ catalog, node, subtitle, isFavorite, onStar, onOpen, onRoute, canRoute }) {
+function Row({ catalog, node, subtitle, isFavorite, onStar, onOpen, onSelect, onRoute, canRoute, selected }) {
   const folder = isFolder(catalog, node);
   const kind = KINDS[node.kind] ?? KINDS.poi;
   const sub = subtitle ?? [node.detail || kind.label, folder && `${catalog.below.get(node.id)} lieux`].filter(Boolean).join(' · ');
   return html`
-    <div class="cat-row ${folder ? 'folder' : ''}">
-      <button class="cat-main" disabled=${!folder} onClick=${() => folder && onOpen(node.id)}>
+    <div class="cat-row ${folder ? 'folder' : ''} ${selected === node.id ? 'selected' : ''}" data-node=${node.id}>
+      <button class="cat-main" onClick=${() => (folder ? onOpen(node.id) : onSelect(node))}>
         <${Icon} name=${kind.icon} />
         <span class="cat-text"><b>${node.name}${node.alias && html` <em>${node.alias}</em>`}</b><small>${sub}</small></span>
         ${folder && html`<span class="chevron">›</span>`}
@@ -117,8 +170,14 @@ function Row({ catalog, node, subtitle, isFavorite, onStar, onOpen, onRoute, can
     </div>`;
 }
 
-export function Explorer({ catalog, status, path, setPath, isFavorite, onStar, onRoute, canRoute, onRefresh }) {
+export function Explorer({ catalog, status, path, setPath, selected, onSelect, isFavorite, onStar, onRoute, canRoute, onRefresh }) {
   const [query, setQuery] = useState('');
+  // A place picked on the map: bring its line into view.
+  useEffect(() => {
+    if (!selected) return;
+    const row = document.querySelector(`#explorer [data-node="${selected}"]`);
+    row?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [selected, path]);
   const results = useMemo(() => {
     const q = fold(query.trim());
     if (!catalog || q.length < 2) return null;
@@ -155,7 +214,7 @@ export function Explorer({ catalog, status, path, setPath, isFavorite, onStar, o
   const trail = current ? catalog.path(current.id) : [];
   const kids = catalog.children.get(current?.id ?? null) ?? [];
   const groups = ORDER.map((kind) => [kind, kids.filter((n) => n.kind === kind)]).filter(([, list]) => list.length);
-  const rowProps = { catalog, isFavorite, onStar, onRoute, canRoute, onOpen: (id) => { setQuery(''); setPath(id); } };
+  const rowProps = { catalog, isFavorite, onStar, onRoute, canRoute, selected, onSelect: (n) => { setQuery(''); onSelect(n); }, onOpen: (id) => { setQuery(''); setPath(id); } };
 
   return html`
     <section class="panel" id="explorer">
