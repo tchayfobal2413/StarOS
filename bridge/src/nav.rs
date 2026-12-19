@@ -2,8 +2,9 @@
 //!
 //! CIG's telemetry SDK has no command to set a route (game actions take no argument), so the
 //! bridge replays the inputs the player would make: open the Star Map, search the destination,
-//! pick the first result, press "Set Route". The click positions are taught once by the player
-//! (calibration), as fractions of the game window, so they survive a window move or resize.
+//! pick the first result, press the Set Route key (R). The two click positions are taught once by
+//! the player (calibration), as fractions of the game window, so they survive a window move or
+//! resize.
 //!
 //! Inputs only go to Star Citizen while it is the foreground window: the macro stops as soon as
 //! another window takes the focus. It runs only when the player taps a shortcut.
@@ -62,8 +63,6 @@ pub struct Points {
     pub search: Option<Point>,
     /// The first search result.
     pub result: Option<Point>,
-    /// The "Set Route" button.
-    pub route: Option<Point>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -71,6 +70,8 @@ pub struct Points {
 pub struct MacroSettings {
     /// Key bound to the Star Map in the game (F2 by default).
     pub open_key: String,
+    /// Key that sets the route to the selected place in the Star Map (R by default).
+    pub route_key: String,
     /// Press the key again at the end to close the Star Map.
     pub close_after: bool,
     /// Multiplies every wait: raise it if the game is slow to open the map or show results.
@@ -84,6 +85,7 @@ impl Default for MacroSettings {
     fn default() -> Self {
         Self {
             open_key: "F2".into(),
+            route_key: "R".into(),
             close_after: true,
             slowness: 1.0,
             window_title: "Star Citizen".into(),
@@ -221,9 +223,10 @@ pub enum Step {
 pub fn plan(settings: &MacroSettings, query: &str) -> Result<Vec<Step>, String> {
     let key = virtual_key(&settings.open_key)
         .ok_or_else(|| format!("Touche Star Map inconnue : « {} »", settings.open_key))?;
-    let p = &settings.points;
-    let (Some(search), Some(result), Some(route)) = (p.search, p.result, p.route) else {
-        return Err("Calibre d'abord la macro (réglages en bas de la page Nav)".into());
+    let route = virtual_key(&settings.route_key)
+        .ok_or_else(|| format!("Touche itinéraire inconnue : « {} »", settings.route_key))?;
+    let (Some(search), Some(result)) = (settings.points.search, settings.points.result) else {
+        return Err("Configure d'abord la macro (bouton « Configurer » de la page Nav)".into());
     };
     let slow = settings.slowness.clamp(0.5, 4.0);
     let wait = |ms: f64| Step::Wait((ms * slow).round() as u64);
@@ -238,7 +241,7 @@ pub fn plan(settings: &MacroSettings, query: &str) -> Result<Vec<Step>, String> 
         wait(1000.0),
         Step::Click(result),
         wait(1300.0),
-        Step::Click(route),
+        Step::Key(route),
     ];
     if settings.close_after {
         steps.extend([wait(600.0), Step::Key(key)]);
@@ -344,10 +347,11 @@ impl Nav {
                 "destinations": data.destinations,
                 "settings": {
                     "openKey": data.settings.open_key,
+                    "routeKey": data.settings.route_key,
                     "closeAfter": data.settings.close_after,
                     "slowness": data.settings.slowness,
                 },
-                "calibrated": { "search": p.search.is_some(), "result": p.result.is_some(), "route": p.route.is_some() },
+                "calibrated": { "search": p.search.is_some(), "result": p.result.is_some() },
                 "driver": self.driver.label(),
                 "running": self.running.load(Ordering::SeqCst),
             }
@@ -375,15 +379,18 @@ impl Nav {
         }
     }
 
-    pub fn save_settings(&self, open_key: String, close_after: bool, slowness: f64) -> TriggerReply {
-        if virtual_key(&open_key).is_none() {
-            return TriggerReply::new("notAllowed", format!("Touche inconnue : « {open_key} » (ex. F2, M)"));
+    pub fn save_settings(&self, open_key: String, route_key: String, close_after: bool, slowness: f64) -> TriggerReply {
+        for key in [&open_key, &route_key] {
+            if virtual_key(key).is_none() {
+                return TriggerReply::new("notAllowed", format!("Touche inconnue : « {key} » (ex. F2, R)"));
+            }
         }
         if !slowness.is_finite() {
             return TriggerReply::new("notAllowed", "Vitesse invalide");
         }
         let result = self.change(|d| {
             d.settings.open_key = open_key.trim().to_ascii_uppercase();
+            d.settings.route_key = route_key.trim().to_ascii_uppercase();
             d.settings.close_after = close_after;
             d.settings.slowness = slowness.clamp(0.5, 4.0);
         });
@@ -395,7 +402,7 @@ impl Nav {
 
     /// Records the mouse position in the game window for one step of the macro.
     pub async fn calibrate(self: &Arc<Self>, point: &str) -> TriggerReply {
-        if !matches!(point, "search" | "result" | "route") {
+        if !matches!(point, "search" | "result") {
             return TriggerReply::new("notAllowed", "Point inconnu");
         }
         let title = self.data.lock().unwrap().settings.window_title.clone();
@@ -408,8 +415,7 @@ impl Nav {
             self.change(|d| {
                 let slot = match point_name.as_str() {
                     "search" => &mut d.settings.points.search,
-                    "result" => &mut d.settings.points.result,
-                    _ => &mut d.settings.points.route,
+                    _ => &mut d.settings.points.result,
                 };
                 *slot = Some(p);
             })
@@ -684,23 +690,38 @@ mod tests {
     #[test]
     fn plans_the_inputs() {
         let mut settings = MacroSettings::default();
-        assert!(plan(&settings, "Everus").unwrap_err().contains("Calibre"));
+        assert!(plan(&settings, "Everus").unwrap_err().contains("Configure"));
         let p = Point { x: 0.1, y: 0.2 };
-        settings.points = Points { search: Some(p), result: Some(p), route: Some(p) };
+        settings.points = Points { search: Some(p), result: Some(p) };
         let steps = plan(&settings, "Everus Harbor").unwrap();
         assert_eq!(steps.first(), Some(&Step::Key(0x71)));
         assert!(steps.contains(&Step::Type("Everus Harbor".into())));
-        assert_eq!(steps.iter().filter(|s| matches!(s, Step::Click(_))).count(), 3);
+        assert_eq!(steps.iter().filter(|s| matches!(s, Step::Click(_))).count(), 2);
+        assert!(steps.contains(&Step::Key(u16::from(b'R'))), "sets the route with R");
         assert_eq!(steps.last(), Some(&Step::Key(0x71)), "closes the map");
 
         settings.close_after = false;
         settings.slowness = 2.0;
         let steps = plan(&settings, "X").unwrap();
-        assert!(matches!(steps.last(), Some(Step::Click(_))));
+        assert_eq!(steps.last(), Some(&Step::Key(u16::from(b'R'))));
         assert_eq!(steps[1], Step::Wait(3000));
 
+        settings.route_key = "nope".into();
+        assert!(plan(&settings, "X").is_err());
+        settings.route_key = "R".into();
         settings.open_key = "nope".into();
         assert!(plan(&settings, "X").is_err());
+    }
+
+    #[test]
+    fn reads_a_file_from_the_first_version() {
+        // Saved before the route key: a "route" point, no routeKey.
+        let old = r#"{"destinations":[{"id":"d1","name":"Everus Harbor","query":""}],
+            "macro":{"openKey":"F2","closeAfter":true,"slowness":1.0,"windowTitle":"Star Citizen",
+            "points":{"search":{"x":0.1,"y":0.1},"result":{"x":0.2,"y":0.3},"route":{"x":0.8,"y":0.9}}}}"#;
+        let file: NavFile = serde_json::from_str(old).unwrap();
+        assert_eq!(file.settings.route_key, "R");
+        assert_eq!(file.settings.points.result, Some(Point { x: 0.2, y: 0.3 }));
     }
 
     #[test]
@@ -718,21 +739,24 @@ mod tests {
         let nav = Nav::load(path.clone(), Driver::Simulated);
         let first = nav.data.lock().unwrap().destinations[0].id.clone();
         assert_eq!(nav.go(&first).await.outcome, "notAllowed", "not calibrated yet");
-        for point in ["search", "result", "route"] {
+        assert_eq!(nav.calibrate("route").await.outcome, "notAllowed", "only two points now");
+        for point in ["search", "result"] {
             assert_eq!(nav.calibrate(point).await.outcome, "ok");
         }
-        nav.save_settings("f2".into(), false, 0.5);
+        assert_eq!(nav.save_settings("f2".into(), "x!".into(), false, 0.5).outcome, "notAllowed");
+        assert_eq!(nav.save_settings("f2".into(), "t".into(), false, 0.5).outcome, "ok");
         let mut route = nav.route();
         assert_eq!(nav.go(&first).await.outcome, "ok");
         assert_eq!(route.borrow_and_update().as_deref(), Some("Everus Harbor"));
         assert_eq!(nav.go("nope").await.outcome, "notAllowed");
 
         let saved: NavFile = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        assert!(saved.settings.points.route.is_some());
+        assert!(saved.settings.points.result.is_some());
         assert_eq!(saved.settings.open_key, "F2");
+        assert_eq!(saved.settings.route_key, "T");
         let again = Nav::load(path.clone(), Driver::Simulated);
         assert_eq!(*again.data.lock().unwrap(), saved, "kept between runs");
-        assert!(nav.subscribe().borrow().contains("\"calibrated\":{\"result\":true"));
+        assert!(nav.subscribe().borrow().contains("\"calibrated\":{\"result\":true,\"search\":true}"));
         std::fs::remove_file(path).ok();
     }
 }

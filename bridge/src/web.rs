@@ -11,8 +11,8 @@
 //! - app → server: {"type":"trigger","id":n,"action":"v_...","holdMs":n?}, sent only when the player
 //!   taps a control. Destinations: {"type":"navGo","id":n,"destination":"d1"} (plots the route),
 //!   {"type":"navSave","id":n,"destinations":[{id?,name,query}]},
-//!   {"type":"navSettings","id":n,"openKey":"F2","closeAfter":bool,"slowness":1.0},
-//!   {"type":"navCalibrate","id":n,"point":"search"|"result"|"route"}; each answered by a result.
+//!   {"type":"navSettings","id":n,"openKey":"F2","routeKey":"R","closeAfter":bool,"slowness":1.0},
+//!   {"type":"navCalibrate","id":n,"point":"search"|"result"}; each answered by a result.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -143,7 +143,7 @@ enum Incoming {
     NavGo { id: u64, destination: String },
     NavSave { id: u64, destinations: Vec<DestinationIn> },
     #[serde(rename_all = "camelCase")]
-    NavSettings { id: u64, open_key: String, close_after: bool, slowness: f64 },
+    NavSettings { id: u64, open_key: String, route_key: String, close_after: bool, slowness: f64 },
     NavCalibrate { id: u64, point: String },
 }
 
@@ -237,8 +237,8 @@ async fn handle(body: &str, hub: &Hub, nav: &Arc<Nav>, replies: &mpsc::Sender<(u
                 let (id, reply) = match other {
                     Incoming::NavGo { id, destination } => (id, nav.go(&destination).await),
                     Incoming::NavSave { id, destinations } => (id, nav.save_destinations(destinations)),
-                    Incoming::NavSettings { id, open_key, close_after, slowness } => {
-                        (id, nav.save_settings(open_key, close_after, slowness))
+                    Incoming::NavSettings { id, open_key, route_key, close_after, slowness } => {
+                        (id, nav.save_settings(open_key, route_key, close_after, slowness))
                     }
                     Incoming::NavCalibrate { id, point } => (id, nav.calibrate(&point).await),
                     Incoming::Trigger { .. } => unreachable!(),
