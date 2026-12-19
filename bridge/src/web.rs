@@ -3,13 +3,16 @@
 //! WebSocket protocol, JSON text messages:
 //! - server → app: {"type":"auth","ok":bool}, {"type":"status","data":Status},
 //!   {"type":"actions","data":[ActionInfo]}, {"type":"snapshot","data":Snapshot|null},
-//!   {"type":"result","id":n,"data":TriggerReply}
+//!   {"type":"result","id":n,"data":TriggerReply}, {"type":"nav","data":...} (destinations, see nav.rs)
 //! The models/ folder next to the executable is served at /models/ (list at /models/index.json), so
 //! the player can add 3D models without rebuilding; its files win over the models built into the app
 //! (web/models/).
 //!
 //! - app → server: {"type":"trigger","id":n,"action":"v_...","holdMs":n?}, sent only when the player
-//!   taps a control.
+//!   taps a control. Destinations: {"type":"navGo","id":n,"destination":"d1"} (plots the route),
+//!   {"type":"navSave","id":n,"destinations":[{id?,name,query}]},
+//!   {"type":"navSettings","id":n,"openKey":"F2","closeAfter":bool,"slowness":1.0},
+//!   {"type":"navCalibrate","id":n,"point":"search"|"result"|"route"}; each answered by a result.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -28,7 +31,10 @@ use rust_embed::Embed;
 use serde::Deserialize;
 use tokio::sync::{mpsc, oneshot};
 
-use crate::hub::{Command, Hub, TriggerReply};
+use crate::{
+    hub::{Command, Hub, TriggerReply},
+    nav::{DestinationIn, Nav},
+};
 
 #[derive(Embed)]
 #[folder = "../web/"]
@@ -37,17 +43,18 @@ struct Assets;
 #[derive(Clone)]
 struct AppState {
     hub: Hub,
+    nav: Arc<Nav>,
     access_code: Arc<str>,
     models: Arc<PathBuf>,
 }
 
-pub fn router(hub: Hub, access_code: String, models: PathBuf) -> Router {
+pub fn router(hub: Hub, nav: Arc<Nav>, access_code: String, models: PathBuf) -> Router {
     Router::new()
         .route("/ws", get(websocket))
         .route("/models/index.json", get(model_list))
         .route("/models/{file}", get(model_file))
         .fallback(static_file)
-        .with_state(AppState { hub, access_code: access_code.into(), models: Arc::new(models) })
+        .with_state(AppState { hub, nav, access_code: access_code.into(), models: Arc::new(models) })
 }
 
 const MODEL_EXTENSIONS: [&str; 8] = ["glb", "gltf", "bin", "json", "png", "jpg", "jpeg", "webp"];
@@ -125,7 +132,7 @@ struct WsQuery {
 
 async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, upgrade: WebSocketUpgrade) -> Response {
     let authorized = query.k.as_deref().map(str::trim) == Some(&*state.access_code);
-    upgrade.on_upgrade(move |socket| client(socket, state.hub, authorized))
+    upgrade.on_upgrade(move |socket| client(socket, state.hub, state.nav, authorized))
 }
 
 #[derive(Deserialize)]
@@ -133,19 +140,25 @@ async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, 
 enum Incoming {
     #[serde(rename_all = "camelCase")]
     Trigger { id: u64, action: String, hold_ms: Option<u32> },
+    NavGo { id: u64, destination: String },
+    NavSave { id: u64, destinations: Vec<DestinationIn> },
+    #[serde(rename_all = "camelCase")]
+    NavSettings { id: u64, open_key: String, close_after: bool, slowness: f64 },
+    NavCalibrate { id: u64, point: String },
 }
 
 fn text(value: serde_json::Value) -> Message {
     Message::Text(value.to_string().into())
 }
 
-async fn client(mut socket: WebSocket, mut hub: Hub, authorized: bool) {
+async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, authorized: bool) {
     if !authorized {
         let _ = socket.send(text(serde_json::json!({ "type": "auth", "ok": false }))).await;
         let _ = socket.send(Message::Close(None)).await;
         return;
     }
     tracing::info!("web app connected");
+    let mut nav_state = nav.subscribe();
 
     // First messages: current state.
     let hello = [
@@ -153,6 +166,7 @@ async fn client(mut socket: WebSocket, mut hub: Hub, authorized: bool) {
         text(serde_json::json!({ "type": "status", "data": *hub.status.borrow_and_update() })),
         text(serde_json::json!({ "type": "actions", "data": **hub.actions.borrow_and_update() })),
         snapshot_message(hub.snapshot.borrow_and_update().clone()),
+        Message::Text(nav_state.borrow_and_update().as_ref().into()),
     ];
     for message in hello {
         if socket.send(message).await.is_err() {
@@ -175,13 +189,17 @@ async fn client(mut socket: WebSocket, mut hub: Hub, authorized: bool) {
                 if changed.is_err() { break; }
                 text(serde_json::json!({ "type": "actions", "data": **hub.actions.borrow_and_update() }))
             }
+            changed = nav_state.changed() => {
+                if changed.is_err() { break; }
+                Message::Text(nav_state.borrow_and_update().as_ref().into())
+            }
             Some((id, reply)) = replies.recv() => {
                 text(serde_json::json!({ "type": "result", "id": id, "data": reply }))
             }
             incoming = socket.recv() => {
                 match incoming {
                     Some(Ok(Message::Text(body))) => {
-                        handle(&body, &hub, &replies_tx).await;
+                        handle(&body, &hub, &nav, &replies_tx).await;
                         continue;
                     }
                     Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
@@ -208,10 +226,31 @@ fn is_action_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 96 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
-async fn handle(body: &str, hub: &Hub, replies: &mpsc::Sender<(u64, TriggerReply)>) {
-    let Ok(Incoming::Trigger { id, action, hold_ms }) = serde_json::from_str::<Incoming>(body) else {
-        tracing::debug!("ignored message from web app");
-        return;
+async fn handle(body: &str, hub: &Hub, nav: &Arc<Nav>, replies: &mpsc::Sender<(u64, TriggerReply)>) {
+    let (id, action, hold_ms) = match serde_json::from_str::<Incoming>(body) {
+        Ok(Incoming::Trigger { id, action, hold_ms }) => (id, action, hold_ms),
+        Ok(other) => {
+            // Destination messages: answered in the background (a macro takes a few seconds).
+            let nav = nav.clone();
+            let replies = replies.clone();
+            tokio::spawn(async move {
+                let (id, reply) = match other {
+                    Incoming::NavGo { id, destination } => (id, nav.go(&destination).await),
+                    Incoming::NavSave { id, destinations } => (id, nav.save_destinations(destinations)),
+                    Incoming::NavSettings { id, open_key, close_after, slowness } => {
+                        (id, nav.save_settings(open_key, close_after, slowness))
+                    }
+                    Incoming::NavCalibrate { id, point } => (id, nav.calibrate(&point).await),
+                    Incoming::Trigger { .. } => unreachable!(),
+                };
+                let _ = replies.send((id, reply)).await;
+            });
+            return;
+        }
+        Err(_) => {
+            tracing::debug!("ignored message from web app");
+            return;
+        }
     };
     if !is_action_name(&action) {
         let _ = replies.send((id, TriggerReply::new("notAllowed", "Nom d'action invalide"))).await;

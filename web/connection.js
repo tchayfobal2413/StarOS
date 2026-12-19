@@ -28,10 +28,11 @@ export function saveAccessCode(code) {
  * - actions: Set of action names the game accepts now
  * - snapshot: the latest frame (see bridge/src/model.rs), or null
  * - feedback: {text, isError, id} after an action, or null
+ * - nav: destination shortcuts and Star Map macro state (see bridge/src/nav.rs), or null
  */
 export class Connection {
   constructor() {
-    this.state = { link: 'connecting', status: null, actions: new Set(), snapshot: null, feedback: null };
+    this.state = { link: 'connecting', status: null, actions: new Set(), snapshot: null, feedback: null, nav: null };
     this.listeners = new Set();
     this.pending = new Map();
     this.nextId = 1;
@@ -96,6 +97,9 @@ export class Connection {
       case 'snapshot':
         this.set({ snapshot: message.data });
         break;
+      case 'nav':
+        this.set({ nav: message.data });
+        break;
       case 'result': {
         const resolve = this.pending.get(message.id);
         this.pending.delete(message.id);
@@ -123,6 +127,24 @@ export class Connection {
     this.socket.send(JSON.stringify({ type: 'trigger', id, action }));
     const { outcome, message } = await reply;
     if (outcome !== 'ok') this.showFeedback(explain(outcome, message), true);
+  }
+
+  /**
+   * Sends a destination message (navGo, navSave, navSettings, navCalibrate) and shows the answer.
+   * Like trigger(), only from a control the player taps. Returns the reply, or null when offline.
+   */
+  async request(type, payload, success = null) {
+    if (this.socket?.readyState !== WebSocket.OPEN) {
+      this.showFeedback('Relais non connecté', true);
+      return null;
+    }
+    const id = this.nextId++;
+    const reply = new Promise((resolve) => this.pending.set(id, resolve));
+    this.socket.send(JSON.stringify({ type, id, ...payload }));
+    const result = await reply;
+    if (result.outcome !== 'ok') this.showFeedback(result.message || explain(result.outcome, ''), true);
+    else if (success) this.showFeedback(result.message || success, false);
+    return result;
   }
 
   showFeedback(text, isError) {

@@ -320,7 +320,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 }
 
 /* Page switcher at the top of the right column */
-.pages { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 14px 14px 0; }
+.pages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 14px 14px 0; }
 .pages button {
   display: flex; align-items: center; justify-content: center; gap: 10px;
   min-height: 52px;
@@ -386,3 +386,38 @@ button:disabled { opacity: 0.4; cursor: default; }
 .more summary { cursor: pointer; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; padding: 6px 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .chips .mode { font-size: 12px; padding: 10px 12px; }
+
+/* Nav: destination shortcuts and the Star Map macro */
+.purple { color: var(--purple); }
+.dest-grid { grid-auto-rows: minmax(64px, auto); }
+.system.dest { text-transform: none; letter-spacing: 0.02em; font-size: 15px; line-height: 1.2; }
+.system.dest span { overflow-wrap: anywhere; }
+.system.dest.on { border-color: rgba(180, 140, 255, 0.7); background: linear-gradient(135deg, rgba(180, 140, 255, 0.25), rgba(180, 140, 255, 0.06)); }
+.system.dest.on svg.icon { color: var(--purple); filter: drop-shadow(0 0 4px rgba(180, 140, 255, 0.8)); }
+.hint.running { color: var(--yellow); border-left-color: var(--yellow); background: rgba(255, 204, 77, 0.08); animation: spool 0.9s ease-in-out infinite alternate; }
+.mode.wide { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; }
+.mode.danger { color: var(--red); }
+input { font: inherit; color: var(--text); user-select: text; -webkit-user-select: text; }
+.dest-edit { display: flex; flex-direction: column; gap: 8px; }
+.dest-row { display: flex; gap: 8px; align-items: stretch; padding: 8px; background: rgba(255, 255, 255, 0.03); border-left: 2px solid var(--accent); }
+.dest-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.dest-fields input, input.key {
+  width: 100%; padding: 9px 10px; border-radius: 2px;
+  border: 1px solid var(--line); background: rgba(0, 0, 0, 0.35);
+}
+.dest-fields input:first-child { font-weight: 600; }
+.dest-fields input:focus, input.key:focus { outline: none; border-color: var(--accent); }
+.dest-tools { display: flex; flex-direction: column; gap: 4px; }
+.dest-tools .mode { min-width: 40px; padding: 4px 8px; flex: 1; }
+details.macro[open] summary { margin-bottom: 10px; }
+.macro-body { display: flex; flex-direction: column; gap: 12px; }
+.step { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; }
+.step b { font-size: 14px; }
+.step-num {
+  width: 26px; height: 26px; display: grid; place-items: center; font-size: 13px; font-weight: 700;
+  border: 1px solid var(--line); color: var(--muted);
+}
+.step-num.done { border-color: var(--green); color: var(--green); }
+.setting { align-items: center; }
+.setting .chips { margin-top: 6px; }
+input.key { width: 80px; text-align: center; text-transform: uppercase; font-weight: 700; }

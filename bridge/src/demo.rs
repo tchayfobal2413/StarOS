@@ -4,6 +4,8 @@
 
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
+use tokio::sync::watch;
+
 use crate::{
     hub::{ActionInfo, Publisher, Status, TriggerReply},
     model::*,
@@ -43,6 +45,8 @@ pub struct Demo {
     sequence: u64,
     airborne_ticks: u64,
     pub weapons: Weapons,
+    /// Destination plotted with a Star Map shortcut; the simulated jumps go there.
+    pub route: Option<String>,
 }
 
 impl Default for Demo {
@@ -141,6 +145,7 @@ impl Demo {
             sequence: 0,
             airborne_ticks: 0,
             weapons: Weapons { decoys: Some(24), noise: Some(12), ..Weapons::default() },
+            route: None,
         }
     }
 
@@ -215,7 +220,7 @@ impl Demo {
         }
         self.airborne_ticks += 1;
         let phase = self.airborne_ticks % 1200;
-        let arccorp = Some("ArcCorp".to_owned());
+        let arccorp = Some(self.route.clone().unwrap_or_else(|| "ArcCorp".to_owned()));
         v.quantum = Some(match phase {
             200..300 => {
                 let p = (phase - 200) as f64 / 100.0;
@@ -366,7 +371,7 @@ fn set_door(v: &mut Vehicle, open: Option<bool>, locked: Option<bool>) {
     }
 }
 
-pub async fn run(mut publisher: Publisher) {
+pub async fn run(mut publisher: Publisher, mut route: watch::Receiver<Option<String>>) {
     let mut demo = Demo::new();
     publisher.status.send_replace(Status::Demo);
     publisher.actions.send_replace(Arc::new(
@@ -376,6 +381,7 @@ pub async fn run(mut publisher: Publisher) {
     loop {
         tokio::select! {
             _ = ticker.tick() => {
+                demo.route = route.borrow_and_update().clone();
                 demo.tick();
                 publisher.publish(Some(&demo.snapshot()));
             }
