@@ -1,0 +1,391 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		3CFB781AA5311487F6DE3962 /* StarOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C3E281E97811DD6FF2E16F2 /* StarOSApp.swift */; };
+		4293E2FCDFD6C008C36CF853 /* PassphraseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E8925DC6687EF480847C1F5 /* PassphraseStore.swift */; };
+		655F9E6C4AD8543EF490D9E4 /* ShipSceneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B37F6B102F30E0E7559D1E8F /* ShipSceneView.swift */; };
+		693AFE61882301635870C9F3 /* StarTelemetry in Frameworks */ = {isa = PBXBuildFile; productRef = 593804C89E1575B4543DFC81 /* StarTelemetry */; };
+		7616B11483A1F1725AE51100 /* AsgardModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 897D154F1789F6EC12BED5C6 /* AsgardModel.swift */; };
+		768E452719870EC2BA6E50E2 /* ConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8937F8BE531E9D5D2504E3F5 /* ConnectionView.swift */; };
+		793981693E904093F58806D9 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F725B4786738FDB05336354D /* DashboardView.swift */; };
+		BDD74945D602D6190CD276BA /* ShipStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6CF58D680C28E63CDA12E21 /* ShipStore.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		047CDDD80F6F8D5A846AF6BA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		1E8925DC6687EF480847C1F5 /* PassphraseStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PassphraseStore.swift; sourceTree = "<group>"; };
+		88A3744AAE2D331B509D228E /* StarOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = StarOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		8937F8BE531E9D5D2504E3F5 /* ConnectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionView.swift; sourceTree = "<group>"; };
+		897D154F1789F6EC12BED5C6 /* AsgardModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsgardModel.swift; sourceTree = "<group>"; };
+		8C3E281E97811DD6FF2E16F2 /* StarOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarOSApp.swift; sourceTree = "<group>"; };
+		B37F6B102F30E0E7559D1E8F /* ShipSceneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShipSceneView.swift; sourceTree = "<group>"; };
+		C209171F50BB3DE78DCDC6B1 /* StarTelemetry */ = {isa = PBXFileReference; lastKnownFileType = folder; name = StarTelemetry; path = Packages/StarTelemetry; sourceTree = SOURCE_ROOT; };
+		D6CF58D680C28E63CDA12E21 /* ShipStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShipStore.swift; sourceTree = "<group>"; };
+		F725B4786738FDB05336354D /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		64060BBAEBFF0EE83C583DA3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				693AFE61882301635870C9F3 /* StarTelemetry in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		02639E069D68D81CF68792DC /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				88A3744AAE2D331B509D228E /* StarOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		13D145C9E81A6C6D521991AB /* Store */ = {
+			isa = PBXGroup;
+			children = (
+				1E8925DC6687EF480847C1F5 /* PassphraseStore.swift */,
+				D6CF58D680C28E63CDA12E21 /* ShipStore.swift */,
+			);
+			path = Store;
+			sourceTree = "<group>";
+		};
+		3F2EE5EC1CBC8E1C6EFE1685 /* StarOS */ = {
+			isa = PBXGroup;
+			children = (
+				047CDDD80F6F8D5A846AF6BA /* Info.plist */,
+				F771B58D7DBDA24E4D03C9AC /* App */,
+				875C83A0DDD9E361E621824C /* Scene */,
+				13D145C9E81A6C6D521991AB /* Store */,
+				514256DE8ADD6BD7400C63C5 /* Views */,
+			);
+			path = StarOS;
+			sourceTree = "<group>";
+		};
+		514256DE8ADD6BD7400C63C5 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				8937F8BE531E9D5D2504E3F5 /* ConnectionView.swift */,
+				F725B4786738FDB05336354D /* DashboardView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		71FA6DE4EBEB2C0A45A518EF = {
+			isa = PBXGroup;
+			children = (
+				E705D69FE3B6724C7891D94C /* Packages */,
+				3F2EE5EC1CBC8E1C6EFE1685 /* StarOS */,
+				02639E069D68D81CF68792DC /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		875C83A0DDD9E361E621824C /* Scene */ = {
+			isa = PBXGroup;
+			children = (
+				897D154F1789F6EC12BED5C6 /* AsgardModel.swift */,
+				B37F6B102F30E0E7559D1E8F /* ShipSceneView.swift */,
+			);
+			path = Scene;
+			sourceTree = "<group>";
+		};
+		E705D69FE3B6724C7891D94C /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				C209171F50BB3DE78DCDC6B1 /* StarTelemetry */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		F771B58D7DBDA24E4D03C9AC /* App */ = {
+			isa = PBXGroup;
+			children = (
+				8C3E281E97811DD6FF2E16F2 /* StarOSApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		9B33C8F4E6347BE8E14E0927 /* StarOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3C9FB223DD15B3AD9AE8AA5E /* Build configuration list for PBXNativeTarget "StarOS" */;
+			buildPhases = (
+				207C04792EA981FBFCCFC1DF /* Sources */,
+				64060BBAEBFF0EE83C583DA3 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = StarOS;
+			packageProductDependencies = (
+				593804C89E1575B4543DFC81 /* StarTelemetry */,
+			);
+			productName = StarOS;
+			productReference = 88A3744AAE2D331B509D228E /* StarOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		6B318C3AB96C4A31A94A337D /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					9B33C8F4E6347BE8E14E0927 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = D6AFD9B5BE753FA45E20C764 /* Build configuration list for PBXProject "StarOS" */;
+			developmentRegion = fr;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				fr,
+			);
+			mainGroup = 71FA6DE4EBEB2C0A45A518EF;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				CA30275DB371E09E69659B5B /* XCLocalSwiftPackageReference "Packages/StarTelemetry" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 02639E069D68D81CF68792DC /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				9B33C8F4E6347BE8E14E0927 /* StarOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		207C04792EA981FBFCCFC1DF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7616B11483A1F1725AE51100 /* AsgardModel.swift in Sources */,
+				768E452719870EC2BA6E50E2 /* ConnectionView.swift in Sources */,
+				793981693E904093F58806D9 /* DashboardView.swift in Sources */,
+				4293E2FCDFD6C008C36CF853 /* PassphraseStore.swift in Sources */,
+				655F9E6C4AD8543EF490D9E4 /* ShipSceneView.swift in Sources */,
+				BDD74945D602D6190CD276BA /* ShipStore.swift in Sources */,
+				3CFB781AA5311487F6DE3962 /* StarOSApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		4845E9F9852F262EDC0CA440 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		7A27B279BF08262ADE7DBBE0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = StarOS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.staros;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 2;
+			};
+			name = Debug;
+		};
+		E6605C6EEB0A0FB002ED7E2D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = StarOS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.staros;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 2;
+			};
+			name = Release;
+		};
+		F060257D404987F30F8EFF8E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3C9FB223DD15B3AD9AE8AA5E /* Build configuration list for PBXNativeTarget "StarOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A27B279BF08262ADE7DBBE0 /* Debug */,
+				E6605C6EEB0A0FB002ED7E2D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D6AFD9B5BE753FA45E20C764 /* Build configuration list for PBXProject "StarOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F060257D404987F30F8EFF8E /* Debug */,
+				4845E9F9852F262EDC0CA440 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		CA30275DB371E09E69659B5B /* XCLocalSwiftPackageReference "Packages/StarTelemetry" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/StarTelemetry;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		593804C89E1575B4543DFC81 /* StarTelemetry */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = StarTelemetry;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 6B318C3AB96C4A31A94A337D /* Project object */;
+}
