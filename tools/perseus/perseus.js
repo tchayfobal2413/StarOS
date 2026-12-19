@@ -1,7 +1,7 @@
 // Original low-poly RSI Perseus, modelled by hand from public reference views (top, side, front and
 // rear line drawings and renders on the Star Citizen Wiki). No game asset is used.
 //
-// Units: metres. Nose toward +Z, up = +Y, starboard = +X. About 100 × 50 × 25 m.
+// Units: metres. Nose toward +Z, up = +Y, port = +X (starboard = −X). About 100 × 50 × 25 m.
 // Named nodes for the app: "Ramp" (the belly ramp, hinged at its aft edge: turning +X lowers its
 // front end) and "Gear_*" (folded = as stored; turning +90° about X deploys them). Materials named
 // "EngineGlow" light up with engine power.
@@ -112,7 +112,7 @@ export function buildPerseus(THREE) {
     plate(mirror([[9, -2], [21.8, -18.4], [21.6, -20.2], [11, -10]], s), 0.6, 0.9, M.light, null, 0.08, wing);
     plate(mirror([[14, -12], [20, -20], [20, -24], [14, -24]], s), 0.6, 0.95, M.panel, null, 0.08, wing);
     box(0.5, 2.6, 4.2, 24.6 * s, 1.0, -22.6, M.plate, null, wing);
-    mesh(new THREE.SphereGeometry(0.35, 8, 6), s > 0 ? M.navGreen : M.navRed, `NavLight${side(s)}`, wing)
+    mesh(new THREE.SphereGeometry(0.35, 8, 6), s > 0 ? M.navRed : M.navGreen, `NavLight${side(s)}`, wing)
       .position.set(24.9 * s, 2.4, -22.6);
   });
 

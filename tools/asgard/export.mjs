@@ -5,6 +5,7 @@
 //   node tools/asgard/export.mjs f7c        → web/models/f7c-hornet-mk-ii.glb (tools/f7c/f7c.js)
 //   node tools/asgard/export.mjs corsair    → web/models/drake-corsair.glb (tools/corsair/corsair.js)
 //   node tools/asgard/export.mjs perseus    → web/models/rsi-perseus.glb (tools/perseus/perseus.js)
+//   node tools/asgard/export.mjs aurora2    → web/models/aurora-mk-ii.glb (tools/aurora2/aurora2.js)
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -18,6 +19,7 @@ const SHIPS = {
   f7c: { module: '/tools/f7c/f7c.js', build: 'buildF7C', file: 'f7c-hornet-mk-ii.glb' },
   corsair: { module: '/tools/corsair/corsair.js', build: 'buildCorsair', file: 'drake-corsair.glb' },
   perseus: { module: '/tools/perseus/perseus.js', build: 'buildPerseus', file: 'rsi-perseus.glb' },
+  aurora2: { module: '/tools/aurora2/aurora2.js', build: 'buildAuroraMk2', file: 'aurora-mk-ii.glb' },
 };
 const ship = SHIPS[process.argv[2] ?? 'asgard'];
 if (!ship) throw new Error(`modèle inconnu : ${process.argv[2]} (${Object.keys(SHIPS).join(', ')})`);

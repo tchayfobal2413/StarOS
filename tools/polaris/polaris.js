@@ -1,7 +1,7 @@
 // Original low-poly RSI Polaris, modelled by hand from public reference views (top, side, front and
 // rear line drawings and renders on the Star Citizen Wiki). No game asset is used.
 //
-// Units: metres. Nose toward +Z, up = +Y, starboard = +X. About 166 × 82 × 35 m.
+// Units: metres. Nose toward +Z, up = +Y, port = +X (starboard = −X). About 166 × 82 × 35 m.
 // Named nodes for the app: "Ramp" (the belly cargo ramp, hinged at its aft edge: turning +X lowers
 // its front end) and "Gear_*" (folded = as stored; turning +90° about X deploys them). Materials
 // named "EngineGlow" light up with engine power.
@@ -189,7 +189,7 @@ export function buildPolaris(THREE) {
   both((s) => cylinder(0.3, 8, 1.1 * s, 14.1, -33, M.steel, 'z', null, root, 10));
 
   // Navigation lights.
-  both((s) => mesh(new THREE.SphereGeometry(0.45, 10, 6), s > 0 ? M.navGreen : M.navRed, `NavLight${side(s)}`)
+  both((s) => mesh(new THREE.SphereGeometry(0.45, 10, 6), s > 0 ? M.navRed : M.navGreen, `NavLight${side(s)}`)
     .position.set(33.8 * s, 0.4, -45));
   mesh(new THREE.SphereGeometry(0.4, 10, 6), M.navWhite, 'NavLightTail').position.set(0, 12.8, -61.5);
 

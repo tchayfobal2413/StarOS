@@ -1,5 +1,6 @@
 // Shape helpers shared by the hand-made ship models (tools/polaris, tools/f7c).
-// Units: metres. Nose toward +Z, up = +Y, starboard = +X.
+// Units: metres. Nose toward +Z, up = +Y, port = +X (starboard = −X).
+// Node names ending in R / L only say which side of X they are on (R = +X), as in the .json files.
 
 /** Helpers that add meshes to `root` (or to the `parent` given). */
 export function shipKit(THREE, root) {
@@ -75,7 +76,7 @@ export function shipKit(THREE, root) {
     g.translate(0, y0 + b, 0);
     return mesh(g, material, name, parent);
   };
-  /** Same, mirrored for the port side: points given for starboard (x > 0). */
+  /** Same, mirrored to the other side: points given for x > 0. */
   const plates = (points, y0, y1, material, name, bevel) =>
     both((s) => plate(points.map(([x, z]) => [x * s, z])[s > 0 ? 'slice' : 'reverse'](), y0, y1, material, name && name + side(s), bevel));
 

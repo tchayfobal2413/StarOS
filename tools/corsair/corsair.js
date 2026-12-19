@@ -1,8 +1,9 @@
 // Original low-poly Drake Corsair, modelled by hand from public reference views (top, side, front
 // and rear line drawings and renders on the Star Citizen Wiki). No game asset is used.
 //
-// Units: metres. Nose toward +Z, up = +Y, starboard = +X. About 55 × 56 m, in flight configuration:
-// one long wing to starboard, two wings in a V to port.
+// Units: metres. Nose toward +Z, up = +Y, port = +X (starboard = −X). About 55 × 56 m, in flight
+// configuration: one long wing to starboard, two wings in a V to port. The parts are built with the
+// long wing on +X, then the whole ship is mirrored (scale x −1) to put it on the starboard side.
 // Named nodes for the app: "Ramp" (the rear cargo door, hinged at its bottom edge: turning −X lowers
 // it backward) and "Gear_*" (folded = as stored; turning +90° about X deploys them). Materials
 // named "EngineGlow" light up with engine power.
@@ -194,5 +195,6 @@ export function buildCorsair(THREE) {
     box(1.6, 0.35, 2.0, 0, -length + 0.18, 0, M.gear, null, leg);
   }
 
+  root.scale.x = -1; // built mirrored: long wing to starboard (−X), V wings to port (+X)
   return root;
 }

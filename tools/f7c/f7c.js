@@ -1,7 +1,7 @@
 // Original low-poly Anvil F7C Hornet Mk II, modelled by hand from public reference views (top, side,
 // front, rear and isometric renders on the Star Citizen Wiki). No game asset is used.
 //
-// Units: metres. Nose toward +Z, up = +Y, starboard = +X. About 22.5 × 21 × 6 m.
+// Units: metres. Nose toward +Z, up = +Y, port = +X (starboard = −X). About 22.5 × 21 × 6 m.
 // Named nodes for the app: "Canopy" (hinged at its aft edge: turning −X lifts it open) and "Gear_*"
 // (folded = as stored; turning +90° about X deploys them). Materials named "EngineGlow" light up
 // with engine power.
@@ -107,7 +107,7 @@ export function buildF7C(THREE) {
     box(0.16, 1.05, 1.25, 7.75 * s, -0.5, -1.05, M.hull, null, wing);
     box(1.4, 0.14, 1.25, 7.1 * s, -1.0, -1.05, M.hull, null, wing);
     box(0.06, 1.1, 1.3, 7.85 * s, -0.5, -1.05, M.black, null, wing);
-    mesh(new THREE.SphereGeometry(0.1, 8, 6), s > 0 ? M.navGreen : M.navRed, `NavLight${side(s)}`, wing)
+    mesh(new THREE.SphereGeometry(0.1, 8, 6), s > 0 ? M.navRed : M.navGreen, `NavLight${side(s)}`, wing)
       .position.set(7.86 * s, 0, -0.45);
     // Tip cannon (an original generic shape): mount, receiver and barrel.
     box(0.4, 0.5, 1.2, 5.0 * s, -0.42, 0.2, M.gear, null, wing);
