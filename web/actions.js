@@ -21,6 +21,15 @@ export const LIGHTS = { on: 'v_lights_on', off: 'v_lights_off', toggle: 'v_light
 export const FLIGHT_READY = 'v_flightready';
 
 /**
+ * Camera reset (F4 + * on the keyboard in game). CIG doesn't document its action name, so it is
+ * found in the game's list: an action about the view or camera that resets or recentres it.
+ */
+export function viewResetAction(available) {
+  const names = [...available].filter((n) => /view|cam(era)?/i.test(n) && /reset|recenter|default/i.test(n));
+  return names.find((n) => /^(v_)?view_reset$/i.test(n)) ?? names.sort((a, b) => a.length - b.length)[0] ?? null;
+}
+
+/**
  * VTOL: CIG doesn't document its action names, so they are found in the game's list. An explicit
  * on/off pair is used when the game has one, else a toggle.
  */

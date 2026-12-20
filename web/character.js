@@ -74,7 +74,10 @@ export function CharacterSidebar({ state, onTrigger }) {
   const s = state.snapshot;
   const p = s?.pilot;
   if (!p) return null;
-  const controls = A.characterControls(state.actions);
+  const controls = [
+    ...A.characterControls(state.actions),
+    { id: 'view', label: 'Réinit. vue', icon: 'view', action: A.viewResetAction(state.actions) },
+  ];
   const used = new Set(controls.map((c) => c.action));
   const actions = characterActions(state.actions, state.categories ?? new Map()).filter((n) => !used.has(n));
   return html`
