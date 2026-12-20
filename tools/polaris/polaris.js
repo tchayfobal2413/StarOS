@@ -3,7 +3,9 @@
 //
 // Units: metres. Nose toward +Z, up = +Y, port = +X (starboard = −X). About 166 × 82 × 35 m.
 // Named nodes for the app: "Ramp" (the belly cargo ramp, hinged at its aft edge: turning +X lowers
-// its front end) and "Gear_*" (folded = as stored; turning +90° about X deploys them). Materials
+// its front end), "SideDoorR/L" (the side doors under the hull, hinged at their lower edge: turning
+// about their own Z swings them down to the ground, −110° for R, +110° for L), "HangarDoorR/L" (the
+// two halves of the dorsal hangar door, hinged at their outer edge: −195° for R, +195° for L) and "Gear_*" (folded = as stored; turning +90° about X deploys them). Materials
 // named "EngineGlow" light up with engine power.
 
 import { panelTexture } from '../asgard/asgard.js';
@@ -26,6 +28,9 @@ export function buildPolaris(THREE) {
     navRed: mat('NavRed', 0xff3030, { emissive: 0xff2020, emissiveIntensity: 2 }),
     navGreen: mat('NavGreen', 0x30ff60, { emissive: 0x20ff50, emissiveIntensity: 2 }),
     navWhite: mat('NavWhite', 0xffffff, { emissive: 0xfff4e0, emissiveIntensity: 2 }),
+    bay: mat('Bay', 0x15191f, { emissive: 0x06101e, metalness: 0.3, roughness: 0.9 }),
+    bayLight: mat('BayLight', 0xe8f0ff, { emissive: 0xd8e6ff, emissiveIntensity: 1.4 }),
+    marking: mat('Marking', 0xd9a520, { emissive: 0x3a2a00, metalness: 0.2, roughness: 0.6 }),
   };
 
   const root = new THREE.Group();
@@ -62,11 +67,6 @@ export function buildPolaris(THREE) {
     { z: -56, w: 10.0, top: 12.6, bottom: 9.0, a: 0.7 },
     { z: -62, w: 6.0, top: 12.0, bottom: 9.0, a: 0.6 },
   ], M.hull, 'UpperDeck');
-  // Hatches on the deck.
-  both((s) => {
-    plate([[3, -12], [10, -14], [10, -26], [3, -26]].map(([x, z]) => [x * s, z])[s > 0 ? 'slice' : 'reverse'](), 11.7, 12.1, M.plate, null, 0.1);
-    plate([[3, -29], [10.6, -29], [10.6, -41], [3, -43]].map(([x, z]) => [x * s, z])[s > 0 ? 'slice' : 'reverse'](), 12.3, 12.7, M.plate, null, 0.1);
-  });
   // Keel: a flat band under the belly.
   loft([
     { z: 60, w: 2.6, top: -3.0, bottom: -4.4, a: 1, b: 0.8 },
@@ -183,10 +183,10 @@ export function buildPolaris(THREE) {
   turret('TurretSpine', 0, 10.4, 4);
   turret('TurretAft', 0, 12.6, -54);
   both((s) => turret(`TurretBelly${side(s)}`, 8 * s, -11.0, -28, -1));
-  // Primary turret mount on the deck.
-  cylinder(3.0, 0.5, 0, 12.9, -38, M.black, 'y', 'PrimaryTurretRing', root, 24);
-  box(4.2, 1.8, 5.2, 0, 14.0, -38, M.plate, 'PrimaryTurret');
-  both((s) => cylinder(0.3, 8, 1.1 * s, 14.1, -33, M.steel, 'z', null, root, 10));
+  // Primary turret mount on the spine, ahead of the hangar.
+  cylinder(3.0, 0.5, 0, 9.7, 18, M.black, 'y', 'PrimaryTurretRing', root, 24);
+  box(4.2, 1.8, 5.2, 0, 10.8, 18, M.plate, 'PrimaryTurret');
+  both((s) => cylinder(0.3, 8, 1.1 * s, 10.9, 23, M.steel, 'z', null, root, 10));
 
   // Navigation lights.
   both((s) => mesh(new THREE.SphereGeometry(0.45, 10, 6), s > 0 ? M.navRed : M.navGreen, `NavLight${side(s)}`)
@@ -202,6 +202,104 @@ export function buildPolaris(THREE) {
   box(7.2, 0.5, 22, 0, 0, 11, M.panel, 'RampDoor', ramp);
   for (let i = 0; i < 7; i++) box(6.2, 0.12, 0.4, 0, -0.3, 2 + i * 3, M.black, null, ramp);
   box(7.4, 0.2, 22.2, 0, 0.3, 11, M.black, 'CargoBay', ramp);
+
+  // MARK: Side doors: one on each lower flank, between the belly and the sponson, hinged along the
+  // belly edge. Opened, they swing down and out to the ground like ramps, showing a lit bay.
+  // The hull section at a given z, as the hull loft gives it: inner belly corner and outer side corner.
+  const hullAt = (z) => {
+    const rings = [[28, 13.6, 8.2, -8.2, 0.55], [8, 16.0, 8.9, -9.7, 0.5], [-22, 18.4, 9.6, -10.8, 0.5]];
+    const i = z > 8 ? 0 : 1;
+    const [z0, w0, t0, b0, f0] = rings[i], [z1, w1, t1, b1, f1] = rings[i + 1];
+    const t = (z - z0) / (z1 - z0), lerp = (a, b) => a + (b - a) * t;
+    const w = lerp(w0, w1), top = lerp(t0, t1), bottom = lerp(b0, b1), flat = lerp(f0, f1);
+    return { inner: [w * flat, bottom], outer: [w, bottom + 0.3 * (top - bottom)] };
+  };
+  const doorFore = 18, doorAft = -4;
+  both((s) => {
+    const fore = hullAt(doorFore), aft = hullAt(doorAft), mid = hullAt((doorFore + doorAft) / 2);
+    const v = ([x, y], z) => new THREE.Vector3(x * s, y, z);
+    const hingeFore = v(fore.inner, doorFore), hingeAft = v(aft.inner, doorAft);
+    // Door frame: z along the hinge (toward the nose), x across the flank toward the outer corner.
+    const ez = hingeFore.clone().sub(hingeAft).normalize();
+    const origin = hingeFore.clone().add(hingeAft).multiplyScalar(0.5);
+    const across = v(mid.outer, (doorFore + doorAft) / 2).sub(origin);
+    const ex = across.clone().addScaledVector(ez, -across.dot(ez)).normalize();
+    const ey = new THREE.Vector3().crossVectors(ez, ex);
+    const local = (p) => { const d = p.clone().sub(origin); return [d.dot(ex), d.dot(ez)]; };
+    const outline = [hingeAft, hingeFore, v(fore.outer, doorFore), v(aft.outer, doorAft)].map(local);
+    const inset = outline.map(([x, z], k) => [k < 2 ? x + 0.6 : x - 0.6, z + (k === 0 || k === 3 ? 0.6 : -0.6)]);
+    const out = -s; // the hull's outside is toward −y on the R side, +y on the L side
+    const span = (a, b) => [Math.min(a * out, b * out), Math.max(a * out, b * out)];
+    const frame = (name) => {
+      const g = new THREE.Group();
+      g.name = name;
+      g.position.copy(origin);
+      g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, ez));
+      root.add(g);
+      return g;
+    };
+    // The bay behind the door: dark, with a lit frame, seen once the door is down.
+    const bay = frame(`SideBay${side(s)}`);
+    plate(inset, ...span(0.02, 0.12), M.bay, null, 0.02, bay);
+    const length = outline[1][1] - outline[0][1];
+    for (const x of [1.2, 7.2]) box(0.25, 0.08, length - 2.4, x, 0.16 * out, 0, M.bayLight, null, bay);
+    for (let i = 0; i < 4; i++) box(0.12, 0.06, length - 4, 2.6 + i * 1.3, 0.14 * out, 0, M.marking, null, bay);
+    // The door itself, with ribs on its outer face (the ramp's treads once it is down).
+    const door = frame(`SideDoor${side(s)}`);
+    plate(outline, ...span(0.15, 0.55), M.plate, 'SideDoorPanel', 0.12, door);
+    for (let i = 0; i < 5; i++) box(0.3, 0.12, length - 3, 1.4 + i * 1.6, 0.6 * out, 0, M.panel, null, door);
+    box(0.25, 0.1, length - 1.5, (outline[2][0] + outline[3][0]) / 2 - 0.4, 0.58 * out, 0, M.blue, null, door);
+  });
+
+  // MARK: Dorsal hangar door: two halves on the raised deck, hinged at their outer edges. Opened,
+  // they fold out over the flanks and show the lit hangar below.
+  const deckSlope = Math.atan2(12.8 - 11.4, 34);
+  const deckAt = (z) => 11.4 + (-10 - z) * Math.tan(deckSlope);
+  const hingeX = 11.9, hingeZ = -27;
+  // Opening, in the deck's frame (x across, z along, from the hinge line's middle).
+  const opening = [[0.15, -5], [6.5, -5], [11.6, -12], [11.9, -42], [6.5, -48.5], [0.15, -48.5]];
+  const well = new THREE.Group();
+  well.name = 'HangarWell';
+  well.position.set(0, deckAt(hingeZ), hingeZ);
+  well.rotation.x = deckSlope;
+  root.add(well);
+  const wellOutline = [...opening.map(([x, z]) => [x - 0.4, z]), ...opening.map(([x, z]) => [-x + 0.4, z]).reverse()]
+    .map(([x, z]) => [x, z - hingeZ]);
+  plate(wellOutline, 0.05, 0.15, M.bay, 'HangarFloor', 0.02, well);
+  both((s) => {
+    box(0.3, 0.08, 26, 10.4 * s, 0.2, -27 - hingeZ, M.bayLight, null, well);
+    box(0.2, 0.06, 22, 4.2 * s, 0.18, -27 - hingeZ, M.marking, null, well);
+  });
+  box(8.6, 0.06, 0.2, 0, 0.18, -16 - hingeZ, M.marking, null, well);
+  box(8.6, 0.06, 0.2, 0, 0.18, -38 - hingeZ, M.marking, null, well);
+  // The raised coaming round the opening, that the closed door rests on.
+  const rim = opening.map(([x, z]) => [x + 0.5, z - hingeZ + (z > -27 ? 0.5 : -0.5)]);
+  both((s) => {
+    for (let i = 0; i + 1 < rim.length; i++) {
+      bar([rim[i][0] * s, 0.5, rim[i][1]], [rim[i + 1][0] * s, 0.5, rim[i + 1][1]], 0.9, M.plate, null, well);
+    }
+  });
+  for (const k of [0, rim.length - 1]) bar([rim[k][0], 0.5, rim[k][1]], [-rim[k][0], 0.5, rim[k][1]], 0.9, M.plate, null, well);
+  // A docked snub craft, as a dark silhouette in the hangar.
+  const snub = new THREE.Group();
+  snub.position.set(0, 0.2, -26 - hingeZ);
+  well.add(snub);
+  plate([[0, 7], [1.6, 3], [5.2, -3.5], [5, -5], [1.4, -4], [0, -5], [-1.4, -4], [-5, -5], [-5.2, -3.5], [-1.6, 3]], 0, 0.55, M.panel, 'HangarCraft', 0.2, snub);
+  box(1.4, 0.3, 3, 0, 0.6, 1.5, M.glass, null, snub);
+  both((s) => {
+    const half = new THREE.Group();
+    half.name = `HangarDoor${side(s)}`;
+    half.position.set(hingeX * s, deckAt(hingeZ) + 1.0, hingeZ);
+    half.rotation.x = deckSlope;
+    root.add(half);
+    const pts = opening.map(([x, z]) => [(x - hingeX) * s, z - hingeZ]);
+    plate(s > 0 ? pts : pts.reverse(), 0, 0.45, M.hull, 'HangarDoorPanel', 0.12, half);
+    // The hatch panels and seams on top of each half.
+    const panel = (p, y) => plate(p.map(([x, z]) => [(x - hingeX) * s, z - hingeZ])[s > 0 ? 'slice' : 'reverse'](), y, y + 0.3, M.plate, null, 0.08, half);
+    panel([[3, -12], [10, -14], [10, -26], [3, -26]], 0.4);
+    panel([[3, -29], [10.6, -29], [10.6, -41], [3, -43]], 0.4);
+    box(0.2, 0.12, 42, (0.3 - hingeX) * s, 0.47, -27 - hingeZ, M.black, null, half);
+  });
 
   // MARK: Landing gear: four legs folded into the belly.
   const legs = [[6.5, 36], [-6.5, 36], [11, -40], [-11, -40]];
