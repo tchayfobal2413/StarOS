@@ -44,7 +44,7 @@ function App() {
       <${Banner} state=${state} />
       ${onFoot ? html`
         <main>
-          <${CharacterViewport} state=${state} />
+          <${CharacterViewport} state=${state} onTrigger=${(action) => connection.trigger(action)} />
           <${CharacterSidebar} state=${state} onTrigger=${(action) => connection.trigger(action)} />
         </main>` : html`
         <main>
