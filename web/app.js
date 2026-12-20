@@ -16,7 +16,7 @@ import { CharacterViewport, CharacterSidebar } from './character.js';
 import { NavPage, viewReset } from './nav.js';
 import { StarMapView } from './mapview.js';
 import { HathorView, HathorPanel, HathorButton, HathorAlert, useHathorAlert } from './hathor.js';
-import { PowerMfd, PowerShipSetup } from './power.js';
+import { PowerView, PowerSide, PowerSummary, PowerShipSetup } from './power.js';
 import { SettingsPage } from './settings.js';
 
 const html = htm.bind(h);
@@ -57,6 +57,7 @@ function App() {
   const left = hathorOpen ? html`<${HathorView} hathor=${state.hathor} />`
     : onFoot ? html`<${CharacterViewport} state=${state} onViewReset=${viewReset(connection, state.nav, state.actions)} />`
     : page === 'nav' ? html`<${StarMapView} state=${state} connection=${connection} />`
+    : page === 'power' ? html`<${PowerView} connection=${connection} power=${state.power} nav=${state.nav} />`
     : html`<${Viewport} state=${state} vehicle=${vehicle} />`;
   // Each right column gets its own key, so it opens scrolled to the top.
   const right = settingsOpen ? html`
@@ -84,7 +85,7 @@ function App() {
 
 const PAGE_KEY = 'staros.page';
 const HATHOR_KEY = 'staros.hathorOpen';
-const PAGES = [['ship', 'Vaisseau', 'ship'], ['weapons', 'Armes', 'weapons'], ['nav', 'Nav', 'nav']];
+const PAGES = [['ship', 'Vaisseau', 'ship'], ['power', 'Énergie', 'power'], ['weapons', 'Armes', 'weapons'], ['nav', 'Nav', 'nav']];
 
 /** Right column: one page at a time, so each control gets room and nothing needs scrolling. */
 function Sidebar({ state, vehicle, page, choose }) {
@@ -102,8 +103,10 @@ function Sidebar({ state, vehicle, page, choose }) {
           <p class="warning">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
         ${page === 'ship' ? html`
           <${PowerPanel} vehicle=${vehicle} actions=${actions} />
-          <${PowerMfd} connection=${connection} power=${state.power} nav=${state.nav} />
+          <${PowerSummary} power=${state.power} onOpen=${() => choose('power')} />
           <${ControlsPanel} vehicle=${vehicle} actions=${actions} onViewReset=${viewReset(connection, state.nav, actions)} />`
+        : page === 'power' ? html`
+          <${PowerSide} connection=${connection} power=${state.power} nav=${state.nav} />`
         : page === 'nav' ? html`
           <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />` : html`
           <${WeaponsPanel} weapons=${state.snapshot?.weapons ?? null} vehicle=${vehicle} actions=${actions} />`}
