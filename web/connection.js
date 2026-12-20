@@ -92,6 +92,14 @@ export class Connection {
       case 'status':
         this.set({ status: message.data });
         break;
+      case 'app':
+        // The PC was updated while this page stayed open: load the new page.
+        if (this.state.app && this.state.app.version !== message.data.version) {
+          location.reload();
+          return;
+        }
+        this.set({ app: message.data });
+        break;
       case 'actions':
         this.set({
           actions: new Set(message.data.map((a) => a.name)),

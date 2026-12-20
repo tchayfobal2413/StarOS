@@ -133,6 +133,8 @@ pub struct Bridge {
     pub source: String,
     /// Where the passphrase comes from, or why it is missing.
     pub passphrase_note: Option<String>,
+    /// A newer version found by the desktop app's update check, shown on the iPad.
+    pub update: watch::Sender<Option<Arc<str>>>,
 }
 
 impl Bridge {
@@ -246,10 +248,11 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
 
     let (access_code, code_rx) = watch::channel(Arc::<str>::from(config.access_code.as_str()));
     let clients = Arc::new(AtomicUsize::new(0));
-    let bridge = Bridge { port, access_code, status, clients: clients.clone(), config_path, source, passphrase_note };
+    let (update, update_rx) = watch::channel(None);
+    let bridge = Bridge { port, access_code, status, clients: clients.clone(), config_path, source, passphrase_note, update };
     let models = bridge.models_dir();
     let _ = std::fs::create_dir_all(&models);
-    let app = web::router(hub, nav, catalog, hathor, power, code_rx, models, clients, on_show);
+    let app = web::router(hub, nav, catalog, hathor, power, code_rx, update_rx, models, clients, on_show);
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await {
             tracing::error!(%error, "serveur web arrêté");

@@ -25,6 +25,8 @@
 //!   {"type":"powerReset","id":n}, {"type":"powerLevel","id":n,"system":...,"level":n},
 //!   {"type":"powerPreset","id":n,"system":...|null}, {"type":"powerSettings","id":n,"settings":{...}};
 //!   each answered by a result. The estimated levels come as {"type":"power","data":...}.
+//! - server → app: {"type":"app","data":{"version":"0.2.28","update":"0.2.29"|null}} at connection
+//!   and when the desktop app finds a newer version.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -69,6 +71,8 @@ struct AppState {
     power: Arc<Power>,
     /// Can change while running ("new code" in the desktop window).
     access_code: watch::Receiver<Arc<str>>,
+    /// A newer version on offer (desktop app's update check).
+    update: watch::Receiver<Option<Arc<str>>>,
     models: Arc<PathBuf>,
     /// Web apps connected right now.
     clients: Arc<AtomicUsize>,
@@ -83,6 +87,7 @@ pub fn router(
     hathor: Arc<Hathor>,
     power: Arc<Power>,
     access_code: watch::Receiver<Arc<str>>,
+    update: watch::Receiver<Option<Arc<str>>>,
     models: PathBuf,
     clients: Arc<AtomicUsize>,
     on_show: Option<OnShow>,
@@ -94,7 +99,7 @@ pub fn router(
         .route("/models/{file}", get(model_file))
         .route("/local/show", post(show))
         .fallback(static_file)
-        .with_state(AppState { hub, nav, catalog, hathor, power, access_code, models: Arc::new(models), clients, on_show })
+        .with_state(AppState { hub, nav, catalog, hathor, power, access_code, update, models: Arc::new(models), clients, on_show })
 }
 
 /// From this PC only: another copy of the bridge asks this one to show its window, then quits.
@@ -194,7 +199,7 @@ async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, 
         if authorized {
             state.clients.fetch_add(1, Ordering::Relaxed);
         }
-        client(socket, state.hub, state.nav, state.catalog, state.hathor, state.power, authorized).await;
+        client(socket, state.hub, state.nav, state.catalog, state.hathor, state.power, state.update, authorized).await;
         if authorized {
             state.clients.fetch_sub(1, Ordering::Relaxed);
         }
@@ -237,6 +242,7 @@ async fn client(
     catalog: Arc<catalog::Store>,
     hathor: Arc<Hathor>,
     power: Arc<Power>,
+    mut update: watch::Receiver<Option<Arc<str>>>,
     authorized: bool,
 ) {
     if !authorized {
@@ -260,6 +266,7 @@ async fn client(
         Message::Text(catalog_state.borrow_and_update().as_ref().into()),
         Message::Text(hathor_state.borrow_and_update().as_ref().into()),
         Message::Text(power_state.borrow_and_update().as_ref().into()),
+        app_message(&update.borrow_and_update()),
     ];
     for message in hello {
         if socket.send(message).await.is_err() {
@@ -289,6 +296,10 @@ async fn client(
             changed = hathor_state.changed() => {
                 if changed.is_err() { break; }
                 Message::Text(hathor_state.borrow_and_update().as_ref().into())
+            }
+            changed = update.changed() => {
+                if changed.is_err() { break; }
+                app_message(&update.borrow_and_update())
             }
             changed = power_state.changed() => {
                 if changed.is_err() { break; }
@@ -373,6 +384,12 @@ async fn power_message(power: &Arc<Power>, message: PowerIn) -> (u64, TriggerRep
         PowerIn::PowerPreset { id, system } => (id, power.preset(system.as_deref()).await),
         PowerIn::PowerSettings { id, settings } => (id, power.save_settings(settings)),
     }
+}
+
+/// This program's version, and a newer one if the desktop app found one: the web app reloads
+/// itself when the version changes (after an update) and shows the newer one.
+fn app_message(update: &Option<Arc<str>>) -> Message {
+    text(serde_json::json!({ "type": "app", "data": { "version": env!("CARGO_PKG_VERSION"), "update": update.as_deref() } }))
 }
 
 fn snapshot_message(json: Option<Arc<str>>) -> Message {

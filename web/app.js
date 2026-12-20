@@ -147,11 +147,30 @@ function TopBar({ state, hathorOpen, onHathor }) {
         <p>${subtitle}</p>
       </div>
       <div class="header-right">
+        <${UpdateButton} app=${state.app} />
         <${HathorButton} hathor=${state.hathor} open=${hathorOpen} onToggle=${onHathor} />
         <${AfkButton} afk=${state.nav?.afk} mapKey=${state.nav?.settings?.openKey ?? 'F2'} />
         <span class="pill ${color}">● ${label}</span>
       </div>
     </header>`;
+}
+
+/** Shown when the PC app found a newer version: installing is done on the PC (Windows asks for consent). */
+function UpdateButton({ app }) {
+  const [open, setOpen] = useState(false);
+  if (!app?.update) return null;
+  return html`
+    <div class="afk">
+      <button class="pill afk-btn update-btn" onClick=${() => setOpen(!open)} aria-expanded=${open}>
+        Mise à jour ${app.update}
+      </button>
+      ${open && html`
+        <div class="afk-menu" role="dialog">
+          <p>La version ${app.update} est disponible (tu as la ${app.version}).</p>
+          <p>Sur le PC : ouvre StarOS depuis l'icône près de l'horloge, puis <b>Mettre à jour</b> et accepte la demande de Windows. StarOS redémarre et cette page se recharge toute seule.</p>
+          <button class="mode" onClick=${() => setOpen(false)}>OK</button>
+        </div>`}
+    </div>`;
 }
 
 const AFK_DURATIONS = [[15, '15 min'], [30, '30 min'], [60, '1 h'], [120, '2 h']];

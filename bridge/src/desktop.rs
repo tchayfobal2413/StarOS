@@ -30,6 +30,9 @@ const PAGE: &str = include_str!("desktop.html");
 const ICON_32: &[u8] = include_bytes!("../assets/icon-32.rgba");
 const ICON_64: &[u8] = include_bytes!("../assets/icon-64.rgba");
 
+/// How often the app looks for a newer version on GitHub (60 requests an hour are allowed).
+const UPDATE_EVERY: Duration = Duration::from_secs(30 * 60);
+
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "StarOS";
 
@@ -44,6 +47,8 @@ enum UserEvent {
     Show,
     /// The update installer is running: stop so it can replace the program.
     Exit,
+    /// Time to look for a newer version again.
+    CheckUpdate,
 }
 
 /// Commands from the page.
@@ -145,8 +150,15 @@ pub fn main(args: Args) {
         update: Default::default(),
         proxy: proxy.clone(),
     };
-    // Look for a newer version once at start; installing waits for the player's click.
+    // Look for a newer version at start, then every 30 minutes; installing waits for the player's click.
     app.check_update();
+    let update_proxy = proxy.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(UPDATE_EVERY);
+        if update_proxy.send_event(UserEvent::CheckUpdate).is_err() {
+            break;
+        }
+    });
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
@@ -156,6 +168,7 @@ pub fn main(args: Args) {
             Event::UserEvent(UserEvent::Show) => app.show(),
             Event::UserEvent(UserEvent::Refresh) => app.refresh(),
             Event::UserEvent(UserEvent::Exit) => *control_flow = ControlFlow::Exit,
+            Event::UserEvent(UserEvent::CheckUpdate) => app.check_update(),
             Event::UserEvent(UserEvent::Tray(TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
@@ -253,10 +266,23 @@ impl App {
         }
         self.set_update(State::Checking);
         let (update, proxy) = (self.update.clone(), self.proxy.clone());
+        let offered = self.bridge.as_ref().map(|bridge| bridge.update.clone());
         std::thread::spawn(move || {
             let state = crate::update::check();
             if let State::Error(error) = &state {
                 tracing::warn!("mise à jour : {error}");
+            }
+            // The iPad shows the newer version too; an error leaves what it shows as it is.
+            if let Some(offered) = offered {
+                match &state {
+                    State::Available { version, .. } => {
+                        offered.send_replace(Some(version.as_str().into()));
+                    }
+                    State::UpToDate => {
+                        offered.send_replace(None);
+                    }
+                    _ => {}
+                }
             }
             *update.lock().unwrap() = state;
             let _ = proxy.send_event(UserEvent::Refresh);
