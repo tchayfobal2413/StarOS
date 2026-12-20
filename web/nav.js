@@ -7,6 +7,7 @@ import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
+import { viewResetAction } from './actions.js';
 import { Explorer, KINDS, compact, isFolder, useCatalog } from './explorer.js';
 import { focus, useFocus } from './navfocus.js';
 
@@ -29,6 +30,17 @@ function isCurrent(destination, current) {
 }
 
 /** The macro can plot a route now: on the PC, set up, and not already busy. */
+/**
+ * What the view reset button does, or null to hide it: the game's action if it has one, else the
+ * bridge presses the shortcut on the PC (F4 + numpad * by default, set in the macro settings).
+ */
+export function viewReset(connection, nav, actions) {
+  const action = viewResetAction(actions);
+  if (action) return () => connection.trigger(action);
+  if (nav && nav.driver !== 'unavailable') return () => connection.request('viewReset', {});
+  return null;
+}
+
 export const routeReady = (nav) => !!nav && nav.driver !== 'unavailable' && POINTS.every((id) => nav.calibrated[id]) && !nav.running;
 
 /** Favorites (kept on the PC) seen from the catalog: is a place starred, star it, plot a route to it. */
@@ -178,16 +190,18 @@ function Editor({ draft, setDraft, connection }) {
     </section>`;
 }
 
-/** The macro's keys, as two small inputs saved when they change. */
+/** The macro's keys and the view reset shortcut, as small inputs saved when they change. */
 function KeyFields({ nav, save }) {
   const s = nav.settings;
   const [open, setOpen] = useState(s.openKey);
   const [route, setRoute] = useState(s.routeKey);
-  useEffect(() => { setOpen(s.openKey); setRoute(s.routeKey); }, [s.openKey, s.routeKey]);
+  const [view, setView] = useState(s.viewKey ?? '');
+  useEffect(() => { setOpen(s.openKey); setRoute(s.routeKey); setView(s.viewKey ?? ''); }, [s.openKey, s.routeKey, s.viewKey]);
   const commit = () => {
-    if (!open.trim() || !route.trim()) return;
-    if (open.trim().toUpperCase() !== s.openKey || route.trim().toUpperCase() !== s.routeKey) {
-      save({ openKey: open, routeKey: route });
+    if (!open.trim() || !route.trim() || !view.trim()) return;
+    const same = (a, b) => a.replace(/\s/g, '').toUpperCase() === b;
+    if (!same(open, s.openKey) || !same(route, s.routeKey) || !same(view, s.viewKey ?? '')) {
+      save({ openKey: open, routeKey: route, viewKey: view });
     }
   };
   return html`
@@ -198,6 +212,10 @@ function KeyFields({ nav, save }) {
     <div class="row setting">
       <span>Touche itinéraire (Set Route)</span>
       <input class="key" value=${route} maxlength="6" onInput=${(e) => setRoute(e.target.value)} onChange=${commit} />
+    </div>
+    <div class="row setting">
+      <span>Réinit. vue (* = pavé numérique)</span>
+      <input class="key" value=${view} maxlength="16" onInput=${(e) => setView(e.target.value)} onChange=${commit} />
     </div>`;
 }
 

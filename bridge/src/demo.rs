@@ -11,7 +11,7 @@ use crate::{
     model::*,
 };
 
-pub const ACTIONS: [&str; 34] = [
+pub const ACTIONS: [&str; 33] = [
     "v_power_set_on", "v_power_set_off", "v_power_toggle",
     "v_power_set_weapons_on", "v_power_set_weapons_off", "v_power_toggle_weapons",
     "v_power_set_shields_on", "v_power_set_shields_off", "v_power_toggle_shields",
@@ -24,8 +24,6 @@ pub const ACTIONS: [&str; 34] = [
     "v_lights_on", "v_lights_off", "v_lights",
     // VTOL: demo name only, the web app looks for any action with "vtol" in its name.
     "v_vtol_toggle",
-    // Camera reset: demo name only, the web app looks for a view/camera reset action.
-    "v_view_reset",
     // Weapon actions: demo names only. The web app takes the real ones from the game's list.
     "v_weapon_preset_next", "v_weapon_gimbal_lock_toggle",
     "v_weapon_countermeasure_decoy_launch", "v_weapon_countermeasure_noise_launch",
@@ -312,7 +310,7 @@ impl Demo {
 
     /// Applies an action like the game would. Returns false for an unknown action.
     pub fn apply(&mut self, action: &str) -> bool {
-        if CHARACTER_ACTIONS.contains(&action) || action == "v_view_reset" {
+        if CHARACTER_ACTIONS.contains(&action) {
             return true; // nothing to show for them in the demo
         }
         if let Some(done) = self.apply_weapons(action) {

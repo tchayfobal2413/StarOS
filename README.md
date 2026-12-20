@@ -31,6 +31,10 @@ Un appui sur une destination (Everus Harbor, Port Tressler…) trace la route da
 - Star Citizen doit être au premier plan : la macro s'arrête dès qu'une autre fenêtre prend le focus. Si un clic tombe à côté, recalibre ou passe la vitesse en « Lente ».
 - Les touches Star Map (F2) et itinéraire (R), la vitesse et la fermeture de la carte à la fin se règlent dans *Réglages de la macro Star Map*.
 
+## Bouton « Réinit. vue »
+
+Le jeu ne propose pas d'action pour réinitialiser la caméra : un appui sur « Réinit. vue » (vue vaisseau et vue personnage) fait presser au relais le raccourci du jeu, F4 + `*` du pavé numérique, avec les mêmes entrées clavier que la macro Star Map. Star Citizen doit être au premier plan. Si tu as changé ce raccourci dans le jeu, règle-le dans *Réglages de la macro Star Map* (touches jointes par `+`, ex. `F4+*`, `F4+NUM5`).
+
 ⚠️ Cette macro sort du cadre de la licence du SDK (commandes non documentées, entrées simulées). Elle reste déclenchée uniquement par un appui volontaire, mais à utiliser en connaissance de cause.
 
 ## Modèles 3D

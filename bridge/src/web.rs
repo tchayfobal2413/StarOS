@@ -12,7 +12,8 @@
 //! - app → server: {"type":"trigger","id":n,"action":"v_...","holdMs":n?}, sent only when the player
 //!   taps a control. Destinations: {"type":"navGo","id":n,"destination":"d1"} (plots the route),
 //!   {"type":"navSave","id":n,"destinations":[{id?,name,query}]},
-//!   {"type":"navSettings","id":n,"openKey":"F2","routeKey":"R","closeAfter":bool,"slowness":1.0},
+//!   {"type":"navSettings","id":n,"openKey":"F2","routeKey":"R","closeAfter":bool,"slowness":1.0,"viewKey"?:"F4+*"},
+//!   {"type":"viewReset","id":n} (presses the view reset shortcut in the game),
 //!   {"type":"navCalibrate","id":n,"point":"search"|"result"},
 //!   {"type":"navGoPlace","id":n,"node":"st4"} (a catalog place), {"type":"catalogRefresh","id":n};
 //!   each answered by a result.
@@ -194,7 +195,16 @@ enum Incoming {
     NavGo { id: u64, destination: String },
     NavSave { id: u64, destinations: Vec<DestinationIn> },
     #[serde(rename_all = "camelCase")]
-    NavSettings { id: u64, open_key: String, route_key: String, close_after: bool, slowness: f64 },
+    NavSettings {
+        id: u64,
+        open_key: String,
+        route_key: String,
+        close_after: bool,
+        slowness: f64,
+        #[serde(default)]
+        view_key: Option<String>,
+    },
+    ViewReset { id: u64 },
     NavCalibrate { id: u64, point: String },
     NavGoPlace { id: u64, node: String },
     CatalogRefresh { id: u64 },
@@ -303,10 +313,11 @@ async fn handle(
                 let (id, reply) = match other {
                     Incoming::NavGo { id, destination } => (id, nav.go(&destination).await),
                     Incoming::NavSave { id, destinations } => (id, nav.save_destinations(destinations)),
-                    Incoming::NavSettings { id, open_key, route_key, close_after, slowness } => {
-                        (id, nav.save_settings(open_key, route_key, close_after, slowness))
+                    Incoming::NavSettings { id, open_key, route_key, close_after, slowness, view_key } => {
+                        (id, nav.save_settings(open_key, route_key, close_after, slowness, view_key))
                     }
                     Incoming::NavCalibrate { id, point } => (id, nav.calibrate(&point).await),
+                    Incoming::ViewReset { id } => (id, nav.view_reset().await),
                     Incoming::NavGoPlace { id, node } => match catalog.find(&node) {
                         Some(place) => (id, nav.go_to(&place.name, &place.name).await),
                         None => (id, TriggerReply::new("notAllowed", "Lieu absent du catalogue")),
