@@ -6,6 +6,7 @@
 import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
+import { Icon } from './icons.js';
 
 const html = htm.bind(h);
 
@@ -139,7 +140,9 @@ export function HathorButton({ hathor, open, onToggle }) {
   const label = !t ? 'Hathor' : t.done ? 'Hathor · fini' : `Hathor · ${clock(t.left)}`;
   const tone = !t ? '' : t.done ? 'orange' : t.respawnIn <= 0 ? 'green' : 'purple';
   return html`
-    <button class="pill hx-btn ${tone} ${open ? 'open' : ''}" aria-pressed=${open} onClick=${onToggle}>${label}</button>`;
+    <button class="hbtn ${tone} ${open ? 'open' : ''}" aria-pressed=${open} onClick=${onToggle}>
+      <${Icon} name="hathor" /><span>${label}</span>
+    </button>`;
 }
 
 // MARK: - Left: the animated site

@@ -322,14 +322,14 @@ button:disabled { opacity: 0.4; cursor: default; }
 }
 
 /* Page switcher at the top of the right column */
-.pages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 14px 14px 0; }
+.pages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 14px 14px 0; }
 .pages button {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  min-height: 56px; padding: 6px 2px;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 52px;
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.03);
   color: var(--muted);
-  font-weight: 700; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+  font-weight: 700; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase;
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
   transition: color 0.15s, background 0.15s, border-color 0.15s;
 }
@@ -789,6 +789,27 @@ kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border: 1px sol
 
 /* Settings page */
 .setting span small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
-.settings-btn { display: inline-flex; align-items: center; padding: 6px 10px; }
-.settings-btn svg.icon { font-size: 18px; }
+
+/* Header: angular icon buttons (same family as the tabs), then the connection status */
+.hbtn {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; flex: none;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); color: var(--muted);
+  font-weight: 700; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+.hbtn svg.icon { font-size: 18px; }
+.hbtn.icon-only { width: 40px; padding: 0; justify-content: center; }
+.hbtn.open { color: var(--accent); border-color: rgba(79, 195, 255, 0.6);
+  background: linear-gradient(180deg, rgba(79, 195, 255, 0.18), rgba(79, 195, 255, 0.05)); }
+.hbtn.green { color: var(--green); border-color: rgba(61, 220, 132, 0.5); }
+.hbtn.purple { color: var(--purple); border-color: rgba(180, 140, 255, 0.5); }
+.hbtn.orange { color: var(--orange); border-color: rgba(255, 154, 61, 0.5); }
+.status { display: inline-flex; align-items: center; gap: 8px; flex: none; margin-left: 6px; padding-left: 14px;
+  border-left: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--muted); }
+.status i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+.status.green { color: var(--green); } .status.purple { color: var(--purple); } .status.yellow { color: var(--yellow); }
+.status.orange { color: var(--orange); } .status.red { color: var(--red); }
+.back { margin-bottom: 2px; }
 .key.wide { width: 110px; }
+.hbtn.update-btn { color: var(--text); border-color: rgba(76, 201, 255, 0.6); }

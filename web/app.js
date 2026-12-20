@@ -32,53 +32,50 @@ function useConnection() {
 
 function App() {
   const state = useConnection();
-  const [page, setPage] = useState(() => localStorage.getItem(PAGE_KEY) ?? 'ship');
+  const [page, setPage] = useState(() => {
+    const saved = localStorage.getItem(PAGE_KEY);
+    return PAGES.some(([id]) => id === saved) ? saved : 'ship';
+  });
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const choose = (id) => {
     setPage(id);
     try { localStorage.setItem(PAGE_KEY, id); } catch { /* private browsing */ }
   };
   const [hathorOpen, setHathorOpen] = useState(() => localStorage.getItem(HATHOR_KEY) === '1');
-  const toggleHathor = () => {
-    const next = !hathorOpen;
+  const showHathor = (next) => {
     setHathorOpen(next);
     try { localStorage.setItem(HATHOR_KEY, next ? '1' : '0'); } catch { /* private browsing */ }
   };
+  // Hathor and the settings each take the right column: opening one closes the other.
+  const toggleHathor = () => { setSettingsOpen(false); showHathor(!hathorOpen); };
+  const toggleSettings = () => { if (!settingsOpen) showHathor(false); setSettingsOpen(!settingsOpen); };
   const [alert, closeAlert] = useHathorAlert(state.hathor);
   if (state.link === 'needCode') return html`<${CodeScreen} />`;
   const vehicle = state.snapshot?.vehicle ?? null;
   // The game sends the vehicle only while the player sits at its controls: out of it, show the character.
   const onFoot = !vehicle && !!state.snapshot?.pilot;
+  const left = hathorOpen ? html`<${HathorView} hathor=${state.hathor} />`
+    : onFoot ? html`<${CharacterViewport} state=${state} onViewReset=${viewReset(connection, state.nav, state.actions)} />`
+    : page === 'nav' ? html`<${StarMapView} state=${state} connection=${connection} />`
+    : html`<${Viewport} state=${state} vehicle=${vehicle} />`;
+  // Each right column gets its own key, so it opens scrolled to the top.
+  const right = settingsOpen ? html`
+      <aside key="settings"><div class="panels">
+        <button class="mode wide back" onClick=${toggleSettings}>‹ Retour</button>
+        <${SettingsPage} connection=${connection} state=${state} />
+      </div></aside>`
+    : hathorOpen ? html`
+      <aside key="hathor"><div class="panels">
+        <${HathorPanel} hathor=${state.hathor} connection=${connection} onClose=${toggleHathor} />
+      </div></aside>`
+    : onFoot ? html`<${CharacterSidebar} state=${state} onTrigger=${(action) => connection.trigger(action)} />`
+    : html`<${Sidebar} state=${state} vehicle=${vehicle} page=${page} choose=${choose} />`;
   return html`
     <div class="app">
       <${TopBar} state=${state} hathorOpen=${hathorOpen} onHathor=${toggleHathor}
-                 onSettings=${onFoot && page !== 'settings' ? () => choose('settings') : null} />
+                 settingsOpen=${settingsOpen} onSettings=${toggleSettings} />
       <${Banner} state=${state} />
-      ${hathorOpen ? html`
-        <main>
-          <${HathorView} hathor=${state.hathor} />
-          <aside><div class="panels">
-            <${HathorPanel} hathor=${state.hathor} connection=${connection} onClose=${toggleHathor} />
-          </div></aside>
-        </main>`
-      : onFoot && page === 'settings' ? html`
-        <main>
-          <${CharacterViewport} state=${state} onViewReset=${viewReset(connection, state.nav, state.actions)} />
-          <aside><div class="panels">
-            <button class="mode wide" onClick=${() => choose('ship')}>‹ Retour au personnage</button>
-            <${SettingsPage} connection=${connection} state=${state} />
-          </div></aside>
-        </main>`
-      : onFoot ? html`
-        <main>
-          <${CharacterViewport} state=${state} onViewReset=${viewReset(connection, state.nav, state.actions)} />
-          <${CharacterSidebar} state=${state} onTrigger=${(action) => connection.trigger(action)} />
-        </main>` : html`
-        <main>
-          ${page === 'nav'
-            ? html`<${StarMapView} state=${state} connection=${connection} />`
-            : html`<${Viewport} state=${state} vehicle=${vehicle} />`}
-          <${Sidebar} state=${state} vehicle=${vehicle} page=${page} choose=${choose} />
-        </main>`}
+      <main>${left}${right}</main>
       <${HathorAlert} alert=${alert} onClose=${closeAlert} />
       <${Toast} feedback=${state.feedback} />
     </div>`;
@@ -86,7 +83,7 @@ function App() {
 
 const PAGE_KEY = 'staros.page';
 const HATHOR_KEY = 'staros.hathorOpen';
-const PAGES = [['ship', 'Vaisseau', 'ship'], ['weapons', 'Armes', 'weapons'], ['nav', 'Nav', 'nav'], ['settings', 'Réglages', 'settings']];
+const PAGES = [['ship', 'Vaisseau', 'ship'], ['weapons', 'Armes', 'weapons'], ['nav', 'Nav', 'nav']];
 
 /** Right column: one page at a time, so each control gets room and nothing needs scrolling. */
 function Sidebar({ state, vehicle, page, choose }) {
@@ -106,8 +103,6 @@ function Sidebar({ state, vehicle, page, choose }) {
           <${PowerPanel} vehicle=${vehicle} actions=${actions} />
           <${PowerMfd} connection=${connection} power=${state.power} nav=${state.nav} />
           <${ControlsPanel} vehicle=${vehicle} actions=${actions} onViewReset=${viewReset(connection, state.nav, actions)} />`
-        : page === 'settings' ? html`
-          <${SettingsPage} connection=${connection} state=${state} />`
         : page === 'nav' ? html`
           <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />` : html`
           <${WeaponsPanel} weapons=${state.snapshot?.weapons ?? null} vehicle=${vehicle} actions=${actions} />`}
@@ -147,7 +142,7 @@ function linkLabel(state) {
   }
 }
 
-function TopBar({ state, hathorOpen, onHathor, onSettings }) {
+function TopBar({ state, hathorOpen, onHathor, settingsOpen, onSettings }) {
   const vehicle = state.snapshot?.vehicle;
   const location = state.snapshot?.pilot?.location ?? [];
   const subtitle = location.length ? location.join(' › ') : vehicle?.manufacturer ?? state.snapshot?.seatName ?? 'En attente de la télémétrie';
@@ -160,10 +155,11 @@ function TopBar({ state, hathorOpen, onHathor, onSettings }) {
       </div>
       <div class="header-right">
         <${UpdateButton} app=${state.app} />
-        <${HathorButton} hathor=${state.hathor} open=${hathorOpen} onToggle=${onHathor} />
         <${AfkButton} afk=${state.nav?.afk} mapKey=${state.nav?.settings?.openKey ?? 'F2'} />
-        ${onSettings && html`<button class="pill settings-btn" aria-label="Réglages" onClick=${onSettings}><${Icon} name="settings" /></button>`}
-        <span class="pill ${color}">● ${label}</span>
+        <${HathorButton} hathor=${state.hathor} open=${hathorOpen} onToggle=${onHathor} />
+        <button class="hbtn icon-only ${settingsOpen ? 'open' : ''}" aria-label="Réglages" aria-pressed=${settingsOpen}
+                title="Réglages" onClick=${onSettings}><${Icon} name="settings" /></button>
+        <span class="status ${color}"><i></i>${label}</span>
       </div>
     </header>`;
 }
@@ -174,8 +170,8 @@ function UpdateButton({ app }) {
   if (!app?.update) return null;
   return html`
     <div class="afk">
-      <button class="pill afk-btn update-btn" onClick=${() => setOpen(!open)} aria-expanded=${open}>
-        Mise à jour ${app.update}
+      <button class="hbtn update-btn" onClick=${() => setOpen(!open)} aria-expanded=${open}>
+        <${Icon} name="refresh" /><span>Mise à jour ${app.update}</span>
       </button>
       ${open && html`
         <div class="afk-menu" role="dialog">
@@ -204,9 +200,9 @@ function AfkButton({ afk, mapKey }) {
   const stop = () => { setOpen(false); connection.request('afkStop', {}, 'Anti-AFK arrêté'); };
   return html`
     <div class="afk">
-      <button class="pill afk-btn ${active ? (afk.error ? 'orange' : 'green') : ''}" onClick=${() => setOpen(!open)}
+      <button class="hbtn ${afk.error ? 'orange' : 'green'}" onClick=${() => setOpen(!open)}
               aria-expanded=${open} title=${afk.error ?? ''}>
-        ${active ? `AFK · ${left} min` : 'Anti-AFK'}
+        <${Icon} name="refresh" /><span>AFK · ${left} min</span>
       </button>
       ${open && html`
         <div class="afk-menu" role="menu">
