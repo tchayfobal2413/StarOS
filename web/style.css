@@ -907,3 +907,4 @@ kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border: 1px sol
 .key-main input.key.wide { width: 160px; font-size: 18px; padding: 10px; }
 .key-preview { text-align: center; font-size: 22px; font-weight: 700; color: var(--accent); padding: 10px;
   border: 1px solid var(--line); background: rgba(79, 195, 255, 0.06); letter-spacing: 0.04em; }
+.pw-mode { margin-left: 8px; padding: 2px 8px; border: 1px solid rgba(79, 195, 255, 0.5); color: var(--accent); letter-spacing: 0.1em; }

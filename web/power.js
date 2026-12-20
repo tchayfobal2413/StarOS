@@ -25,6 +25,7 @@ const PRESETS = [
   ['shields', 'Défense'],
   [null, 'Équilibré'],
 ];
+const MODE_LABEL = { scm: 'SCM', nav: 'NAV' };
 export const MODELS = [
   ['triangle', 'Prend aux autres', 'Monter un système en baisse un autre (le total reste le même).'],
   ['independent', 'Indépendant', 'Chaque système monte et descend seul.'],
@@ -46,7 +47,7 @@ export function PowerView({ connection, power, nav }) {
     <section class="viewport pw-view ${busy ? 'busy' : ''}">
       <header class="pw-head">
         <div>
-          <h2>Répartition d'énergie</h2>
+          <h2>Répartition d'énergie <span class="pw-mode">${MODE_LABEL[power.mode] ?? 'SCM'}</span></h2>
           <p class="muted small">${power.ship
             ? html`${power.ship.name} · ${max.join(' / ')} slots${power.ship.configured ? '' : ' (valeurs par défaut)'}`
             : 'Aucun vaisseau piloté : valeurs par défaut'}</p>
@@ -103,6 +104,7 @@ export function PowerSide({ connection, power, nav }) {
         <${Icon} name="refresh" /> Synchroniser <small>${keyLabel(s.resetKey)}</small>
       </button>
       <p class="muted small">Si tu changes l'énergie au clavier dans le jeu, appuie sur Synchroniser.</p>
+      <p class="muted small">Le jeu garde une répartition pour le mode SCM et une pour le mode NAV : StarOS suit le mode du vaisseau et affiche celle du mode en cours (Synchroniser ne remet à zéro que celle-ci).</p>
     </section>
     <section class="panel">
       <h2>Vaisseau</h2>
@@ -119,7 +121,7 @@ export function PowerSummary({ power, onOpen }) {
   return html`
     <button class="panel pw-summary" onClick=${onOpen} aria-label="Ouvrir l'onglet Énergie">
       <div class="pw-summary-head">
-        <h2>Répartition</h2>
+        <h2>Répartition · ${MODE_LABEL[power.mode] ?? 'SCM'}</h2>
         <span class="small ${synced ? 'muted' : 'pw-warn'}">${synced ? '' : 'À synchroniser · '}Ouvrir ›</span>
       </div>
       ${SYSTEMS.map(([id, label, icon], i) => html`

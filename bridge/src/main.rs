@@ -206,13 +206,17 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
         tokio::spawn(async move {
             let mut was = None;
             while snapshots.changed().await.is_ok() {
-                let (now, ship) = {
+                let (now, ship, mode) = {
                     let snapshot = snapshots.borrow_and_update();
                     let text = snapshot.as_deref();
-                    (text.and_then(power::powerplants), text.and_then(power::piloted_ship))
+                    (text.and_then(power::powerplants), text.and_then(power::piloted_ship), text.and_then(power::master_mode))
                 };
                 // The ship the player flies: each one has its own power layout.
                 power.set_ship(ship);
+                // SCM and NAV each keep their own distribution in the game.
+                if let Some(mode) = mode {
+                    power.set_mode(mode);
+                }
                 if now == Some(true) && was != Some(true) {
                     power.powered_on();
                 }
