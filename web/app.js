@@ -16,6 +16,7 @@ import { CharacterViewport, CharacterSidebar } from './character.js';
 import { NavPage, viewReset } from './nav.js';
 import { StarMapView } from './mapview.js';
 import { HathorView, HathorPanel, HathorButton, HathorAlert, useHathorAlert } from './hathor.js';
+import { PowerMfd } from './power.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
@@ -93,6 +94,7 @@ function Sidebar({ state, vehicle, page, choose }) {
           <p class="warning">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
         ${page === 'ship' ? html`
           <${PowerPanel} vehicle=${vehicle} actions=${actions} />
+          <${PowerMfd} connection=${connection} power=${state.power} nav=${state.nav} />
           <${ControlsPanel} vehicle=${vehicle} actions=${actions} onViewReset=${viewReset(connection, state.nav, actions)} />`
         : page === 'nav' ? html`
           <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />` : html`

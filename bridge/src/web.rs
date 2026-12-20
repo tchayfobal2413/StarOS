@@ -21,6 +21,10 @@
 //!   {"type":"hathorFire","id":n}, {"type":"hathorReset","id":n},
 //!   {"type":"hathorSettings","id":n,"site":"…","durationMin":120,"respawnMin":45,"warnMin":5};
 //!   each answered by a result.
+//!   Power distribution (see power.rs): {"type":"powerRaise","id":n,"system":"weapons"|"thrusters"|"shields"},
+//!   {"type":"powerReset","id":n}, {"type":"powerLevel","id":n,"system":...,"level":n},
+//!   {"type":"powerPreset","id":n,"system":...|null}, {"type":"powerSettings","id":n,"settings":{...}};
+//!   each answered by a result. The estimated levels come as {"type":"power","data":...}.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -44,6 +48,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use crate::{
     catalog,
     hathor::Hathor,
+    power::{Power, Settings as PowerSettings},
     hub::{Command, Hub, TriggerReply},
     nav::{DestinationIn, Nav},
 };
@@ -61,6 +66,7 @@ struct AppState {
     nav: Arc<Nav>,
     catalog: Arc<catalog::Store>,
     hathor: Arc<Hathor>,
+    power: Arc<Power>,
     /// Can change while running ("new code" in the desktop window).
     access_code: watch::Receiver<Arc<str>>,
     models: Arc<PathBuf>,
@@ -75,6 +81,7 @@ pub fn router(
     nav: Arc<Nav>,
     catalog: Arc<catalog::Store>,
     hathor: Arc<Hathor>,
+    power: Arc<Power>,
     access_code: watch::Receiver<Arc<str>>,
     models: PathBuf,
     clients: Arc<AtomicUsize>,
@@ -87,7 +94,7 @@ pub fn router(
         .route("/models/{file}", get(model_file))
         .route("/local/show", post(show))
         .fallback(static_file)
-        .with_state(AppState { hub, nav, catalog, hathor, access_code, models: Arc::new(models), clients, on_show })
+        .with_state(AppState { hub, nav, catalog, hathor, power, access_code, models: Arc::new(models), clients, on_show })
 }
 
 /// From this PC only: another copy of the bridge asks this one to show its window, then quits.
@@ -187,7 +194,7 @@ async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, 
         if authorized {
             state.clients.fetch_add(1, Ordering::Relaxed);
         }
-        client(socket, state.hub, state.nav, state.catalog, state.hathor, authorized).await;
+        client(socket, state.hub, state.nav, state.catalog, state.hathor, state.power, authorized).await;
         if authorized {
             state.clients.fetch_sub(1, Ordering::Relaxed);
         }
@@ -229,6 +236,7 @@ async fn client(
     nav: Arc<Nav>,
     catalog: Arc<catalog::Store>,
     hathor: Arc<Hathor>,
+    power: Arc<Power>,
     authorized: bool,
 ) {
     if !authorized {
@@ -240,6 +248,7 @@ async fn client(
     let mut nav_state = nav.subscribe();
     let mut catalog_state = catalog.subscribe();
     let mut hathor_state = hathor.subscribe();
+    let mut power_state = power.subscribe();
 
     // First messages: current state.
     let hello = [
@@ -250,6 +259,7 @@ async fn client(
         Message::Text(nav_state.borrow_and_update().as_ref().into()),
         Message::Text(catalog_state.borrow_and_update().as_ref().into()),
         Message::Text(hathor_state.borrow_and_update().as_ref().into()),
+        Message::Text(power_state.borrow_and_update().as_ref().into()),
     ];
     for message in hello {
         if socket.send(message).await.is_err() {
@@ -280,6 +290,10 @@ async fn client(
                 if changed.is_err() { break; }
                 Message::Text(hathor_state.borrow_and_update().as_ref().into())
             }
+            changed = power_state.changed() => {
+                if changed.is_err() { break; }
+                Message::Text(power_state.borrow_and_update().as_ref().into())
+            }
             changed = nav_state.changed() => {
                 if changed.is_err() { break; }
                 Message::Text(nav_state.borrow_and_update().as_ref().into())
@@ -293,6 +307,14 @@ async fn client(
                         if let Ok(message) = serde_json::from_str::<HathorIn>(&body) {
                             let (id, reply) = hathor_message(&hathor, message);
                             let _ = replies_tx.send((id, reply)).await;
+                            continue;
+                        }
+                        if let Ok(message) = serde_json::from_str::<PowerIn>(&body) {
+                            let power = power.clone();
+                            let replies = replies_tx.clone();
+                            tokio::spawn(async move {
+                                let _ = replies.send(power_message(&power, message).await).await;
+                            });
                             continue;
                         }
                         handle(&body, &hub, &nav, &catalog, &replies_tx).await;
@@ -329,6 +351,27 @@ fn hathor_message(hathor: &Hathor, message: HathorIn) -> (u64, TriggerReply) {
         HathorIn::HathorSettings { id, site, duration_min, respawn_min, warn_min } => {
             (id, hathor.settings(site, duration_min, respawn_min, warn_min))
         }
+    }
+}
+
+/// Power distribution messages (see power.rs): key presses, answered by a result.
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum PowerIn {
+    PowerRaise { id: u64, system: String },
+    PowerReset { id: u64 },
+    PowerLevel { id: u64, system: String, level: u8 },
+    PowerPreset { id: u64, system: Option<String> },
+    PowerSettings { id: u64, settings: PowerSettings },
+}
+
+async fn power_message(power: &Arc<Power>, message: PowerIn) -> (u64, TriggerReply) {
+    match message {
+        PowerIn::PowerRaise { id, system } => (id, power.raise(&system).await),
+        PowerIn::PowerReset { id } => (id, power.reset().await),
+        PowerIn::PowerLevel { id, system, level } => (id, power.set_level(&system, level).await),
+        PowerIn::PowerPreset { id, system } => (id, power.preset(system.as_deref()).await),
+        PowerIn::PowerSettings { id, settings } => (id, power.save_settings(settings)),
     }
 }
 

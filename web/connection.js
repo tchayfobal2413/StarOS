@@ -33,7 +33,7 @@ export function saveAccessCode(code) {
  */
 export class Connection {
   constructor() {
-    this.state = { link: 'connecting', status: null, actions: new Set(), snapshot: null, feedback: null, nav: null, catalog: null };
+    this.state = { link: 'connecting', status: null, actions: new Set(), snapshot: null, feedback: null, nav: null, catalog: null, power: null };
     this.listeners = new Set();
     this.pending = new Map();
     this.nextId = 1;
@@ -103,6 +103,9 @@ export class Connection {
         break;
       case 'nav':
         this.set({ nav: message.data });
+        break;
+      case 'power':
+        this.set({ power: message.data });
         break;
       case 'hathor':
         // Offset between the PC's clock and this device's, for the timer.

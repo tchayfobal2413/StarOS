@@ -37,6 +37,10 @@ Le jeu ne propose pas d'action pour réinitialiser la caméra : un appui sur « 
 
 ⚠️ Cette macro sort du cadre de la licence du SDK (commandes non documentées, entrées simulées). Elle reste déclenchée uniquement par un appui volontaire, mais à utiliser en connaissance de cause.
 
+## Répartition d'énergie (page Vaisseau)
+
+Un MFD armes / moteurs / boucliers : + par système, presets (Attaque, Fuite, Défense, Équilibré), appui direct sur un niveau, et *Synchroniser*. Le SDK de CIG ne permet ni de répartir l'énergie ni de lire les niveaux : comme les button boxes pour tablette, le relais appuie sur les touches du jeu (par défaut F5 armes, F6 moteurs, F7 boucliers, F8 réinitialiser) et **estime** les niveaux. À l'allumage du vaisseau et après *Synchroniser* (F8), chaque système est au niveau de base ; chaque appui est ensuite compté. Si tu changes l'énergie au clavier dans le jeu, appuie sur *Synchroniser*. Touches, niveau de base, niveau max et comportement (« prend aux autres » ou « indépendant ») se règlent sur la page et sont enregistrés dans `staros-power.json`. Comme la macro Star Map, ce sont des entrées simulées, hors du cadre de la licence du SDK, envoyées seulement sur un appui.
+
 ## Anti-AFK
 
 Le bouton *Anti-AFK* en haut de l'écran (15 min, 30 min, 1 h ou 2 h) ouvre puis referme la mobiGlas toutes les 2 minutes (touche Star Map des réglages de la macro, F2 par défaut, 2 s ouverte), pour que le jeu ne te considère pas absent. Il s'arrête tout seul à la fin du temps choisi, ou avec *Arrêter*. Star Citizen doit rester au premier plan sur le PC : sinon il se met en pause et reprend quand le jeu revient devant. ⚠️ C'est un automatisme, hors des règles de CIG et de la licence du SDK : à utiliser à tes risques.

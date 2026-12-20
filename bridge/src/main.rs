@@ -19,6 +19,7 @@ mod hathor;
 mod hub;
 mod model;
 mod nav;
+mod power;
 #[cfg(windows)]
 mod update;
 mod web;
@@ -194,6 +195,23 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     tokio::spawn(nav.clone().afk_loop());
     let hathor_path = config_path.parent().map(|dir| dir.join(hathor::HATHOR_FILE)).unwrap_or_else(|| hathor::HATHOR_FILE.into());
     let hathor = hathor::Hathor::load(hathor_path);
+    let power_path = config_path.parent().map(|dir| dir.join(power::POWER_FILE)).unwrap_or_else(|| power::POWER_FILE.into());
+    let power = power::Power::load(power_path, nav.clone());
+    {
+        // Ship powered on: the power distribution starts again from its base level.
+        let power = power.clone();
+        let mut snapshots = hub.snapshot.clone();
+        tokio::spawn(async move {
+            let mut was = None;
+            while snapshots.changed().await.is_ok() {
+                let now = snapshots.borrow_and_update().as_deref().and_then(power::powerplants);
+                if now == Some(true) && was != Some(true) {
+                    power.powered_on();
+                }
+                was = now;
+            }
+        });
+    }
     {
         let catalog = catalog.clone();
         tokio::spawn(async move { catalog.refresh().await });
@@ -231,7 +249,7 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     let bridge = Bridge { port, access_code, status, clients: clients.clone(), config_path, source, passphrase_note };
     let models = bridge.models_dir();
     let _ = std::fs::create_dir_all(&models);
-    let app = web::router(hub, nav, catalog, hathor, code_rx, models, clients, on_show);
+    let app = web::router(hub, nav, catalog, hathor, power, code_rx, models, clients, on_show);
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await {
             tracing::error!(%error, "serveur web arrêté");
