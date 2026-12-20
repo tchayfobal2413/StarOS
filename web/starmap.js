@@ -399,7 +399,10 @@ export class StarMap {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.enablePan = false;
+    // One finger turns, two fingers pinch to zoom and slide to move (right button with a mouse).
+    this.controls.enablePan = true;
+    this.controls.screenSpacePanning = true;
+    this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.controls.rotateSpeed = 0.6;
     this.controls.zoomSpeed = 0.9;
     this.controls.addEventListener('start', () => {
@@ -417,6 +420,7 @@ export class StarMap {
     this.state = {};
     this.clock = new THREE.Clock();
     this.tmp = new THREE.Vector3();
+    this.tmpReach = new THREE.Vector3();
 
     this.routeLine = null;
     this.onPointerDown = (e) => { this.down = { x: e.clientX, y: e.clientY }; };
@@ -961,6 +965,19 @@ export class StarMap {
     return { target: center.clone(), position: center.clone().add(dir.multiplyScalar(dist)) };
   }
 
+  /** Moving with two fingers stops a little past the edge of the level, so it can't get lost. */
+  keepInReach() {
+    const fit = this.view?.fit;
+    if (!fit) return;
+    const offset = this.tmpReach.copy(this.controls.target).sub(fit.center);
+    const limit = fit.reach * 1.5;
+    const over = offset.length() - limit;
+    if (over <= 0) return;
+    offset.setLength(-over);
+    this.controls.target.add(offset);
+    this.camera.position.add(offset);
+  }
+
   place({ target, position }) {
     this.controls.target.copy(target);
     this.camera.position.copy(position);
@@ -1144,6 +1161,7 @@ export class StarMap {
       this.controls.target.add(delta);
       this.camera.position.add(delta);
     }
+    if (!this.tween) this.keepInReach();
     this.controls.update();
     this.updateRoute();
     this.renderer.render(this.scene, this.camera);
