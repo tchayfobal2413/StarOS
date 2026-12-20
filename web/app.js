@@ -127,8 +127,47 @@ function TopBar({ state }) {
         <h1>${vehicle?.name ?? (state.snapshot?.pilot ? state.snapshot.pilot.playerName || 'Personnage' : 'Aucun vaisseau')}</h1>
         <p>${subtitle}</p>
       </div>
-      <span class="pill ${color}">● ${label}</span>
+      <div class="header-right">
+        <${AfkButton} afk=${state.nav?.afk} />
+        <span class="pill ${color}">● ${label}</span>
+      </div>
     </header>`;
+}
+
+const AFK_DURATIONS = [[15, '15 min'], [30, '30 min'], [60, '1 h'], [120, '2 h']];
+
+/** Anti-AFK: the bridge moves the mouse one pixel every 2 minutes, for the chosen time. */
+function AfkButton({ afk }) {
+  const [open, setOpen] = useState(false);
+  const [, tick] = useState(0);
+  const active = !!afk?.until;
+  useEffect(() => {
+    if (!active) return undefined;
+    const timer = setInterval(() => tick((n) => n + 1), 15000);
+    return () => clearInterval(timer);
+  }, [active]);
+  if (!afk) return null;
+  const left = active ? Math.max(1, Math.ceil((afk.until - Date.now()) / 60000)) : 0;
+  const start = (minutes) => { setOpen(false); connection.request('afkStart', { minutes }, `Anti-AFK : ${minutes} min`); };
+  const stop = () => { setOpen(false); connection.request('afkStop', {}, 'Anti-AFK arrêté'); };
+  return html`
+    <div class="afk">
+      <button class="pill afk-btn ${active ? (afk.error ? 'orange' : 'green') : ''}" onClick=${() => setOpen(!open)}
+              aria-expanded=${open} title=${afk.error ?? ''}>
+        ${active ? `AFK · ${left} min` : 'Anti-AFK'}
+      </button>
+      ${open && html`
+        <div class="afk-menu" role="menu">
+          <p>${active
+            ? afk.error ? `En pause : ${afk.error}` : `Actif encore ${left} min. Un petit mouvement de souris toutes les 2 min.`
+            : 'Bouge la souris d\'un pixel toutes les 2 min pour ne pas être déconnecté. Star Citizen doit rester au premier plan sur le PC.'}</p>
+          <div class="afk-choices">
+            ${AFK_DURATIONS.map(([m, label]) => html`<button class="mode" onClick=${() => start(m)}>${label}</button>`)}
+          </div>
+          ${active && html`<button class="mode afk-stop" onClick=${stop}>Arrêter</button>`}
+          <small>Automatisme hors des règles de CIG : à utiliser à tes risques.</small>
+        </div>`}
+    </div>`;
 }
 
 function Banner({ state }) {

@@ -190,6 +190,7 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     let nav = nav::Nav::load(nav_path, nav::Driver::for_mode(args.demo || args.demo_on_foot));
     let catalog_path = config_path.parent().map(|dir| dir.join(catalog::CATALOG_FILE)).unwrap_or_else(|| catalog::CATALOG_FILE.into());
     let catalog = catalog::Store::load(catalog_path);
+    tokio::spawn(nav.clone().afk_loop());
     {
         let catalog = catalog.clone();
         tokio::spawn(async move { catalog.refresh().await });

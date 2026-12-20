@@ -636,3 +636,18 @@ kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border: 1px sol
 .sm-card-actions .mode.on-star { color: var(--yellow); border-color: rgba(255, 204, 77, 0.5); }
 .sm-card-actions .mode.on-star svg { fill: currentColor; }
 .sm-card .muted.small { margin: 0; }
+
+/* Anti-AFK (top bar) */
+.header-right { display: flex; align-items: center; gap: 8px; flex: none; }
+.afk { position: relative; }
+.afk-btn { border: 1px solid var(--line); color: var(--muted); cursor: pointer; }
+.afk-btn.green { border-color: rgba(61, 220, 132, 0.5); }
+.afk-btn.orange { border-color: rgba(255, 154, 61, 0.5); }
+.afk-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: 300px; box-sizing: border-box; padding: 12px;
+  display: flex; flex-direction: column; gap: 10px; background: rgba(14, 19, 27, 0.98); border: 1px solid var(--line);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); font-size: 13px; }
+.afk-menu p { white-space: normal; overflow: visible; color: var(--text); font-size: 13px; }
+.afk-menu small { color: var(--muted); font-size: 11px; }
+.afk-choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.afk-choices .mode { min-width: 0; padding: 10px 2px; font-size: 13px; }
+.afk-stop { border-color: var(--red); color: var(--red); }

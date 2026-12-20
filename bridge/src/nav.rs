@@ -275,6 +275,8 @@ pub enum Step {
     SelectAll,
     Type(String),
     Wait(u64),
+    /// Moves the mouse one pixel and back (anti-AFK).
+    Nudge,
 }
 
 /// The inputs for one route, or why it can't run yet.
@@ -363,6 +365,22 @@ pub struct Nav {
     state: watch::Sender<Arc<str>>,
     /// The last destination the macro was run for (read by the demo).
     route: watch::Sender<Option<String>>,
+    afk: Mutex<Afk>,
+}
+
+/// Anti-AFK: a one-pixel mouse move now and then, until `until` (Unix ms).
+#[derive(Default, Clone)]
+struct Afk {
+    until: Option<u64>,
+    last: Option<u64>,
+    error: Option<String>,
+}
+
+/// Time between two anti-AFK moves.
+const AFK_EVERY_MS: u64 = 120_000;
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
 impl Nav {
@@ -382,6 +400,7 @@ impl Nav {
             running: AtomicBool::new(false),
             state: watch::channel(Arc::from("")).0,
             route: watch::channel(None).0,
+            afk: Mutex::new(Afk::default()),
         });
         nav.publish();
         nav
@@ -399,6 +418,7 @@ impl Nav {
     fn publish(&self) {
         let data = self.data.lock().unwrap().clone();
         let p = &data.settings.points;
+        let afk = self.afk.lock().unwrap().clone();
         let message = serde_json::json!({
             "type": "nav",
             "data": {
@@ -413,6 +433,7 @@ impl Nav {
                 "calibrated": { "search": p.search.is_some(), "result": p.result.is_some() },
                 "driver": self.driver.label(),
                 "running": self.running.load(Ordering::SeqCst),
+                "afk": { "until": afk.until, "last": afk.last, "error": afk.error, "everyMs": AFK_EVERY_MS },
             }
         });
         self.state.send_replace(Arc::from(message.to_string()));
@@ -544,6 +565,63 @@ impl Nav {
         }
     }
 
+    /// Starts the anti-AFK for `minutes` (from a tap on the iPad).
+    pub fn afk_start(&self, minutes: u32) -> TriggerReply {
+        let minutes = minutes.clamp(1, 8 * 60);
+        *self.afk.lock().unwrap() = Afk { until: Some(now_ms() + u64::from(minutes) * 60_000), last: None, error: None };
+        tracing::info!(minutes, "anti-AFK activé");
+        self.publish();
+        TriggerReply::new("ok", format!("Anti-AFK actif pendant {minutes} min"))
+    }
+
+    pub fn afk_stop(&self) -> TriggerReply {
+        *self.afk.lock().unwrap() = Afk::default();
+        tracing::info!("anti-AFK arrêté");
+        self.publish();
+        TriggerReply::new("ok", "Anti-AFK arrêté")
+    }
+
+    /// Runs for the whole session: moves the mouse when the anti-AFK is on and a move is due.
+    pub async fn afk_loop(self: Arc<Self>) {
+        loop {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            let now = now_ms();
+            let afk = self.afk.lock().unwrap().clone();
+            let Some(until) = afk.until else { continue };
+            if now >= until {
+                self.afk_stop();
+                continue;
+            }
+            if afk.last.is_some_and(|last| now < last + AFK_EVERY_MS) {
+                continue;
+            }
+            // Never in the middle of another macro.
+            if self.running.swap(true, Ordering::SeqCst) {
+                continue;
+            }
+            let (driver, title) = (self.driver, self.data.lock().unwrap().settings.window_title.clone());
+            let result = tokio::task::spawn_blocking(move || driver.run(&[Step::Nudge], &title))
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()));
+            self.running.store(false, Ordering::SeqCst);
+            {
+                let mut state = self.afk.lock().unwrap();
+                if state.until.is_none() {
+                    continue;
+                }
+                match result {
+                    Ok(()) => {
+                        state.last = Some(now);
+                        state.error = None;
+                    }
+                    // Retried at the next tick (the game window may come back to the front).
+                    Err(message) => state.error = Some(message.replace("Macro interrompue : ", "")),
+                }
+            }
+            self.publish();
+        }
+    }
+
     /// Plots the route to a place by name (a favorite, or a place picked in the catalog).
     pub async fn go_to(self: &Arc<Self>, name: &str, query: &str) -> TriggerReply {
         let name = name.to_owned();
@@ -657,10 +735,21 @@ mod system {
     }
 
     fn mouse_input(flags: u32) -> INPUT {
+        mouse_move(0, flags)
+    }
+
+    fn mouse_move(dx: i32, flags: u32) -> INPUT {
         INPUT {
             r#type: INPUT_MOUSE,
-            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
         }
+    }
+
+    /// One pixel right, then back: activity for the game, no visible change.
+    fn nudge() -> Result<(), String> {
+        send(&[mouse_move(1, MOUSEEVENTF_MOVE)])?;
+        sleep(Duration::from_millis(50));
+        send(&[mouse_move(-1, MOUSEEVENTF_MOVE)])
     }
 
     /// Scan code of a virtual key in the current keyboard layout (AZERTY included).
@@ -762,6 +851,7 @@ mod system {
                 Step::SelectAll => press(u16::from(b'A'), &[VK_CONTROL])?,
                 Step::Type(text) => type_text(text)?,
                 Step::Wait(ms) => sleep(Duration::from_millis(*ms)),
+                Step::Nudge => nudge()?,
             }
         }
         Ok(())

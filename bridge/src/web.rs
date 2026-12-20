@@ -16,6 +16,7 @@
 //!   {"type":"viewReset","id":n} (presses the view reset shortcut in the game),
 //!   {"type":"navCalibrate","id":n,"point":"search"|"result"},
 //!   {"type":"navGoPlace","id":n,"node":"st4"} (a catalog place), {"type":"catalogRefresh","id":n};
+//!   Anti-AFK: {"type":"afkStart","id":n,"minutes":30}, {"type":"afkStop","id":n};
 //!   each answered by a result.
 
 use std::net::SocketAddr;
@@ -208,6 +209,8 @@ enum Incoming {
     NavCalibrate { id: u64, point: String },
     NavGoPlace { id: u64, node: String },
     CatalogRefresh { id: u64 },
+    AfkStart { id: u64, minutes: u32 },
+    AfkStop { id: u64 },
 }
 
 fn text(value: serde_json::Value) -> Message {
@@ -312,6 +315,8 @@ async fn handle(
             tokio::spawn(async move {
                 let (id, reply) = match other {
                     Incoming::NavGo { id, destination } => (id, nav.go(&destination).await),
+                    Incoming::AfkStart { id, minutes } => (id, nav.afk_start(minutes)),
+                    Incoming::AfkStop { id } => (id, nav.afk_stop()),
                     Incoming::NavSave { id, destinations } => (id, nav.save_destinations(destinations)),
                     Incoming::NavSettings { id, open_key, route_key, close_after, slowness, view_key } => {
                         (id, nav.save_settings(open_key, route_key, close_after, slowness, view_key))
