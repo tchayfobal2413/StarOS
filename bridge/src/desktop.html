@@ -145,9 +145,6 @@
       <label class="field">Dossier StarCitizen (vide = recherche automatique)
         <input name="gameFolder" type="text" placeholder="C:\Program Files\Roberts Space Industries\StarCitizen" />
       </label>
-      <label class="field">Jeton GitHub pour les mises à jour (lecture seule du dépôt StarOS, tant qu'il est privé)
-        <input name="githubToken" type="password" autocomplete="off" placeholder="github_pat_…" />
-      </label>
       <div class="buttons"><button class="btn primary" type="submit">Enregistrer</button></div>
       <p id="config-path" class="muted small"></p>
     </form>
@@ -206,7 +203,6 @@
       f.port.value = s.settings.port;
       f.passphrase.value = s.settings.passphrase;
       f.gameFolder.value = s.settings.gameFolder;
-      f.githubToken.value = s.settings.githubToken || '';
     }
   };
 
@@ -232,7 +228,7 @@
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     editing = false;
-    send({ cmd: 'saveSettings', port: Number(form.port.value), passphrase: form.passphrase.value, gameFolder: form.gameFolder.value, githubToken: form.githubToken.value });
+    send({ cmd: 'saveSettings', port: Number(form.port.value), passphrase: form.passphrase.value, gameFolder: form.gameFolder.value });
   });
   document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, .url')) e.preventDefault(); });
   send({ cmd: 'ready' });

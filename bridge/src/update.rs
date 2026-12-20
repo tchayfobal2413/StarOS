@@ -2,8 +2,8 @@
 //! build), downloads its installer and runs it silently. The installer stops this copy, keeps the
 //! options chosen at the first install and starts StarOS again.
 //!
-//! Nothing about the game or the player is sent: only a request for the latest release (with the
-//! GitHub token from the settings, if any: needed while the repository is private).
+//! Nothing about the game or the player is sent: only a request for the latest release of the
+//! public repository.
 
 use std::{
     io::Write,
@@ -58,8 +58,8 @@ struct Release {
 #[derive(Deserialize)]
 struct Asset {
     name: String,
-    /// API address of the file (works for private repositories, with the token).
-    url: String,
+    /// Download address of the file.
+    browser_download_url: String,
 }
 
 fn agent() -> ureq::Agent {
@@ -73,35 +73,27 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-fn get(agent: &ureq::Agent, url: &str, token: &str, accept: &str) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
-    let mut request = agent
+fn get(agent: &ureq::Agent, url: &str) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
+    agent
         .get(url)
         .header("User-Agent", "StarOS-updater")
-        .header("Accept", accept)
-        .header("X-GitHub-Api-Version", "2022-11-28");
-    if !token.trim().is_empty() {
-        request = request.header("Authorization", format!("Bearer {}", token.trim()));
-    }
-    request.call()
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .call()
 }
 
 /// Asks GitHub for the latest release and compares it with this version.
-pub fn check(token: &str) -> State {
+pub fn check() -> State {
     let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
-    let release: Release = match get(&agent(), &url, token, "application/vnd.github+json") {
+    let release: Release = match get(&agent(), &url) {
         Ok(mut response) => match response.body_mut().read_json() {
             Ok(release) => release,
             Err(error) => return State::Error(format!("Réponse de GitHub illisible : {error}")),
         },
-        Err(ureq::Error::StatusCode(404)) if token.trim().is_empty() => {
-            return State::Error(
-                "Aucune version trouvée : le dépôt StarOS est privé, ajoute un jeton GitHub dans les réglages.".into(),
-            )
+        Err(ureq::Error::StatusCode(404)) => return State::Error("Aucune version publiée pour l'instant.".into()),
+        Err(ureq::Error::StatusCode(403 | 429)) => {
+            return State::Error("GitHub limite les demandes pour le moment : réessaie dans une heure.".into())
         }
-        Err(ureq::Error::StatusCode(404)) => {
-            return State::Error("Aucune version publiée (ou le jeton GitHub n'a pas accès au dépôt StarOS).".into())
-        }
-        Err(ureq::Error::StatusCode(401)) => return State::Error("Jeton GitHub refusé : vérifie-le dans les réglages.".into()),
         Err(error) => return State::Error(format!("GitHub injoignable : {error}")),
     };
     let version = release.tag_name.trim_start_matches('v').to_owned();
@@ -109,15 +101,19 @@ pub fn check(token: &str) -> State {
         return State::Error(format!("La version {version} n'a pas d'installeur."));
     };
     if is_newer(&version, env!("CARGO_PKG_VERSION")) {
-        State::Available { version, asset: asset.url.clone() }
+        State::Available { version, asset: asset.browser_download_url.clone() }
     } else {
         State::UpToDate
     }
 }
 
 /// Downloads the installer to the temporary folder.
-pub fn download(asset: &str, version: &str, token: &str) -> anyhow::Result<PathBuf> {
-    let mut response = get(&agent(), asset, token, "application/octet-stream").context("téléchargement de l'installeur")?;
+pub fn download(asset: &str, version: &str) -> anyhow::Result<PathBuf> {
+    let mut response = agent()
+        .get(asset)
+        .header("User-Agent", "StarOS-updater")
+        .call()
+        .context("téléchargement de l'installeur")?;
     let path = std::env::temp_dir().join(format!("StarOS-Setup-{version}.exe"));
     let mut file = std::fs::File::create(&path).with_context(|| format!("écriture de {}", path.display()))?;
     std::io::copy(&mut response.body_mut().as_reader(), &mut file).context("téléchargement de l'installeur")?;

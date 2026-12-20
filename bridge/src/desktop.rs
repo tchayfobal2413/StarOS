@@ -58,7 +58,7 @@ enum PageCommand {
     OpenLog,
     Autostart { on: bool },
     #[serde(rename_all = "camelCase")]
-    SaveSettings { port: u16, passphrase: String, game_folder: String, github_token: String },
+    SaveSettings { port: u16, passphrase: String, game_folder: String },
     CheckUpdate,
     Update,
     Restart,
@@ -252,10 +252,9 @@ impl App {
             return;
         }
         self.set_update(State::Checking);
-        let token = Config::load_or_create(&self.config_path()).unwrap_or_default().github_token;
         let (update, proxy) = (self.update.clone(), self.proxy.clone());
         std::thread::spawn(move || {
-            let state = crate::update::check(&token);
+            let state = crate::update::check();
             if let State::Error(error) = &state {
                 tracing::warn!("mise à jour : {error}");
             }
@@ -269,10 +268,9 @@ impl App {
         use crate::update::State;
         let State::Available { version, asset } = self.update.lock().unwrap().clone() else { return };
         self.set_update(State::Downloading { version: version.clone() });
-        let token = Config::load_or_create(&self.config_path()).unwrap_or_default().github_token;
         let (update, proxy) = (self.update.clone(), self.proxy.clone());
         std::thread::spawn(move || {
-            let result = crate::update::download(&asset, &version, &token).and_then(|path| {
+            let result = crate::update::download(&asset, &version).and_then(|path| {
                 tracing::info!(version, "installation de la mise à jour");
                 crate::update::run_installer(&path)
             });
@@ -318,7 +316,6 @@ impl App {
                 "port": config.port,
                 "passphrase": config.passphrase,
                 "gameFolder": config.game_folder,
-                "githubToken": config.github_token,
             },
         });
         let _ = self.webview.evaluate_script(&format!("window.render && render({state})"));
@@ -355,19 +352,14 @@ impl App {
                 PageCommand::Autostart { on } => set_autostart(on)?,
                 PageCommand::CheckUpdate => self.check_update(),
                 PageCommand::Update => self.install_update(),
-                PageCommand::SaveSettings { port, passphrase, game_folder, github_token } => {
+                PageCommand::SaveSettings { port, passphrase, game_folder } => {
                     anyhow::ensure!(port >= 1024, "choisis un port entre 1024 et 65535");
                     let path = self.config_path();
                     let mut config = Config::load_or_create(&path)?;
                     config.port = port;
                     config.passphrase = passphrase.trim().to_owned();
                     config.game_folder = game_folder.trim().to_owned();
-                    let token_changed = config.github_token != github_token.trim();
-                    config.github_token = github_token.trim().to_owned();
                     config.save(&path)?;
-                    if token_changed {
-                        self.check_update();
-                    }
                     self.restart_needed = true;
                 }
                 PageCommand::Restart => {
