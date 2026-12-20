@@ -39,7 +39,7 @@ Le jeu ne propose pas d'action pour réinitialiser la caméra : un appui sur « 
 
 ## Anti-AFK
 
-Le bouton *Anti-AFK* en haut de l'écran (15 min, 30 min, 1 h ou 2 h) fait bouger la souris d'un pixel, aller-retour, toutes les 2 minutes, pour que le jeu ne te considère pas absent. Il s'arrête tout seul à la fin du temps choisi, ou avec *Arrêter*. Star Citizen doit rester au premier plan sur le PC : sinon il se met en pause et reprend quand le jeu revient devant. ⚠️ C'est un automatisme, hors des règles de CIG et de la licence du SDK : à utiliser à tes risques.
+Le bouton *Anti-AFK* en haut de l'écran (15 min, 30 min, 1 h ou 2 h) ouvre puis referme la mobiGlas toutes les 2 minutes (touche Star Map des réglages de la macro, F2 par défaut, 2 s ouverte), pour que le jeu ne te considère pas absent. Il s'arrête tout seul à la fin du temps choisi, ou avec *Arrêter*. Star Citizen doit rester au premier plan sur le PC : sinon il se met en pause et reprend quand le jeu revient devant. ⚠️ C'est un automatisme, hors des règles de CIG et de la licence du SDK : à utiliser à tes risques.
 
 ## Modèles 3D
 
@@ -74,4 +74,4 @@ cargo test
 - Position : noms de lieux seulement, pas de coordonnées.
 - Le modèle 3D est une forme stylisée originale (les assets du jeu ne peuvent pas être réutilisés).
 
-Chaque action part d'un appui volontaire du joueur ; seul l'anti-AFK, quand tu l'actives, répète un mouvement de souris. La télémétrie reste sur ton réseau local.
+Chaque action part d'un appui volontaire du joueur ; seul l'anti-AFK, quand tu l'actives, répète l'ouverture de la mobiGlas. La télémétrie reste sur ton réseau local.

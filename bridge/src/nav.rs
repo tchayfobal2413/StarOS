@@ -275,8 +275,6 @@ pub enum Step {
     SelectAll,
     Type(String),
     Wait(u64),
-    /// Moves the mouse one pixel and back (anti-AFK).
-    Nudge,
 }
 
 /// The inputs for one route, or why it can't run yet.
@@ -368,7 +366,7 @@ pub struct Nav {
     afk: Mutex<Afk>,
 }
 
-/// Anti-AFK: a one-pixel mouse move now and then, until `until` (Unix ms).
+/// Anti-AFK: opens and closes the mobiGlas (the Star Map key) now and then, until `until` (Unix ms).
 #[derive(Default, Clone)]
 struct Afk {
     until: Option<u64>,
@@ -376,7 +374,7 @@ struct Afk {
     error: Option<String>,
 }
 
-/// Time between two anti-AFK moves.
+/// Time between two anti-AFK presses.
 const AFK_EVERY_MS: u64 = 120_000;
 
 fn now_ms() -> u64 {
@@ -581,7 +579,8 @@ impl Nav {
         TriggerReply::new("ok", "Anti-AFK arrêté")
     }
 
-    /// Runs for the whole session: moves the mouse when the anti-AFK is on and a move is due.
+    /// Runs for the whole session: when the anti-AFK is on and it is due, presses the Star Map key
+    /// (opens the mobiGlas), waits, and presses it again (closes it).
     pub async fn afk_loop(self: Arc<Self>) {
         loop {
             tokio::time::sleep(Duration::from_secs(5)).await;
@@ -599,8 +598,18 @@ impl Nav {
             if self.running.swap(true, Ordering::SeqCst) {
                 continue;
             }
-            let (driver, title) = (self.driver, self.data.lock().unwrap().settings.window_title.clone());
-            let result = tokio::task::spawn_blocking(move || driver.run(&[Step::Nudge], &title))
+            let (driver, title, key) = {
+                let data = self.data.lock().unwrap();
+                (self.driver, data.settings.window_title.clone(), virtual_key(&data.settings.open_key))
+            };
+            let Some(key) = key else {
+                self.running.store(false, Ordering::SeqCst);
+                self.afk.lock().unwrap().error = Some("Touche Star Map inconnue (réglages de la macro)".into());
+                self.publish();
+                continue;
+            };
+            let steps = [Step::Key(key), Step::Wait(2000), Step::Key(key)];
+            let result = tokio::task::spawn_blocking(move || driver.run(&steps, &title))
                 .await
                 .unwrap_or_else(|e| Err(e.to_string()));
             self.running.store(false, Ordering::SeqCst);
@@ -735,21 +744,10 @@ mod system {
     }
 
     fn mouse_input(flags: u32) -> INPUT {
-        mouse_move(0, flags)
-    }
-
-    fn mouse_move(dx: i32, flags: u32) -> INPUT {
         INPUT {
             r#type: INPUT_MOUSE,
-            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
         }
-    }
-
-    /// One pixel right, then back: activity for the game, no visible change.
-    fn nudge() -> Result<(), String> {
-        send(&[mouse_move(1, MOUSEEVENTF_MOVE)])?;
-        sleep(Duration::from_millis(50));
-        send(&[mouse_move(-1, MOUSEEVENTF_MOVE)])
     }
 
     /// Scan code of a virtual key in the current keyboard layout (AZERTY included).
@@ -851,7 +849,6 @@ mod system {
                 Step::SelectAll => press(u16::from(b'A'), &[VK_CONTROL])?,
                 Step::Type(text) => type_text(text)?,
                 Step::Wait(ms) => sleep(Duration::from_millis(*ms)),
-                Step::Nudge => nudge()?,
             }
         }
         Ok(())

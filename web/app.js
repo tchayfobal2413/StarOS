@@ -128,7 +128,7 @@ function TopBar({ state }) {
         <p>${subtitle}</p>
       </div>
       <div class="header-right">
-        <${AfkButton} afk=${state.nav?.afk} />
+        <${AfkButton} afk=${state.nav?.afk} mapKey=${state.nav?.settings?.openKey ?? 'F2'} />
         <span class="pill ${color}">● ${label}</span>
       </div>
     </header>`;
@@ -136,8 +136,8 @@ function TopBar({ state }) {
 
 const AFK_DURATIONS = [[15, '15 min'], [30, '30 min'], [60, '1 h'], [120, '2 h']];
 
-/** Anti-AFK: the bridge moves the mouse one pixel every 2 minutes, for the chosen time. */
-function AfkButton({ afk }) {
+/** Anti-AFK: every 2 minutes the bridge opens and closes the mobiGlas (Star Map key), for the chosen time. */
+function AfkButton({ afk, mapKey }) {
   const [open, setOpen] = useState(false);
   const [, tick] = useState(0);
   const active = !!afk?.until;
@@ -159,8 +159,8 @@ function AfkButton({ afk }) {
       ${open && html`
         <div class="afk-menu" role="menu">
           <p>${active
-            ? afk.error ? `En pause : ${afk.error}` : `Actif encore ${left} min. Un petit mouvement de souris toutes les 2 min.`
-            : 'Bouge la souris d\'un pixel toutes les 2 min pour ne pas être déconnecté. Star Citizen doit rester au premier plan sur le PC.'}</p>
+            ? afk.error ? `En pause : ${afk.error}` : `Actif encore ${left} min. Ouvre et referme la mobiGlas (${mapKey}) toutes les 2 min.`
+            : `Ouvre et referme la mobiGlas (${mapKey}) toutes les 2 min pour ne pas être déconnecté. Star Citizen doit rester au premier plan sur le PC.`}</p>
           <div class="afk-choices">
             ${AFK_DURATIONS.map(([m, label]) => html`<button class="mode" onClick=${() => start(m)}>${label}</button>`)}
           </div>
