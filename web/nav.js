@@ -2,8 +2,8 @@
 // (see bridge/src/nav.rs: it replays the player's inputs, as set up in the wizard below). The list
 // is kept on the PC, so every device sees the same one.
 
-import { h } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { h, render } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
@@ -280,6 +280,27 @@ function MapSketch({ step }) {
     </div>`;
 }
 
+/**
+ * Draws its children at the end of <body>, above everything. Inside the right column, iPad Safari
+ * kept the wizard under the 3D Star Map (the scrolling column traps it in its own layer).
+ */
+function Portal({ children }) {
+  const host = useRef(null);
+  if (!host.current) {
+    host.current = document.createElement('div');
+    host.current.className = 'portal';
+  }
+  useEffect(() => {
+    document.body.appendChild(host.current);
+    return () => {
+      render(null, host.current);
+      host.current.remove();
+    };
+  }, []);
+  useEffect(() => render(children, host.current));
+  return null;
+}
+
 function SetupWizard({ nav, connection, onClose }) {
   const s = nav.settings;
   const [step, setStep] = useState(0);
@@ -298,7 +319,7 @@ function SetupWizard({ nav, connection, onClose }) {
     onClose();
   };
 
-  return html`
+  return html`<${Portal}>
     <div class="modal-backdrop" onClick=${(e) => e.target === e.currentTarget && onClose()}>
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="wizard-title">
         <div class="modal-head">
@@ -341,5 +362,6 @@ function SetupWizard({ nav, connection, onClose }) {
             <button class="mode on primary" onClick=${onClose}>Terminer</button>
           </div>`}
       </div>
-    </div>`;
+    </div>
+  <//>`;
 }
