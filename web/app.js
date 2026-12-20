@@ -16,7 +16,7 @@ import { CharacterViewport, CharacterSidebar } from './character.js';
 import { NavPage, viewReset } from './nav.js';
 import { StarMapView } from './mapview.js';
 import { HathorView, HathorPanel, HathorButton, HathorAlert, useHathorAlert } from './hathor.js';
-import { PowerMfd } from './power.js';
+import { PowerMfd, PowerShipSetup } from './power.js';
 import { SettingsPage } from './settings.js';
 
 const html = htm.bind(h);
@@ -77,6 +77,7 @@ function App() {
       <${Banner} state=${state} />
       <main>${left}${right}</main>
       <${HathorAlert} alert=${alert} onClose=${closeAlert} />
+      <${PowerShipSetup} power=${state.power} connection=${connection} />
       <${Toast} feedback=${state.feedback} />
     </div>`;
 }
