@@ -11,6 +11,7 @@ import { viewResetAction } from './actions.js';
 import { Explorer, KINDS, compact, isFolder, useCatalog } from './explorer.js';
 import { focus, useFocus } from './navfocus.js';
 
+import { keyLabel } from './keys.js';
 const html = htm.bind(h);
 
 export const SPEEDS = [[0.7, 'Rapide'], [1, 'Normale'], [1.5, 'Lente'], [2.5, 'Très lente']];
@@ -195,7 +196,7 @@ const STEPS = [
     point: 'search',
     title: 'Le champ de recherche',
     lines: (keys) => [
-      html`Sur le PC, ouvre la Star Map (touche <kbd>${keys.openKey}</kbd>).`,
+      html`Sur le PC, ouvre la Star Map (touche <kbd>${keyLabel(keys.openKey)}</kbd>).`,
       html`Place la souris sur le <b>champ de recherche</b>, sans cliquer.`,
       html`Appuie sur <b>Capturer la position</b> ci-dessous.`,
     ],
@@ -297,7 +298,7 @@ export function SetupWizard({ nav, connection, onClose }) {
             <div class="instructions">
               <h3>C'est prêt !</h3>
               <p>Un appui sur une destination ouvre la Star Map, cherche le lieu, sélectionne le premier résultat puis appuie sur la touche itinéraire pour tracer la route.</p>
-              <p class="muted small">Touches utilisées : Star Map <kbd>${s.openKey}</kbd>, itinéraire <kbd>${s.routeKey}</kbd>. Elles se changent dans les Réglages (engrenage en haut de l'écran).</p>
+              <p class="muted small">Touches utilisées : Star Map <kbd>${keyLabel(s.openKey)}</kbd>, itinéraire <kbd>${keyLabel(s.routeKey)}</kbd>. Elles se changent dans les Réglages (engrenage en haut de l'écran).</p>
               <p class="muted small">Ferme la Star Map dans le jeu avant de tester : la macro l'ouvre elle-même.</p>
             </div>
           </div>

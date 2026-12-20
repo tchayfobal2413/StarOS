@@ -896,3 +896,14 @@ kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border: 1px sol
 .pw-shiphead span { color: var(--text); }
 .pw-modal { max-width: 520px; }
 .pw-modal > p { margin: 0 0 6px; color: var(--muted); font-size: 14px; }
+
+/* Game shortcuts (settings): a button showing the combination, and its editor */
+.keycombo { min-width: 96px; padding: 8px 12px; font-weight: 700; white-space: nowrap; justify-content: center; }
+.keycombo.empty { color: var(--muted); }
+.key-modal { max-width: 460px; display: flex; flex-direction: column; gap: 12px; }
+.key-mods { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.key-mods .mode { min-height: 48px; }
+.key-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; }
+.key-main input.key.wide { width: 160px; font-size: 18px; padding: 10px; }
+.key-preview { text-align: center; font-size: 22px; font-weight: 700; color: var(--accent); padding: 10px;
+  border: 1px solid var(--line); background: rgba(79, 195, 255, 0.06); letter-spacing: 0.04em; }

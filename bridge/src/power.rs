@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
 use crate::hub::TriggerReply;
-use crate::nav::{virtual_key, Nav, Step};
+use crate::nav::{chord, chord_step, normalize_chord, Nav, Step};
 
 pub const POWER_FILE: &str = "staros-power.json";
 
@@ -58,7 +58,14 @@ pub struct Settings {
     pub interval_ms: u64,
     /// Each configured ship, by the game's class name.
     pub ships: BTreeMap<String, ShipPower>,
+    /// 0 for a file saved before the lower keys had the game's defaults (see `upgrade`).
+    #[serde(default)]
+    pub version: u8,
 }
+
+/// The game's default bindings for "Lower power": Left Alt + the raise key.
+const DEFAULT_DOWN_KEYS: [&str; 3] = ["LALT+F5", "LALT+F6", "LALT+F7"];
+const SETTINGS_VERSION: u8 = 1;
 
 /// One ship's power layout, set once by the player.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -99,14 +106,30 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             keys: ["F5".into(), "F6".into(), "F7".into()],
-            down_keys: Default::default(),
+            down_keys: DEFAULT_DOWN_KEYS.map(String::from),
             reset_key: "F8".into(),
             model: Model::Triangle,
             base: 1,
             max: 3,
             interval_ms: 120,
             ships: BTreeMap::new(),
+            version: SETTINGS_VERSION,
         }
+    }
+}
+
+impl Settings {
+    /// Files from 0.2.32 stored the lower keys empty (no combinations then): give them the game's.
+    fn upgrade(mut self) -> Self {
+        if self.version < 1 {
+            for (key, default) in self.down_keys.iter_mut().zip(DEFAULT_DOWN_KEYS) {
+                if key.trim().is_empty() {
+                    *key = default.into();
+                }
+            }
+        }
+        self.version = SETTINGS_VERSION;
+        self
     }
 }
 
@@ -250,7 +273,7 @@ pub struct Power {
 impl Power {
     pub fn load(path: PathBuf, nav: Arc<Nav>) -> Arc<Self> {
         let settings: Settings =
-            std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+            std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Settings>(&t).ok()).unwrap_or_default().upgrade();
         let levels = settings.scale(None).base_levels();
         let power = Arc::new(Self {
             path,
@@ -357,7 +380,7 @@ impl Power {
         let (steps, reset) = {
             let state = self.state.lock().unwrap();
             let s = &state.settings;
-            let key = |name: &str| virtual_key(name).ok_or_else(|| format!("Touche inconnue : « {name} »"));
+            let key = |name: &str| chord_step(name).ok_or_else(|| format!("Touche inconnue : « {name} »"));
             let mut steps = Vec::new();
             for (n, press) in presses.iter().enumerate() {
                 if n > 0 {
@@ -369,7 +392,7 @@ impl Power {
                     Press::Reset => key(&s.reset_key),
                 };
                 match vk {
-                    Ok(vk) => steps.push(Step::Key(vk)),
+                    Ok(step) => steps.push(step),
                     Err(message) => return TriggerReply::new("notAllowed", message),
                 }
             }
@@ -461,24 +484,25 @@ impl Power {
     /// change through `save_ship` and `forget_ship`).
     pub fn save_settings(&self, settings: Settings) -> TriggerReply {
         for key in settings.keys.iter().chain([&settings.reset_key]) {
-            if virtual_key(key).is_none() {
-                return TriggerReply::new("notAllowed", format!("Touche inconnue : « {key} » (ex. F5)"));
+            if chord(key).is_none() {
+                return TriggerReply::new("notAllowed", format!("Touche inconnue : « {key} » (ex. F5, LALT+F5)"));
             }
         }
         for key in &settings.down_keys {
-            if !key.trim().is_empty() && virtual_key(key).is_none() {
+            if !key.trim().is_empty() && chord(key).is_none() {
                 return TriggerReply::new("notAllowed", format!("Touche inconnue : « {key} » (ex. F5, ou vide)"));
             }
         }
         let mut settings = settings;
         for key in settings.keys.iter_mut().chain(settings.down_keys.iter_mut()).chain([&mut settings.reset_key]) {
-            *key = key.trim().to_ascii_uppercase();
+            *key = if key.trim().is_empty() { String::new() } else { normalize_chord(key) };
         }
         settings.max = settings.max.clamp(1, 10);
         settings.base = settings.base.min(10);
         settings.interval_ms = settings.interval_ms.clamp(40, 1000);
         self.change(|state| {
             settings.ships = std::mem::take(&mut state.settings.ships);
+            settings.version = SETTINGS_VERSION;
             state.settings = settings;
         })
     }
@@ -583,6 +607,20 @@ mod tests {
         assert_eq!(p, vec![Press::Reset, Press::Raise(2), Press::Raise(2)]);
         assert_eq!(end, [0, 0, 3]);
         assert_eq!(plan_preset(None, &tri()), (vec![Press::Reset], [1, 1, 1]));
+    }
+
+    #[test]
+    fn old_files_get_the_games_lower_keys() {
+        let old: Settings = serde_json::from_str(r#"{"keys":["F5","F6","F7"],"downKeys":["","","F9"]}"#).unwrap();
+        assert_eq!(old.version, 0);
+        let new = old.upgrade();
+        assert_eq!(new.down_keys, ["LALT+F5", "LALT+F6", "F9"].map(String::from));
+        // Once saved with the new version, an empty key stays empty (the player cleared it).
+        let mut cleared = new.clone();
+        cleared.down_keys[0].clear();
+        let again: Settings = serde_json::from_str(&serde_json::to_string(&cleared).unwrap()).unwrap();
+        assert_eq!(again.upgrade().down_keys[0], "");
+        assert!(chord_step(&Settings::default().down_keys[1]).is_some());
     }
 
     #[test]

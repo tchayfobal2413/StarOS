@@ -10,6 +10,7 @@ import htm from 'htm';
 
 import { Icon } from './icons.js';
 import { Portal } from './nav.js';
+import { keyLabel } from './keys.js';
 
 const html = htm.bind(h);
 
@@ -67,9 +68,9 @@ export function PowerView({ connection, power, nav }) {
             </div>
             <div class="pw-step">
               <button class="system pw-btn" disabled=${busy} aria-label=${`${label} moins`}
-                      onClick=${() => send('powerLower', { system: id })}>−<small>${s.downKeys[i] || 'auto'}</small></button>
+                      onClick=${() => send('powerLower', { system: id })}>−<small>${s.downKeys[i] ? keyLabel(s.downKeys[i]) : 'auto'}</small></button>
               <button class="system pw-btn" disabled=${busy} aria-label=${`${label} plus`}
-                      onClick=${() => send('powerRaise', { system: id })}>+<small>${s.keys[i]}</small></button>
+                      onClick=${() => send('powerRaise', { system: id })}>+<small>${keyLabel(s.keys[i])}</small></button>
             </div>
           </div>`)}
       </div>
@@ -99,7 +100,7 @@ export function PowerSide({ connection, power, nav }) {
         ? 'Les jauges suivent les appuis faits depuis StarOS.'
         : 'Pas encore synchronisé : les jauges supposent la répartition par défaut.'}</p>
       <button class="mode wide pw-syncbtn ${synced ? '' : 'on'}" disabled=${busy} onClick=${() => send('powerReset', {})}>
-        <${Icon} name="refresh" /> Synchroniser <small>${s.resetKey}</small>
+        <${Icon} name="refresh" /> Synchroniser <small>${keyLabel(s.resetKey)}</small>
       </button>
       <p class="muted small">Si tu changes l'énergie au clavier dans le jeu, appuie sur Synchroniser.</p>
     </section>
@@ -107,7 +108,7 @@ export function PowerSide({ connection, power, nav }) {
       <h2>Vaisseau</h2>
       <p class="small">${power.ship ? power.ship.name : 'Aucun vaisseau piloté'}</p>
       <p class="muted small">${MODELS.find(([id]) => id === model)?.[1]} : ${MODELS.find(([id]) => id === model)?.[2]}</p>
-      <p class="muted small">Le jeu ne donne pas les niveaux : StarOS envoie tes touches et compte. « auto » : pas de touche « diminuer », StarOS réinitialise (${s.resetKey}) puis remonte. Slots, touches et comportement se règlent dans les Réglages (engrenage).</p>
+      <p class="muted small">Le jeu ne donne pas les niveaux : StarOS envoie tes touches et compte. « auto » : pas de touche « diminuer », StarOS réinitialise (${keyLabel(s.resetKey)}) puis remonte. Slots, touches et comportement se règlent dans les Réglages (engrenage).</p>
     </section>`;
 }
 
