@@ -15,6 +15,7 @@ import { loadGroups, learnGroup, groupCount } from './presets.js';
 import { CharacterViewport, CharacterSidebar } from './character.js';
 import { NavPage, viewReset } from './nav.js';
 import { StarMapView } from './mapview.js';
+import { HathorView, HathorPanel, HathorButton, HathorAlert, useHathorAlert } from './hathor.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
@@ -34,15 +35,29 @@ function App() {
     setPage(id);
     try { localStorage.setItem(PAGE_KEY, id); } catch { /* private browsing */ }
   };
+  const [hathorOpen, setHathorOpen] = useState(() => localStorage.getItem(HATHOR_KEY) === '1');
+  const toggleHathor = () => {
+    const next = !hathorOpen;
+    setHathorOpen(next);
+    try { localStorage.setItem(HATHOR_KEY, next ? '1' : '0'); } catch { /* private browsing */ }
+  };
+  const [alert, closeAlert] = useHathorAlert(state.hathor);
   if (state.link === 'needCode') return html`<${CodeScreen} />`;
   const vehicle = state.snapshot?.vehicle ?? null;
   // The game sends the vehicle only while the player sits at its controls: out of it, show the character.
   const onFoot = !vehicle && !!state.snapshot?.pilot;
   return html`
     <div class="app">
-      <${TopBar} state=${state} />
+      <${TopBar} state=${state} hathorOpen=${hathorOpen} onHathor=${toggleHathor} />
       <${Banner} state=${state} />
-      ${onFoot ? html`
+      ${hathorOpen ? html`
+        <main>
+          <${HathorView} hathor=${state.hathor} />
+          <aside><div class="panels">
+            <${HathorPanel} hathor=${state.hathor} connection=${connection} onClose=${toggleHathor} />
+          </div></aside>
+        </main>`
+      : onFoot ? html`
         <main>
           <${CharacterViewport} state=${state} onViewReset=${viewReset(connection, state.nav, state.actions)} />
           <${CharacterSidebar} state=${state} onTrigger=${(action) => connection.trigger(action)} />
@@ -53,11 +68,13 @@ function App() {
             : html`<${Viewport} state=${state} vehicle=${vehicle} />`}
           <${Sidebar} state=${state} vehicle=${vehicle} page=${page} choose=${choose} />
         </main>`}
+      <${HathorAlert} alert=${alert} onClose=${closeAlert} />
       <${Toast} feedback=${state.feedback} />
     </div>`;
 }
 
 const PAGE_KEY = 'staros.page';
+const HATHOR_KEY = 'staros.hathorOpen';
 const PAGES = [['ship', 'Vaisseau', 'ship'], ['weapons', 'Armes', 'weapons'], ['nav', 'Nav', 'nav']];
 
 /** Right column: one page at a time, so each control gets room and nothing needs scrolling. */
@@ -116,7 +133,7 @@ function linkLabel(state) {
   }
 }
 
-function TopBar({ state }) {
+function TopBar({ state, hathorOpen, onHathor }) {
   const vehicle = state.snapshot?.vehicle;
   const location = state.snapshot?.pilot?.location ?? [];
   const subtitle = location.length ? location.join(' › ') : vehicle?.manufacturer ?? state.snapshot?.seatName ?? 'En attente de la télémétrie';
@@ -128,6 +145,7 @@ function TopBar({ state }) {
         <p>${subtitle}</p>
       </div>
       <div class="header-right">
+        <${HathorButton} hathor=${state.hathor} open=${hathorOpen} onToggle=${onHathor} />
         <${AfkButton} afk=${state.nav?.afk} mapKey=${state.nav?.settings?.openKey ?? 'F2'} />
         <span class="pill ${color}">● ${label}</span>
       </div>

@@ -15,6 +15,7 @@ mod demo;
 #[cfg(windows)]
 mod desktop;
 mod game;
+mod hathor;
 mod hub;
 mod model;
 mod nav;
@@ -191,6 +192,8 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     let catalog_path = config_path.parent().map(|dir| dir.join(catalog::CATALOG_FILE)).unwrap_or_else(|| catalog::CATALOG_FILE.into());
     let catalog = catalog::Store::load(catalog_path);
     tokio::spawn(nav.clone().afk_loop());
+    let hathor_path = config_path.parent().map(|dir| dir.join(hathor::HATHOR_FILE)).unwrap_or_else(|| hathor::HATHOR_FILE.into());
+    let hathor = hathor::Hathor::load(hathor_path);
     {
         let catalog = catalog.clone();
         tokio::spawn(async move { catalog.refresh().await });
@@ -228,7 +231,7 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     let bridge = Bridge { port, access_code, status, clients: clients.clone(), config_path, source, passphrase_note };
     let models = bridge.models_dir();
     let _ = std::fs::create_dir_all(&models);
-    let app = web::router(hub, nav, catalog, code_rx, models, clients, on_show);
+    let app = web::router(hub, nav, catalog, hathor, code_rx, models, clients, on_show);
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await {
             tracing::error!(%error, "serveur web arrêté");

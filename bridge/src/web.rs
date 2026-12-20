@@ -17,6 +17,9 @@
 //!   {"type":"navCalibrate","id":n,"point":"search"|"result"},
 //!   {"type":"navGoPlace","id":n,"node":"st4"} (a catalog place), {"type":"catalogRefresh","id":n};
 //!   Anti-AFK: {"type":"afkStart","id":n,"minutes":30}, {"type":"afkStop","id":n};
+//!   Hathor tracker (see hathor.rs): {"type":"hathorStep","id":n,"step":0..4,"done":bool},
+//!   {"type":"hathorFire","id":n}, {"type":"hathorReset","id":n},
+//!   {"type":"hathorSettings","id":n,"site":"…","durationMin":120,"respawnMin":45,"warnMin":5};
 //!   each answered by a result.
 
 use std::net::SocketAddr;
@@ -40,6 +43,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::{
     catalog,
+    hathor::Hathor,
     hub::{Command, Hub, TriggerReply},
     nav::{DestinationIn, Nav},
 };
@@ -56,6 +60,7 @@ struct AppState {
     hub: Hub,
     nav: Arc<Nav>,
     catalog: Arc<catalog::Store>,
+    hathor: Arc<Hathor>,
     /// Can change while running ("new code" in the desktop window).
     access_code: watch::Receiver<Arc<str>>,
     models: Arc<PathBuf>,
@@ -69,6 +74,7 @@ pub fn router(
     hub: Hub,
     nav: Arc<Nav>,
     catalog: Arc<catalog::Store>,
+    hathor: Arc<Hathor>,
     access_code: watch::Receiver<Arc<str>>,
     models: PathBuf,
     clients: Arc<AtomicUsize>,
@@ -81,7 +87,7 @@ pub fn router(
         .route("/models/{file}", get(model_file))
         .route("/local/show", post(show))
         .fallback(static_file)
-        .with_state(AppState { hub, nav, catalog, access_code, models: Arc::new(models), clients, on_show })
+        .with_state(AppState { hub, nav, catalog, hathor, access_code, models: Arc::new(models), clients, on_show })
 }
 
 /// From this PC only: another copy of the bridge asks this one to show its window, then quits.
@@ -181,7 +187,7 @@ async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, 
         if authorized {
             state.clients.fetch_add(1, Ordering::Relaxed);
         }
-        client(socket, state.hub, state.nav, state.catalog, authorized).await;
+        client(socket, state.hub, state.nav, state.catalog, state.hathor, authorized).await;
         if authorized {
             state.clients.fetch_sub(1, Ordering::Relaxed);
         }
@@ -217,7 +223,14 @@ fn text(value: serde_json::Value) -> Message {
     Message::Text(value.to_string().into())
 }
 
-async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, catalog: Arc<catalog::Store>, authorized: bool) {
+async fn client(
+    mut socket: WebSocket,
+    mut hub: Hub,
+    nav: Arc<Nav>,
+    catalog: Arc<catalog::Store>,
+    hathor: Arc<Hathor>,
+    authorized: bool,
+) {
     if !authorized {
         let _ = socket.send(text(serde_json::json!({ "type": "auth", "ok": false }))).await;
         let _ = socket.send(Message::Close(None)).await;
@@ -226,6 +239,7 @@ async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, catalog: Arc
     tracing::info!("web app connected");
     let mut nav_state = nav.subscribe();
     let mut catalog_state = catalog.subscribe();
+    let mut hathor_state = hathor.subscribe();
 
     // First messages: current state.
     let hello = [
@@ -235,6 +249,7 @@ async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, catalog: Arc
         snapshot_message(hub.snapshot.borrow_and_update().clone()),
         Message::Text(nav_state.borrow_and_update().as_ref().into()),
         Message::Text(catalog_state.borrow_and_update().as_ref().into()),
+        Message::Text(hathor_state.borrow_and_update().as_ref().into()),
     ];
     for message in hello {
         if socket.send(message).await.is_err() {
@@ -261,6 +276,10 @@ async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, catalog: Arc
                 if changed.is_err() { break; }
                 Message::Text(catalog_state.borrow_and_update().as_ref().into())
             }
+            changed = hathor_state.changed() => {
+                if changed.is_err() { break; }
+                Message::Text(hathor_state.borrow_and_update().as_ref().into())
+            }
             changed = nav_state.changed() => {
                 if changed.is_err() { break; }
                 Message::Text(nav_state.borrow_and_update().as_ref().into())
@@ -271,6 +290,11 @@ async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, catalog: Arc
             incoming = socket.recv() => {
                 match incoming {
                     Some(Ok(Message::Text(body))) => {
+                        if let Ok(message) = serde_json::from_str::<HathorIn>(&body) {
+                            let (id, reply) = hathor_message(&hathor, message);
+                            let _ = replies_tx.send((id, reply)).await;
+                            continue;
+                        }
                         handle(&body, &hub, &nav, &catalog, &replies_tx).await;
                         continue;
                     }
@@ -284,6 +308,28 @@ async fn client(mut socket: WebSocket, mut hub: Hub, nav: Arc<Nav>, catalog: Arc
         }
     }
     tracing::info!("web app disconnected");
+}
+
+/// Hathor tracker messages (see hathor.rs), answered at once by a result.
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum HathorIn {
+    HathorStep { id: u64, step: usize, done: bool },
+    HathorFire { id: u64 },
+    HathorReset { id: u64 },
+    #[serde(rename_all = "camelCase")]
+    HathorSettings { id: u64, site: String, duration_min: u32, respawn_min: u32, warn_min: u32 },
+}
+
+fn hathor_message(hathor: &Hathor, message: HathorIn) -> (u64, TriggerReply) {
+    match message {
+        HathorIn::HathorStep { id, step, done } => (id, hathor.step(step, done)),
+        HathorIn::HathorFire { id } => (id, hathor.fire()),
+        HathorIn::HathorReset { id } => (id, hathor.reset()),
+        HathorIn::HathorSettings { id, site, duration_min, respawn_min, warn_min } => {
+            (id, hathor.settings(site, duration_min, respawn_min, warn_min))
+        }
+    }
 }
 
 fn snapshot_message(json: Option<Arc<str>>) -> Message {
