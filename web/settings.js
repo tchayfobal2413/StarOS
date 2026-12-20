@@ -7,7 +7,7 @@ import htm from 'htm';
 
 import { Icon } from './icons.js';
 import { SPEEDS, POINTS, SetupWizard } from './nav.js';
-import { POWER_SYSTEMS, savePower } from './power.js';
+import { POWER_SYSTEMS, MODELS, ShipLayout, Stepper, savePower } from './power.js';
 
 const html = htm.bind(h);
 
@@ -24,18 +24,18 @@ const saveNav = (connection, nav, patch) => {
 const same = (typed, saved) => typed.replace(/\s/g, '').toUpperCase() === (saved ?? '');
 
 /** A key field saved when it loses the focus, if it changed. */
-function KeyField({ label, hint, value, maxLength = 6, onSave }) {
+function KeyField({ label, hint, value, maxLength = 6, optional = false, onSave }) {
   const [text, setText] = useState(value ?? '');
   useEffect(() => setText(value ?? ''), [value]);
   const commit = () => {
-    if (text.trim() && !same(text, value)) onSave(text.replace(/\s/g, '').toUpperCase());
+    if ((text.trim() || optional) && !same(text, value)) onSave(text.replace(/\s/g, '').toUpperCase());
     else setText(value ?? '');
   };
   return html`
     <label class="row setting">
       <span>${label}${hint && html`<small>${hint}</small>`}</span>
       <input class="key ${maxLength > 6 ? "wide" : ""}" value=${text} maxlength=${maxLength} autocapitalize="characters" spellcheck="false"
-             onInput=${(e) => setText(e.target.value)} onChange=${commit} />
+             placeholder=${optional ? '—' : ''} onInput=${(e) => setText(e.target.value)} onChange=${commit} />
     </label>`;
 }
 
@@ -49,7 +49,10 @@ export function SettingsPage({ connection, state }) {
   const calibrated = POINTS.every((id) => nav.calibrated[id]);
   const s = nav.settings;
   const p = power?.settings ?? null;
-  const setPower = (patch) => savePower(connection, { ...p, ...patch });
+  const setPower = (patch) => {
+    const { ships, ...rest } = p; // the ships are saved one by one (powerShip)
+    return savePower(connection, { ...rest, ...patch });
+  };
 
   return html`
     <section class="panel">
@@ -62,7 +65,10 @@ export function SettingsPage({ connection, state }) {
                    maxLength=${16} onSave=${(v) => saveNav(connection, nav, { viewKey: v })} />
       ${p && POWER_SYSTEMS.map(([, label], i) => html`
         <${KeyField} label=${`Énergie : ${label.toLowerCase()} +`} value=${p.keys[i]}
-                     onSave=${(v) => { const keys = [...p.keys]; keys[i] = v; setPower({ keys }); }} />`)}
+                     onSave=${(v) => { const keys = [...p.keys]; keys[i] = v; setPower({ keys }); }} />
+        <${KeyField} label=${`Énergie : ${label.toLowerCase()} −`} hint="À associer dans le jeu ; vide = réinitialiser puis remonter"
+                     value=${p.downKeys[i]} optional=${true}
+                     onSave=${(v) => { const downKeys = [...p.downKeys]; downKeys[i] = v; setPower({ downKeys }); }} />`)}
       ${p && html`<${KeyField} label="Énergie : réinitialiser" value=${p.resetKey} onSave=${(v) => setPower({ resetKey: v })} />`}
     </section>
 
@@ -93,7 +99,7 @@ export function SettingsPage({ connection, state }) {
       <p class="muted small">Star Citizen doit être au premier plan sur le PC ; la macro s'arrête si une autre fenêtre prend la main. Si un clic tombe à côté, relance l'assistant ou ralentis la macro.</p>
     </section>
 
-    ${p && html`<${PowerTuning} settings=${p} save=${setPower} />`}
+    ${p && html`<${PowerTuning} settings=${p} save=${setPower} connection=${connection} />`}
     ${nav.afk && html`<${AfkSettings} afk=${nav.afk} mapKey=${s.openKey} connection=${connection} />`}
 
     <section class="panel">
@@ -105,30 +111,55 @@ export function SettingsPage({ connection, state }) {
     ${wizard && html`<${SetupWizard} nav=${nav} connection=${connection} onClose=${() => setWizard(false)} />`}`;
 }
 
-/** How the power estimate follows the keys: model and levels. The keys are with the other shortcuts. */
-function PowerTuning({ settings: p, save }) {
-  const number = (label, field, min, max) => html`
-    <label class="pw-field"><span>${label}</span>
-      <input type="number" inputmode="numeric" min=${min} max=${max} value=${p[field]}
-             onChange=${(e) => save({ [field]: Math.max(min, Math.min(max, parseInt(e.target.value, 10) || min)) })} />
-    </label>`;
+/** How the power estimate follows the keys: base level, pause, defaults and each configured ship. */
+function PowerTuning({ settings: p, save, connection }) {
+  const ships = Object.entries(p.ships ?? {});
   return html`
     <section class="panel">
       <h2>Répartition d'énergie</h2>
-      <div class="pw-field">
-        <span>Quand un système monte</span>
-        <div class="segmented two">
-          <button class="mode ${p.model === 'triangle' ? 'on' : ''}" onClick=${() => save({ model: 'triangle' })}>Prend aux autres</button>
-          <button class="mode ${p.model === 'independent' ? 'on' : ''}" onClick=${() => save({ model: 'independent' })}>Indépendant</button>
+      <div class="row setting">
+        <span>Niveau après réinitialisation<small>Et à l'allumage du vaisseau</small></span>
+        <${Stepper} label="Niveau de base" value=${p.base} min=${0} max=${10} onChange=${(base) => save({ base })} />
+      </div>
+      <div class="row setting">
+        <span>Pause entre deux touches<small>Augmente si le jeu en rate</small></span>
+        <${Stepper} label="Pause (×20 ms)" value=${Math.round(p.intervalMs / 20)} min=${2} max=${50}
+                    onChange=${(v) => save({ intervalMs: v * 20 })} />
+      </div>
+      <p class="muted small">Pause : ${p.intervalMs} ms.</p>
+      <h3 class="pw-sub">Vaisseaux configurés</h3>
+      ${ships.length === 0
+        ? html`<p class="muted small">Aucun pour l'instant : la configuration s'ouvre la première fois que tu pilotes un vaisseau.</p>`
+        : ships.map(([id, ship]) => html`<${ShipRow} key=${id} id=${id} ship=${ship} connection=${connection} />`)}
+      <details class="more">
+        <summary>Vaisseau non configuré (valeurs par défaut)</summary>
+        <div class="row setting">
+          <span>Slots par système</span>
+          <${Stepper} label="Slots par défaut" value=${p.max} min=${1} max=${10} onChange=${(max) => save({ max })} />
         </div>
-      </div>
-      <div class="pw-keys">
-        ${number('Niveau de base', 'base', 0, 10)}
-        ${number('Niveau max', 'max', 1, 10)}
-        ${number('Pause (ms)', 'intervalMs', 40, 1000)}
-      </div>
-      <p class="muted small">« Prend aux autres » si monter les armes baisse moteurs et boucliers dans ton vaisseau, sinon « Indépendant ». Le niveau de base est celui après un appui sur ${p.resetKey} ou à l'allumage.</p>
+        <div class="segmented two">
+          ${MODELS.map(([id, label]) => html`
+            <button class="mode ${p.model === id ? 'on' : ''}" onClick=${() => save({ model: id })}>${label}</button>`)}
+        </div>
+      </details>
     </section>`;
+}
+
+/** One configured ship: its slots and model, editable, or forgotten (asked again next flight). */
+function ShipRow({ id, ship, connection }) {
+  const [open, setOpen] = useState(false);
+  const update = (layout) => connection.request('powerShip', { ship: id, name: ship.name, ...layout });
+  return html`
+    <div class="pw-shiprow">
+      <button class="row setting pw-shiphead" onClick=${() => setOpen(!open)} aria-expanded=${open}>
+        <span>${ship.name}</span><b>${ship.max.join(' / ')} ${open ? '▴' : '▾'}</b>
+      </button>
+      ${open && html`
+        <${ShipLayout} max=${ship.max} model=${ship.model} onChange=${update} />
+        <button class="mode wide" onClick=${() => connection.request('powerShipForget', { ship: id }, `${ship.name} oublié`)}>
+          Oublier ce vaisseau (redemandé au prochain vol)
+        </button>`}
+    </div>`;
 }
 
 /** Anti-AFK: every 2 minutes the bridge opens and closes the mobiGlas, for the chosen time. */

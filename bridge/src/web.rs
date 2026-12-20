@@ -23,7 +23,9 @@
 //!   each answered by a result.
 //!   Power distribution (see power.rs): {"type":"powerRaise","id":n,"system":"weapons"|"thrusters"|"shields"},
 //!   {"type":"powerReset","id":n}, {"type":"powerLevel","id":n,"system":...,"level":n},
-//!   {"type":"powerPreset","id":n,"system":...|null}, {"type":"powerSettings","id":n,"settings":{...}};
+//!   {"type":"powerPreset","id":n,"system":...|null}, {"type":"powerSettings","id":n,"settings":{...}},
+//!   {"type":"powerLower","id":n,"system":...}, {"type":"powerShip","id":n,"ship":"<class name>","name":"...",
+//!   "max":[w,t,s],"model":"triangle"|"independent"}, {"type":"powerShipForget","id":n,"ship":"..."};
 //!   each answered by a result. The estimated levels come as {"type":"power","data":...}.
 //! - server → app: {"type":"app","data":{"version":"0.2.28","update":"0.2.29"|null}} at connection
 //!   and when the desktop app finds a newer version.
@@ -50,7 +52,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use crate::{
     catalog,
     hathor::Hathor,
-    power::{Power, Settings as PowerSettings},
+    power::{Model as PowerModel, Power, Settings as PowerSettings},
     hub::{Command, Hub, TriggerReply},
     nav::{DestinationIn, Nav},
 };
@@ -370,6 +372,9 @@ fn hathor_message(hathor: &Hathor, message: HathorIn) -> (u64, TriggerReply) {
 #[serde(tag = "type", rename_all = "camelCase")]
 enum PowerIn {
     PowerRaise { id: u64, system: String },
+    PowerLower { id: u64, system: String },
+    PowerShip { id: u64, ship: String, name: String, max: [u8; 3], model: PowerModel },
+    PowerShipForget { id: u64, ship: String },
     PowerReset { id: u64 },
     PowerLevel { id: u64, system: String, level: u8 },
     PowerPreset { id: u64, system: Option<String> },
@@ -379,6 +384,9 @@ enum PowerIn {
 async fn power_message(power: &Arc<Power>, message: PowerIn) -> (u64, TriggerReply) {
     match message {
         PowerIn::PowerRaise { id, system } => (id, power.raise(&system).await),
+        PowerIn::PowerLower { id, system } => (id, power.lower(&system).await),
+        PowerIn::PowerShip { id, ship, name, max, model } => (id, power.save_ship(&ship, &name, max, model)),
+        PowerIn::PowerShipForget { id, ship } => (id, power.forget_ship(&ship)),
         PowerIn::PowerReset { id } => (id, power.reset().await),
         PowerIn::PowerLevel { id, system, level } => (id, power.set_level(&system, level).await),
         PowerIn::PowerPreset { id, system } => (id, power.preset(system.as_deref()).await),

@@ -8,9 +8,17 @@
 //! - each raise adds one point to its system; in the `triangle` model the total stays the same
 //!   and the point is taken from the fullest other system, in the `independent` model it isn't.
 //!
+//! Going down uses the game's "Lower power" keys when the player bound them (none by default);
+//! without one, the bridge resets and raises again up to the level asked.
+//!
+//! Ships differ in slots per system and in how the systems share power, so each ship the player
+//! flies is configured once (from the iPad) and kept by its class name; a ship not configured yet
+//! uses the defaults.
+//!
 //! Changing the power with the keyboard in game puts the estimate out of step: "Synchroniser"
 //! (F8) brings both back to the same known state. Settings are saved in `staros-power.json`.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -37,25 +45,67 @@ pub enum Model {
 pub struct Settings {
     /// Keys of "Raise power to" weapons, thrusters, shields.
     pub keys: [String; 3],
+    /// Keys of "Lower power to" weapons, thrusters, shields; empty when not bound in the game.
+    pub down_keys: [String; 3],
     pub reset_key: String,
+    /// For a ship not configured yet.
     pub model: Model,
-    /// Level of each system after a reset.
+    /// Level of each system after a reset (at most its slots).
     pub base: u8,
-    /// Highest level of one system.
+    /// Slots of each system, for a ship not configured yet.
     pub max: u8,
     /// Pause between two key presses, in milliseconds.
     pub interval_ms: u64,
+    /// Each configured ship, by the game's class name.
+    pub ships: BTreeMap<String, ShipPower>,
+}
+
+/// One ship's power layout, set once by the player.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ShipPower {
+    /// The name shown in the app.
+    pub name: String,
+    /// Slots of weapons, thrusters, shields.
+    pub max: [u8; 3],
+    pub model: Model,
+}
+
+/// What the estimate works with: the ship's layout (or the defaults) and the base level.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Scale {
+    pub max: [u8; 3],
+    pub model: Model,
+    pub base: u8,
+}
+
+impl Scale {
+    pub fn base_levels(&self) -> Levels {
+        [0, 1, 2].map(|i| self.base.min(self.max[i]))
+    }
+}
+
+impl Settings {
+    /// The layout of a ship, or the defaults when it isn't configured.
+    pub fn scale(&self, ship: Option<&str>) -> Scale {
+        match ship.and_then(|id| self.ships.get(id)) {
+            Some(p) => Scale { max: p.max, model: p.model, base: self.base },
+            None => Scale { max: [self.max; 3], model: self.model, base: self.base },
+        }
+    }
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             keys: ["F5".into(), "F6".into(), "F7".into()],
+            down_keys: Default::default(),
             reset_key: "F8".into(),
             model: Model::Triangle,
             base: 1,
             max: 3,
             interval_ms: 120,
+            ships: BTreeMap::new(),
         }
     }
 }
@@ -63,9 +113,9 @@ impl Default for Settings {
 pub type Levels = [u8; 3];
 
 /// One raise of system `i`, as the game would do it in this model.
-pub fn raise(levels: Levels, i: usize, s: &Settings) -> Levels {
+pub fn raise(levels: Levels, i: usize, s: &Scale) -> Levels {
     let mut next = levels;
-    if next[i] >= s.max {
+    if next[i] >= s.max[i] {
         return levels;
     }
     match s.model {
@@ -83,21 +133,48 @@ pub fn raise(levels: Levels, i: usize, s: &Settings) -> Levels {
     next
 }
 
-/// A press to send: a raise of one system, or a reset.
+/// One "lower" of system `i`. In the `triangle` model the point goes to the emptiest other
+/// system that has room (the total stays the same); in the `independent` model it is freed.
+pub fn lower(levels: Levels, i: usize, s: &Scale) -> Levels {
+    let mut next = levels;
+    if next[i] == 0 {
+        return levels;
+    }
+    next[i] -= 1;
+    if s.model == Model::Triangle {
+        if let Some(j) = (0..3).filter(|&j| j != i && next[j] < s.max[j]).min_by_key(|&j| (next[j], j)) {
+            next[j] += 1;
+        }
+    }
+    next
+}
+
+/// A press to send: a raise or a lower of one system, or a reset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
     Raise(usize),
+    Lower(usize),
     Reset,
 }
 
 /// The presses that take system `i` to `level`, from `levels`, and the levels they lead to.
-/// Raising is tried first; going down needs a reset, then raises.
-pub fn plan_level(levels: Levels, i: usize, level: u8, s: &Settings) -> Option<(Vec<Press>, Levels)> {
-    let level = level.min(s.max);
+/// Up: raises. Down: the lower key when the game has one bound (`can_lower`), else a reset, then
+/// raises.
+pub fn plan_level(levels: Levels, i: usize, level: u8, s: &Scale, can_lower: bool) -> Option<(Vec<Press>, Levels)> {
+    let level = level.min(s.max[i]);
+    if level < levels[i] && can_lower {
+        let mut now = levels;
+        let mut presses = Vec::new();
+        while now[i] > level {
+            now = lower(now, i, s);
+            presses.push(Press::Lower(i));
+        }
+        return Some((presses, now));
+    }
     let climb = |start: Levels, presses: &mut Vec<Press>| -> Levels {
         let mut now = start;
         // Up: raise the system itself. Down (below the base, triangle only): raise the others.
-        for _ in 0..(3 * s.max as usize + 3) {
+        for _ in 0..(s.max.iter().map(|&m| m as usize).sum::<usize>() + 3) {
             if now[i] == level {
                 break;
             }
@@ -123,13 +200,13 @@ pub fn plan_level(levels: Levels, i: usize, level: u8, s: &Settings) -> Option<(
         }
     }
     let mut presses = vec![Press::Reset];
-    let end = climb([s.base.min(s.max); 3], &mut presses);
+    let end = climb(s.base_levels(), &mut presses);
     (end[i] == level).then_some((presses, end))
 }
 
 /// A preset: reset, then (when given) everything into one system.
-pub fn plan_preset(system: Option<usize>, s: &Settings) -> (Vec<Press>, Levels) {
-    let mut levels = [s.base.min(s.max); 3];
+pub fn plan_preset(system: Option<usize>, s: &Scale) -> (Vec<Press>, Levels) {
+    let mut levels = s.base_levels();
     let mut presses = vec![Press::Reset];
     if let Some(i) = system {
         loop {
@@ -153,6 +230,14 @@ struct State {
     levels: Levels,
     /// False until a reset or a power-on gave a known state.
     synced: bool,
+    /// The ship the player flies: class name and name shown.
+    ship: Option<(String, String)>,
+}
+
+impl State {
+    fn scale(&self) -> Scale {
+        self.settings.scale(self.ship.as_ref().map(|(id, _)| id.as_str()))
+    }
 }
 
 pub struct Power {
@@ -166,11 +251,11 @@ impl Power {
     pub fn load(path: PathBuf, nav: Arc<Nav>) -> Arc<Self> {
         let settings: Settings =
             std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        let levels = [settings.base.min(settings.max); 3];
+        let levels = settings.scale(None).base_levels();
         let power = Arc::new(Self {
             path,
             nav,
-            state: Mutex::new(State { settings, levels, synced: false }),
+            state: Mutex::new(State { settings, levels, synced: false, ship: None }),
             status: watch::channel(Arc::from("")).0,
         });
         power.publish();
@@ -184,11 +269,20 @@ impl Power {
 
     fn publish(&self) {
         let state = self.state.lock().unwrap();
+        let scale = state.scale();
+        let ship = state.ship.as_ref().map(|(id, name)| serde_json::json!({
+            "id": id,
+            "name": name,
+            "configured": state.settings.ships.contains_key(id),
+        }));
         let message = serde_json::json!({
             "type": "power",
             "data": {
                 "levels": state.levels,
                 "synced": state.synced,
+                "max": scale.max,
+                "model": scale.model,
+                "ship": ship,
                 "settings": state.settings,
             }
         });
@@ -199,10 +293,61 @@ impl Power {
     pub fn powered_on(&self) {
         {
             let mut state = self.state.lock().unwrap();
-            state.levels = [state.settings.base.min(state.settings.max); 3];
+            state.levels = state.scale().base_levels();
             state.synced = true;
         }
         self.publish();
+    }
+
+    /// The ship the player flies changed (None: out of the pilot seat).
+    pub fn set_ship(&self, ship: Option<(String, String)>) {
+        {
+            let mut state = self.state.lock().unwrap();
+            if state.ship.as_ref().map(|s| &s.0) == ship.as_ref().map(|s| &s.0) {
+                return;
+            }
+            state.ship = ship;
+            state.levels = state.scale().base_levels();
+            state.synced = false;
+        }
+        self.publish();
+    }
+
+    /// Saves the layout of one ship (from the setup dialog or the settings).
+    pub fn save_ship(&self, id: &str, name: &str, max: [u8; 3], model: Model) -> TriggerReply {
+        let id = id.trim();
+        if id.is_empty() || id.len() > 96 || name.chars().count() > 64 {
+            return TriggerReply::new("notAllowed", "Vaisseau inconnu");
+        }
+        let max = max.map(|m| m.clamp(1, 10));
+        self.change(|state| {
+            state.settings.ships.insert(id.to_owned(), ShipPower { name: name.trim().to_owned(), max, model });
+        })
+    }
+
+    pub fn forget_ship(&self, id: &str) -> TriggerReply {
+        self.change(|state| {
+            state.settings.ships.remove(id);
+        })
+    }
+
+    /// Applies a change to the settings, restarts the estimate if the current layout changed, saves.
+    fn change(&self, edit: impl FnOnce(&mut State)) -> TriggerReply {
+        let text = {
+            let mut state = self.state.lock().unwrap();
+            let before = state.scale();
+            edit(&mut state);
+            if state.scale() != before {
+                state.levels = state.scale().base_levels();
+                state.synced = false;
+            }
+            serde_json::to_string_pretty(&state.settings).unwrap_or_default()
+        };
+        self.publish();
+        match std::fs::write(&self.path, text) {
+            Ok(()) => TriggerReply::new("ok", ""),
+            Err(e) => TriggerReply::new("error", format!("Impossible d'enregistrer {} : {e}", self.path.display())),
+        }
     }
 
     async fn send(self: &Arc<Self>, presses: Vec<Press>, levels: Levels) -> TriggerReply {
@@ -220,6 +365,7 @@ impl Power {
                 }
                 let vk = match press {
                     Press::Raise(i) => key(&s.keys[*i]),
+                    Press::Lower(i) => key(&s.down_keys[*i]),
                     Press::Reset => key(&s.reset_key),
                 };
                 match vk {
@@ -247,17 +393,38 @@ impl Power {
         let Some(i) = system_index(system) else { return TriggerReply::new("notAllowed", "Système inconnu") };
         let (presses, levels) = {
             let state = self.state.lock().unwrap();
-            let next = raise(state.levels, i, &state.settings);
+            let next = raise(state.levels, i, &state.scale());
             // Pressed anyway when the estimate says it's full: the game decides.
             (vec![Press::Raise(i)], next)
         };
         self.send(presses, levels).await
     }
 
+    /// One point less: the game's lower key, or a reset and raises without one.
+    pub async fn lower(self: &Arc<Self>, system: &str) -> TriggerReply {
+        let Some(i) = system_index(system) else { return TriggerReply::new("notAllowed", "Système inconnu") };
+        let planned = {
+            let state = self.state.lock().unwrap();
+            let scale = state.scale();
+            if !state.settings.down_keys[i].trim().is_empty() {
+                // Pressed anyway when the estimate says it's empty: the game decides.
+                Some((vec![Press::Lower(i)], lower(state.levels, i, &scale)))
+            } else if state.levels[i] == 0 {
+                None
+            } else {
+                plan_level(state.levels, i, state.levels[i] - 1, &scale, false)
+            }
+        };
+        match planned {
+            Some((presses, levels)) => self.send(presses, levels).await,
+            None => TriggerReply::new("notAllowed", "Ce niveau n'est pas atteignable : renseigne la touche « diminuer » dans les réglages"),
+        }
+    }
+
     pub async fn reset(self: &Arc<Self>) -> TriggerReply {
         let levels = {
             let state = self.state.lock().unwrap();
-            [state.settings.base.min(state.settings.max); 3]
+            state.scale().base_levels()
         };
         self.send(vec![Press::Reset], levels).await
     }
@@ -266,7 +433,8 @@ impl Power {
         let Some(i) = system_index(system) else { return TriggerReply::new("notAllowed", "Système inconnu") };
         let planned = {
             let state = self.state.lock().unwrap();
-            plan_level(state.levels, i, level, &state.settings)
+            let can_lower = !state.settings.down_keys[i].trim().is_empty();
+            plan_level(state.levels, i, level, &state.scale(), can_lower)
         };
         match planned {
             Some((presses, levels)) => self.send(presses, levels).await,
@@ -284,40 +452,48 @@ impl Power {
         };
         let (presses, levels) = {
             let state = self.state.lock().unwrap();
-            plan_preset(i, &state.settings)
+            plan_preset(i, &state.scale())
         };
         self.send(presses, levels).await
     }
 
+    /// Saves the keys and defaults from the settings page. The ships are kept as they are (they
+    /// change through `save_ship` and `forget_ship`).
     pub fn save_settings(&self, settings: Settings) -> TriggerReply {
         for key in settings.keys.iter().chain([&settings.reset_key]) {
             if virtual_key(key).is_none() {
                 return TriggerReply::new("notAllowed", format!("Touche inconnue : « {key} » (ex. F5)"));
             }
         }
+        for key in &settings.down_keys {
+            if !key.trim().is_empty() && virtual_key(key).is_none() {
+                return TriggerReply::new("notAllowed", format!("Touche inconnue : « {key} » (ex. F5, ou vide)"));
+            }
+        }
         let mut settings = settings;
-        for key in settings.keys.iter_mut().chain([&mut settings.reset_key]) {
+        for key in settings.keys.iter_mut().chain(settings.down_keys.iter_mut()).chain([&mut settings.reset_key]) {
             *key = key.trim().to_ascii_uppercase();
         }
         settings.max = settings.max.clamp(1, 10);
-        settings.base = settings.base.min(settings.max);
+        settings.base = settings.base.min(10);
         settings.interval_ms = settings.interval_ms.clamp(40, 1000);
-        let text = serde_json::to_string_pretty(&settings).unwrap_or_default();
-        {
-            let mut state = self.state.lock().unwrap();
-            let changed_scale = state.settings.base != settings.base || state.settings.max != settings.max;
+        self.change(|state| {
+            settings.ships = std::mem::take(&mut state.settings.ships);
             state.settings = settings;
-            if changed_scale {
-                state.levels = [state.settings.base; 3];
-                state.synced = false;
-            }
-        }
-        self.publish();
-        match std::fs::write(&self.path, text) {
-            Ok(()) => TriggerReply::new("ok", ""),
-            Err(e) => TriggerReply::new("error", format!("Impossible d'enregistrer {} : {e}", self.path.display())),
-        }
+        })
     }
+}
+
+/// The ship at the player's controls in a snapshot message: class name (or name) and name.
+/// The game sends the vehicle only while the player sits at its controls.
+pub fn piloted_ship(snapshot: &str) -> Option<(String, String)> {
+    let value: serde_json::Value = serde_json::from_str(snapshot).ok()?;
+    // The hub's message wraps the snapshot in {"type":"snapshot","data":...}.
+    let vehicle = value.get("data").unwrap_or(&value).get("vehicle")?;
+    let name = vehicle.get("name")?.as_str()?.trim().to_owned();
+    let class = vehicle.get("className").and_then(|c| c.as_str()).unwrap_or_default().trim().to_owned();
+    let id = if class.is_empty() { name.clone() } else { class };
+    (!id.is_empty()).then_some((id, name))
 }
 
 /// Whether the ship's power plants are on, in a snapshot message, without parsing it all.
@@ -337,12 +513,12 @@ pub fn powerplants(snapshot: &str) -> Option<bool> {
 mod tests {
     use super::*;
 
-    fn tri() -> Settings {
-        Settings::default()
+    fn tri() -> Scale {
+        Settings::default().scale(None)
     }
 
-    fn ind() -> Settings {
-        Settings { model: Model::Independent, ..Settings::default() }
+    fn ind() -> Scale {
+        Scale { model: Model::Independent, ..tri() }
     }
 
     #[test]
@@ -364,19 +540,39 @@ mod tests {
     }
 
     #[test]
+    fn each_system_has_its_slots() {
+        let s = Scale { max: [4, 3, 2], model: Model::Independent, base: 1 };
+        assert_eq!(raise([3, 1, 1], 0, &s), [4, 1, 1]);
+        assert_eq!(raise([4, 1, 2], 2, &s), [4, 1, 2], "shields full at 2");
+        assert_eq!(Scale { base: 3, ..s }.base_levels(), [3, 3, 2]);
+    }
+
+    #[test]
+    fn lowers() {
+        assert_eq!(lower([1, 1, 1], 1, &ind()), [1, 0, 1]);
+        assert_eq!(lower([1, 0, 1], 1, &ind()), [1, 0, 1], "already empty");
+        // Triangle: the point goes to the emptiest other system.
+        assert_eq!(lower([3, 0, 0], 0, &tri()), [2, 1, 0]);
+        // With a lower key: presses of it only.
+        let (p, end) = plan_level([3, 0, 0], 0, 1, &ind(), true).unwrap();
+        assert_eq!(p, vec![Press::Lower(0), Press::Lower(0)]);
+        assert_eq!(end, [1, 0, 0]);
+    }
+
+    #[test]
     fn plans_levels() {
         let s = tri();
         // Up from the current state: raises only.
-        let (p, end) = plan_level([1, 1, 1], 0, 3, &s).unwrap();
+        let (p, end) = plan_level([1, 1, 1], 0, 3, &s, false).unwrap();
         assert_eq!(p, vec![Press::Raise(0), Press::Raise(0)]);
         assert_eq!(end, [3, 0, 0]);
-        // Down: reset, then the others take the points.
-        let (p, end) = plan_level([3, 0, 0], 0, 0, &s).unwrap();
+        // Down without a lower key: reset, then the others take the points.
+        let (p, end) = plan_level([3, 0, 0], 0, 0, &s, false).unwrap();
         assert_eq!(p[0], Press::Reset);
         assert_eq!(end[0], 0);
-        // Independent: below the base is out of reach.
-        assert!(plan_level([1, 1, 1], 1, 0, &ind()).is_none());
-        let (p, end) = plan_level([1, 3, 1], 1, 2, &ind()).unwrap();
+        // Independent: below the base is out of reach without a lower key.
+        assert!(plan_level([1, 1, 1], 1, 0, &ind(), false).is_none());
+        let (p, end) = plan_level([1, 3, 1], 1, 2, &ind(), false).unwrap();
         assert_eq!(p, vec![Press::Reset, Press::Raise(1)]);
         assert_eq!(end, [1, 2, 1]);
     }
@@ -387,6 +583,39 @@ mod tests {
         assert_eq!(p, vec![Press::Reset, Press::Raise(2), Press::Raise(2)]);
         assert_eq!(end, [0, 0, 3]);
         assert_eq!(plan_preset(None, &tri()), (vec![Press::Reset], [1, 1, 1]));
+    }
+
+    #[test]
+    fn ships_keep_their_layout() {
+        let dir = std::env::temp_dir().join(format!("staros-power-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(POWER_FILE);
+        let nav = Nav::load(dir.join("nav.json"), crate::nav::Driver::Simulated);
+        let power = Power::load(path.clone(), nav);
+        power.set_ship(Some(("ANVL_Asgard".into(), "Anvil Asgard".into())));
+        assert!(power.subscribe().borrow().contains(r#""configured":false"#));
+        assert_eq!(power.save_ship("ANVL_Asgard", "Anvil Asgard", [4, 3, 2], Model::Independent).outcome, "ok");
+        let text = power.subscribe().borrow().to_string();
+        assert!(text.contains(r#""configured":true"#) && text.contains(r#""max":[4,3,2]"#), "{text}");
+        // The settings page doesn't touch the ships.
+        assert_eq!(power.save_settings(Settings { max: 5, ..Settings::default() }).outcome, "ok");
+        let saved: Settings = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved.ships["ANVL_Asgard"].max, [4, 3, 2]);
+        assert_eq!(saved.max, 5);
+        power.set_ship(Some(("AEGS_Gladius".into(), "Aegis Gladius".into())));
+        assert!(power.subscribe().borrow().contains(r#""max":[5,5,5]"#));
+        assert_eq!(power.forget_ship("ANVL_Asgard").outcome, "ok");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn finds_the_piloted_ship() {
+        let ship = piloted_ship(r#"{"vehicle":{"name":"Anvil Asgard","className":"ANVL_Asgard"}}"#);
+        assert_eq!(ship, Some(("ANVL_Asgard".into(), "Anvil Asgard".into())));
+        assert_eq!(piloted_ship(r#"{"vehicle":null,"pilot":{}}"#), None);
+        let wrapped = r#"{"type":"snapshot","data":{"vehicle":{"name":"Anvil Asgard","className":"ANVL_Asgard"}}}"#;
+        assert_eq!(piloted_ship(wrapped).unwrap().0, "ANVL_Asgard");
+        assert_eq!(piloted_ship(r#"{"vehicle":{"name":"Gladius","className":""}}"#), Some(("Gladius".into(), "Gladius".into())));
     }
 
     #[test]

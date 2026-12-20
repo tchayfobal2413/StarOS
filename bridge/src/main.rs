@@ -200,13 +200,19 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     let power_path = config_path.parent().map(|dir| dir.join(power::POWER_FILE)).unwrap_or_else(|| power::POWER_FILE.into());
     let power = power::Power::load(power_path, nav.clone());
     {
-        // Ship powered on: the power distribution starts again from its base level.
+        // Ship flown and powered on: the power distribution follows its layout, from its base level.
         let power = power.clone();
         let mut snapshots = hub.snapshot.clone();
         tokio::spawn(async move {
             let mut was = None;
             while snapshots.changed().await.is_ok() {
-                let now = snapshots.borrow_and_update().as_deref().and_then(power::powerplants);
+                let (now, ship) = {
+                    let snapshot = snapshots.borrow_and_update();
+                    let text = snapshot.as_deref();
+                    (text.and_then(power::powerplants), text.and_then(power::piloted_ship))
+                };
+                // The ship the player flies: each one has its own power layout.
+                power.set_ship(ship);
                 if now == Some(true) && was != Some(true) {
                     power.powered_on();
                 }
