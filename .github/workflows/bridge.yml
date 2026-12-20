@@ -9,6 +9,8 @@ on:
 jobs:
   windows:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: arduino/setup-protoc@v3
@@ -18,6 +20,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: bridge
+      # Each build gets its own version: major.minor from Cargo.toml, then the run number. The app
+      # compares it with the latest release to offer updates.
+      - name: Version
+        shell: pwsh
+        run: |
+          $base = (Select-String -Path bridge/Cargo.toml -Pattern '^version = "(\d+)\.(\d+)\.').Matches[0]
+          $version = "$($base.Groups[1].Value).$($base.Groups[2].Value).$env:GITHUB_RUN_NUMBER"
+          (Get-Content bridge/Cargo.toml) -replace '^version = ".*"', "version = `"$version`"" | Set-Content bridge/Cargo.toml
+          "STAROS_VERSION=$version" >> $env:GITHUB_ENV
       - name: Build
         working-directory: bridge
         run: cargo build --release
@@ -26,8 +37,7 @@ jobs:
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          $version = (Select-String -Path bridge/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
-          & $iscc "/DAppVersion=$version" installer\staros.iss
+          & $iscc "/DAppVersion=$env:STAROS_VERSION" installer\staros.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
@@ -39,3 +49,11 @@ jobs:
           name: staros-bridge-windows
           path: bridge/target/release/staros-bridge.exe
           if-no-files-found: error
+      # PROD only: publish the installer as a release, where the app looks for updates.
+      - name: Release
+        if: github.ref == 'refs/heads/PROD'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$env:STAROS_VERSION" "installer/output/StarOS-Setup-$env:STAROS_VERSION.exe" --target $env:GITHUB_SHA --title "StarOS $env:STAROS_VERSION" --notes "Build de PROD ($env:GITHUB_SHA). Projet non officiel, non affilié à Cloud Imperium Games."

@@ -34,11 +34,14 @@ tao = "0.38"
 wry = "0.58"
 tray-icon = "0.28"
 winreg = "0.56"
+# Updates: asks GitHub for the latest release and downloads the installer.
+ureq = { version = "3", default-features = false, features = ["json", "native-tls-no-default"] }
 # Star Map macro (src/nav.rs): keyboard and mouse input to the game window; console for --console.
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_System_Console",
+    "Win32_UI_Shell",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
