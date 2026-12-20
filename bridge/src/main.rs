@@ -17,6 +17,8 @@ mod game;
 mod hub;
 mod model;
 mod nav;
+#[cfg(windows)]
+mod update;
 mod web;
 
 use std::{

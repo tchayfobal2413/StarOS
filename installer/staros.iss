@@ -68,6 +68,8 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""S
 ; VPNs, not a domain network.
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ""$i = (Find-NetRoute -RemoteIPAddress 192.0.2.1 -ErrorAction SilentlyContinue | Select-Object -First 1).InterfaceIndex; if ($i) {{ Get-NetConnectionProfile -InterfaceIndex $i -ErrorAction SilentlyContinue | Where-Object NetworkCategory -eq 'Public' | Set-NetConnectionProfile -NetworkCategory Private }"""; Flags: runhidden waituntilterminated; Tasks: privatenetwork; StatusMsg: "Passage du réseau local en réseau privé…"
 Filename: "{app}\{#AppExe}"; Description: "Lancer StarOS"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; Update from the app (silent install): start StarOS again, in the notification area.
+Filename: "{app}\{#AppExe}"; Parameters: "--background"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /im {#AppExe}"; Flags: runhidden waituntilterminated; RunOnceId: "StopStarOS"

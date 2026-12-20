@@ -42,6 +42,8 @@ enum UserEvent {
     Refresh,
     /// Another copy was started: bring the window up.
     Show,
+    /// The update installer is running: stop so it can replace the program.
+    Exit,
 }
 
 /// Commands from the page.
@@ -56,7 +58,9 @@ enum PageCommand {
     OpenLog,
     Autostart { on: bool },
     #[serde(rename_all = "camelCase")]
-    SaveSettings { port: u16, passphrase: String, game_folder: String },
+    SaveSettings { port: u16, passphrase: String, game_folder: String, github_token: String },
+    CheckUpdate,
+    Update,
     Restart,
     Quit,
 }
@@ -128,7 +132,21 @@ pub fn main(args: Args) {
         let _ = menu_proxy.send_event(UserEvent::Menu(event));
     })));
 
-    let mut app = App { bridge, error, log_path, window, webview, _web_context: web_context, tray: None, restart_needed: false, args };
+    let mut app = App {
+        bridge,
+        error,
+        log_path,
+        window,
+        webview,
+        _web_context: web_context,
+        tray: None,
+        restart_needed: false,
+        args,
+        update: Default::default(),
+        proxy: proxy.clone(),
+    };
+    // Look for a newer version once at start; installing waits for the player's click.
+    app.check_update();
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
@@ -137,6 +155,7 @@ pub fn main(args: Args) {
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => app.window.set_visible(false),
             Event::UserEvent(UserEvent::Show) => app.show(),
             Event::UserEvent(UserEvent::Refresh) => app.refresh(),
+            Event::UserEvent(UserEvent::Exit) => *control_flow = ControlFlow::Exit,
             Event::UserEvent(UserEvent::Tray(TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
@@ -200,6 +219,8 @@ struct App {
     /// Settings saved: they apply after a restart.
     restart_needed: bool,
     args: Args,
+    update: crate::update::Shared,
+    proxy: EventLoopProxy<UserEvent>,
 }
 
 impl App {
@@ -216,6 +237,59 @@ impl App {
             .map(|b| b.config_path.clone())
             .or_else(|| self.args.config.clone())
             .unwrap_or_else(crate::config::default_config_path)
+    }
+
+    fn set_update(&self, state: crate::update::State) {
+        if let Ok(mut update) = self.update.lock() {
+            *update = state;
+        }
+    }
+
+    /// Asks GitHub for the latest version, in the background.
+    fn check_update(&self) {
+        use crate::update::State;
+        if matches!(*self.update.lock().unwrap(), State::Checking | State::Downloading { .. } | State::Installing) {
+            return;
+        }
+        self.set_update(State::Checking);
+        let token = Config::load_or_create(&self.config_path()).unwrap_or_default().github_token;
+        let (update, proxy) = (self.update.clone(), self.proxy.clone());
+        std::thread::spawn(move || {
+            let state = crate::update::check(&token);
+            if let State::Error(error) = &state {
+                tracing::warn!("mise à jour : {error}");
+            }
+            *update.lock().unwrap() = state;
+            let _ = proxy.send_event(UserEvent::Refresh);
+        });
+    }
+
+    /// Downloads the new installer and runs it; StarOS stops once it has started.
+    fn install_update(&self) {
+        use crate::update::State;
+        let State::Available { version, asset } = self.update.lock().unwrap().clone() else { return };
+        self.set_update(State::Downloading { version: version.clone() });
+        let token = Config::load_or_create(&self.config_path()).unwrap_or_default().github_token;
+        let (update, proxy) = (self.update.clone(), self.proxy.clone());
+        std::thread::spawn(move || {
+            let result = crate::update::download(&asset, &version, &token).and_then(|path| {
+                tracing::info!(version, "installation de la mise à jour");
+                crate::update::run_installer(&path)
+            });
+            match result {
+                Ok(()) => {
+                    *update.lock().unwrap() = State::Installing;
+                    let _ = proxy.send_event(UserEvent::Refresh);
+                    std::thread::sleep(Duration::from_secs(1));
+                    let _ = proxy.send_event(UserEvent::Exit);
+                }
+                Err(error) => {
+                    tracing::warn!("mise à jour : {error:#}");
+                    *update.lock().unwrap() = State::Error(format!("Mise à jour impossible : {error:#}"));
+                    let _ = proxy.send_event(UserEvent::Refresh);
+                }
+            }
+        });
     }
 
     /// Sends the current state to the page and the tray tooltip.
@@ -238,11 +312,13 @@ impl App {
             "clients": self.bridge.as_ref().map_or(0, |b| b.clients.load(Ordering::Relaxed)),
             "autostart": autostart_enabled(),
             "restartNeeded": self.restart_needed,
+            "update": self.update.lock().map(|u| u.describe()).unwrap_or_default(),
             "configPath": self.config_path().display().to_string(),
             "settings": {
                 "port": config.port,
                 "passphrase": config.passphrase,
                 "gameFolder": config.game_folder,
+                "githubToken": config.github_token,
             },
         });
         let _ = self.webview.evaluate_script(&format!("window.render && render({state})"));
@@ -277,14 +353,21 @@ impl App {
                 PageCommand::OpenFolder => open(&crate::config_dir(&self.config_path()).display().to_string()),
                 PageCommand::OpenLog => open(&self.log_path.display().to_string()),
                 PageCommand::Autostart { on } => set_autostart(on)?,
-                PageCommand::SaveSettings { port, passphrase, game_folder } => {
+                PageCommand::CheckUpdate => self.check_update(),
+                PageCommand::Update => self.install_update(),
+                PageCommand::SaveSettings { port, passphrase, game_folder, github_token } => {
                     anyhow::ensure!(port >= 1024, "choisis un port entre 1024 et 65535");
                     let path = self.config_path();
                     let mut config = Config::load_or_create(&path)?;
                     config.port = port;
                     config.passphrase = passphrase.trim().to_owned();
                     config.game_folder = game_folder.trim().to_owned();
+                    let token_changed = config.github_token != github_token.trim();
+                    config.github_token = github_token.trim().to_owned();
                     config.save(&path)?;
+                    if token_changed {
+                        self.check_update();
+                    }
                     self.restart_needed = true;
                 }
                 PageCommand::Restart => {

@@ -22,6 +22,9 @@ pub struct Config {
     pub port: u16,
     /// Code the web app must give to connect. Generated on first run.
     pub access_code: String,
+    /// Windows app updates: a GitHub token that can read the StarOS repository (while it is
+    /// private). Empty = no token.
+    pub github_token: String,
 }
 
 impl Default for Config {
@@ -32,6 +35,7 @@ impl Default for Config {
             game_folder: String::new(),
             port: 8080,
             access_code: String::new(),
+            github_token: String::new(),
         }
     }
 }
