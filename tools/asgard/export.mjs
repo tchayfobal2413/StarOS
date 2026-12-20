@@ -7,6 +7,7 @@
 //   node tools/asgard/export.mjs perseus    → web/models/rsi-perseus.glb (tools/perseus/perseus.js)
 //   node tools/asgard/export.mjs aurora2    → web/models/aurora-mk-ii.glb (tools/aurora2/aurora2.js)
 //   node tools/asgard/export.mjs pisces     → web/models/c8-pisces.glb (tools/pisces/pisces.js)
+//   node tools/asgard/export.mjs c8r        → web/models/c8r-pisces.glb (tools/pisces/pisces.js, rescue livery)
 //   node tools/asgard/export.mjs clipper    → web/models/drake-clipper.glb (tools/clipper/clipper.js)
 //   node tools/asgard/export.mjs cutlass    → web/models/drake-cutlass-black.glb (tools/cutlass/cutlass.js)
 import { createServer } from 'node:http';
@@ -24,6 +25,7 @@ const SHIPS = {
   perseus: { module: '/tools/perseus/perseus.js', build: 'buildPerseus', file: 'rsi-perseus.glb' },
   aurora2: { module: '/tools/aurora2/aurora2.js', build: 'buildAuroraMk2', file: 'aurora-mk-ii.glb' },
   pisces: { module: '/tools/pisces/pisces.js', build: 'buildC8Pisces', file: 'c8-pisces.glb' },
+  c8r: { module: '/tools/pisces/pisces.js', build: 'buildC8RPisces', file: 'c8r-pisces.glb' },
   clipper: { module: '/tools/clipper/clipper.js', build: 'buildClipper', file: 'drake-clipper.glb' },
   cutlass: { module: '/tools/cutlass/cutlass.js', build: 'buildCutlassBlack', file: 'drake-cutlass-black.glb' },
 };

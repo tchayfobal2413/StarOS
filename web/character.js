@@ -43,7 +43,7 @@ export function characterActions(actions, categories) {
 }
 
 /** Left side: the character in 3D, with situation and alerts over it (like the ship view). */
-export function CharacterViewport({ state }) {
+export function CharacterViewport({ state, onTrigger }) {
   const container = useRef(null);
   const scene = useRef(null);
   const s = state.snapshot;
@@ -54,6 +54,7 @@ export function CharacterViewport({ state }) {
   }, []);
   useEffect(() => scene.current?.update(p), [p]);
   const alerts = characterAlerts(s);
+  const viewReset = A.viewResetAction(state.actions);
   return html`
     <section class="viewport">
       <div class="canvas" ref=${container}></div>
@@ -64,6 +65,11 @@ export function CharacterViewport({ state }) {
           ${p.armisticeZone && html`<span class="green">Zone d'armistice</span>`}
           ${p.crimeStat > 0 && html`<span class="yellow">Crimestat ${p.crimeStat}</span>`}
         </div>`}
+      ${p && html`
+        <button class="system view-reset" disabled=${!viewReset} title=${viewReset ?? 'Action non proposée par le jeu'}
+                onClick=${() => onTrigger(viewReset)}>
+          <${Icon} name="view" /><span>Réinit. vue</span>
+        </button>`}
       ${alerts.length > 0 && html`
         <ul class="overlay alerts">${alerts.map(([level, text]) => html`<li class=${level}><${Icon} name="warning" />${text}</li>`)}</ul>`}
     </section>`;
@@ -75,7 +81,7 @@ export function CharacterSidebar({ state, onTrigger }) {
   const p = s?.pilot;
   if (!p) return null;
   const controls = A.characterControls(state.actions);
-  const used = new Set(controls.map((c) => c.action));
+  const used = new Set([...controls.map((c) => c.action), A.viewResetAction(state.actions)]);
   const actions = characterActions(state.actions, state.categories ?? new Map()).filter((n) => !used.has(n));
   return html`
     <aside>
