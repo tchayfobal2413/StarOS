@@ -8,6 +8,7 @@ import htm from 'htm';
 import { Icon } from './icons.js';
 import { SPEEDS, POINTS, SetupWizard } from './nav.js';
 import { POWER_SYSTEMS, MODELS, ShipLayout, Stepper, savePower } from './power.js';
+import { KeyField } from './keys.js';
 
 const html = htm.bind(h);
 
@@ -20,24 +21,6 @@ const saveNav = (connection, nav, patch) => {
     { openKey: s.openKey, routeKey: s.routeKey, closeAfter: s.closeAfter, slowness: s.slowness, ...patch },
     'Réglage enregistré');
 };
-
-const same = (typed, saved) => typed.replace(/\s/g, '').toUpperCase() === (saved ?? '');
-
-/** A key field saved when it loses the focus, if it changed. */
-function KeyField({ label, hint, value, maxLength = 6, optional = false, onSave }) {
-  const [text, setText] = useState(value ?? '');
-  useEffect(() => setText(value ?? ''), [value]);
-  const commit = () => {
-    if ((text.trim() || optional) && !same(text, value)) onSave(text.replace(/\s/g, '').toUpperCase());
-    else setText(value ?? '');
-  };
-  return html`
-    <label class="row setting">
-      <span>${label}${hint && html`<small>${hint}</small>`}</span>
-      <input class="key ${maxLength > 6 ? "wide" : ""}" value=${text} maxlength=${maxLength} autocapitalize="characters" spellcheck="false"
-             placeholder=${optional ? '—' : ''} onInput=${(e) => setText(e.target.value)} onChange=${commit} />
-    </label>`;
-}
 
 export function SettingsPage({ connection, state }) {
   const { nav, power, app } = state;
@@ -57,16 +40,16 @@ export function SettingsPage({ connection, state }) {
   return html`
     <section class="panel">
       <h2>Raccourcis clavier du jeu</h2>
-      <p class="muted small">StarOS presse ces touches sur le PC quand tu touches le bouton correspondant. Ils doivent être les mêmes que dans les options du jeu.</p>
+      <p class="muted small">StarOS presse ces touches sur le PC quand tu touches le bouton correspondant. Elles doivent être les mêmes que dans les options du jeu (Options › Contrôles) ; touche une ligne pour la changer, combinaisons comprises (Alt G. + F5…).</p>
       <${KeyField} label="Star Map / mobiGlas" value=${s.openKey} onSave=${(v) => saveNav(connection, nav, { openKey: v })} />
       <${KeyField} label="Tracer l'itinéraire" hint="Set Route, dans la Star Map" value=${s.routeKey}
                    onSave=${(v) => saveNav(connection, nav, { routeKey: v })} />
-      <${KeyField} label="Réinitialiser la vue" hint="Touches jointes par +, * = pavé numérique" value=${s.viewKey}
-                   maxLength=${16} onSave=${(v) => saveNav(connection, nav, { viewKey: v })} />
+      <${KeyField} label="Réinitialiser la vue" hint="Par défaut F4 + * du pavé numérique" value=${s.viewKey}
+                   onSave=${(v) => saveNav(connection, nav, { viewKey: v })} />
       ${p && POWER_SYSTEMS.map(([, label], i) => html`
         <${KeyField} label=${`Énergie : ${label.toLowerCase()} +`} value=${p.keys[i]}
                      onSave=${(v) => { const keys = [...p.keys]; keys[i] = v; setPower({ keys }); }} />
-        <${KeyField} label=${`Énergie : ${label.toLowerCase()} −`} hint="À associer dans le jeu ; vide = réinitialiser puis remonter"
+        <${KeyField} label=${`Énergie : ${label.toLowerCase()} −`} hint="Aucune = réinitialiser puis remonter"
                      value=${p.downKeys[i]} optional=${true}
                      onSave=${(v) => { const downKeys = [...p.downKeys]; downKeys[i] = v; setPower({ downKeys }); }} />`)}
       ${p && html`<${KeyField} label="Énergie : réinitialiser" value=${p.resetKey} onSave=${(v) => setPower({ resetKey: v })} />`}
