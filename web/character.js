@@ -65,9 +65,8 @@ export function CharacterViewport({ state, onTrigger }) {
           ${p.armisticeZone && html`<span class="green">Zone d'armistice</span>`}
           ${p.crimeStat > 0 && html`<span class="yellow">Crimestat ${p.crimeStat}</span>`}
         </div>`}
-      ${p && html`
-        <button class="system view-reset" disabled=${!viewReset} title=${viewReset ?? 'Action non proposée par le jeu'}
-                onClick=${() => onTrigger(viewReset)}>
+      ${p && viewReset && html`
+        <button class="system view-reset" title=${viewReset} onClick=${() => onTrigger(viewReset)}>
           <${Icon} name="view" /><span>Réinit. vue</span>
         </button>`}
       ${alerts.length > 0 && html`

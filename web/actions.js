@@ -21,8 +21,8 @@ export const LIGHTS = { on: 'v_lights_on', off: 'v_lights_off', toggle: 'v_light
 export const FLIGHT_READY = 'v_flightready';
 
 /**
- * Camera reset (F4 + * on the keyboard in game). CIG doesn't document its action name, so it is
- * found in the game's list: an action about the view or camera that resets or recentres it.
+ * Camera reset (F4 + * on the keyboard in game). The game's list (seen in 4.x) doesn't offer it, so
+ * the button only shows if a later version adds an action about the view or camera that resets it.
  */
 export function viewResetAction(available) {
   const names = [...available].filter((n) => /view|cam(era)?/i.test(n) && /reset|recenter|default/i.test(n));

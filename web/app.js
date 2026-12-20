@@ -341,8 +341,8 @@ function ControlsPanel({ vehicle: v, actions }) {
         <${SystemButton} icon="gear" label="Train" on=${gearOut} enabled=${!!v && A.canUse(A.GEAR, actions)} onPress=${two(A.GEAR, gearOut)} />
         <${SystemButton} icon="vtol" label="VTOL" on=${vtolOn} enabled=${!!v && A.canUse(vtol, actions)} onPress=${two(vtol, vtolOn)} />
         <${SystemButton} icon="lights" label="Lumières" on=${lights} enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />
-        <${SystemButton} icon="view" label="Réinit. vue" on=${false} enabled=${!!viewReset}
-          onPress=${() => connection.trigger(viewReset)} />
+        ${viewReset && html`<${SystemButton} icon="view" label="Réinit. vue" on=${false} enabled=${true}
+          onPress=${() => connection.trigger(viewReset)} />`}
       </div>
       <${ModeSwitch} vehicle=${v} actions=${actions} />
     <//>`;
