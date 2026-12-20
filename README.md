@@ -30,6 +30,10 @@ Un appui sur une destination (Everus Harbor, Port Tressler…) trace la route da
 
 ⚠️ Cette macro sort du cadre de la licence du SDK (commandes non documentées, entrées simulées). Elle reste déclenchée uniquement par un appui volontaire, mais à utiliser en connaissance de cause.
 
+## Répartition d'énergie (page Vaisseau)
+
+Un MFD armes / moteurs / boucliers : + par système, presets (Attaque, Fuite, Défense, Équilibré), appui direct sur un niveau, et *Synchroniser*. Le SDK de CIG ne permet ni de répartir l'énergie ni de lire les niveaux : comme les button boxes pour tablette, le relais appuie sur les touches du jeu (par défaut F5 armes, F6 moteurs, F7 boucliers, F8 réinitialiser) et **estime** les niveaux. À l'allumage du vaisseau et après *Synchroniser* (F8), chaque système est au niveau de base ; chaque appui est ensuite compté. Si tu changes l'énergie au clavier dans le jeu, appuie sur *Synchroniser*. Touches, niveau de base, niveau max et comportement (« prend aux autres » ou « indépendant ») se règlent sur la page et sont enregistrés dans `staros-power.json`. Comme la macro Star Map, ce sont des entrées simulées, hors du cadre de la licence du SDK, envoyées seulement sur un appui.
+
 ## Minage (page Minage)
 
 Pour savoir ce qu'on scanne sans rien taper : au poste de minage, le HUD affiche la signature du groupe de rochers (signature d'un rocher × nombre de rochers, ex. 4 × 4 270 = **17 080** → 4 rochers de Fer). Le relais lit ce nombre sur l'écran du PC et l'iPad affiche aussitôt le type de roche, le nombre de rochers, la composition possible (fourchettes min–max, qualité), la résistance, l'instabilité, quelques lieux où on la trouve, les meilleures raffineries et où vendre (raffiné et brut).

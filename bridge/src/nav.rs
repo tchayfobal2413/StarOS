@@ -458,6 +458,23 @@ impl Nav {
         }
     }
 
+    /// Presses game keys (power distribution…), with the same one-macro-at-a-time rule and
+    /// foreground check as the Star Map macro.
+    pub async fn press_keys(self: &Arc<Self>, steps: Vec<Step>) -> Result<(), String> {
+        let title = self.data.lock().unwrap().settings.window_title.clone();
+        if self.running.swap(true, Ordering::SeqCst) {
+            return Err("Une macro est déjà en cours".into());
+        }
+        self.publish();
+        let driver = self.driver;
+        let result = tokio::task::spawn_blocking(move || driver.run(&steps, &title))
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+        self.running.store(false, Ordering::SeqCst);
+        self.publish();
+        result
+    }
+
     /// Plots the route to one favorite. One macro at a time.
     pub async fn go(self: &Arc<Self>, id: &str) -> TriggerReply {
         let found = {

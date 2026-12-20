@@ -34,7 +34,7 @@ export function saveAccessCode(code) {
  */
 export class Connection {
   constructor() {
-    this.state = { link: 'connecting', status: null, actions: new Set(), snapshot: null, feedback: null, nav: null, catalog: null, mining: null };
+    this.state = { link: 'connecting', status: null, actions: new Set(), snapshot: null, feedback: null, nav: null, catalog: null, mining: null, power: null };
     this.listeners = new Set();
     this.pending = new Map();
     this.nextId = 1;
@@ -107,6 +107,9 @@ export class Connection {
         break;
       case 'mining':
         this.set({ mining: message.data });
+        break;
+      case 'power':
+        this.set({ power: message.data });
         break;
       case 'miningMarket': {
         const resolve = this.pending.get(message.id);

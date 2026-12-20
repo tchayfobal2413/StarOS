@@ -17,6 +17,10 @@
 //!   {"type":"navGoPlace","id":n,"node":"st4"} (a catalog place), {"type":"catalogRefresh","id":n};
 //!   Mining: {"type":"miningMode","id":n,"mode":"auto"|"on"|"off"}, {"type":"miningClear","id":n},
 //!   {"type":"miningRefresh","id":n}; each answered by a result.
+//!   Power distribution (see power.rs): {"type":"powerRaise","id":n,"system":"weapons"|"thrusters"|"shields"},
+//!   {"type":"powerReset","id":n}, {"type":"powerLevel","id":n,"system":...,"level":n},
+//!   {"type":"powerPreset","id":n,"system":...|null}, {"type":"powerSettings","id":n,"settings":{...}};
+//!   each answered by a result. The estimated levels come as {"type":"power","data":...}.
 //!   {"type":"miningMarket","id":n,"mineral":"Quantainium"} is answered by
 //!   {"type":"miningMarket","id":n,"data":Market|null,"error":string|null} (UEX prices, see mining.rs).
 //! Mining status (seat, readings read on screen, table) comes as {"type":"mining","data":...}; the
@@ -43,6 +47,7 @@ use crate::{
     catalog,
     hub::{Command, Hub, TriggerReply},
     mining::{Mining, Mode},
+    power::{Power, Settings as PowerSettings},
     nav::{DestinationIn, Nav},
 };
 
@@ -56,6 +61,7 @@ struct AppState {
     nav: Arc<Nav>,
     catalog: Arc<catalog::Store>,
     mining: Arc<Mining>,
+    power: Arc<Power>,
     access_code: Arc<str>,
     models: Arc<PathBuf>,
 }
@@ -65,6 +71,7 @@ pub fn router(
     nav: Arc<Nav>,
     catalog: Arc<catalog::Store>,
     mining: Arc<Mining>,
+    power: Arc<Power>,
     access_code: String,
     models: PathBuf,
 ) -> Router {
@@ -75,7 +82,7 @@ pub fn router(
         .route("/models/index.json", get(model_list))
         .route("/models/{file}", get(model_file))
         .fallback(static_file)
-        .with_state(AppState { hub, nav, catalog, mining, access_code: access_code.into(), models: Arc::new(models) })
+        .with_state(AppState { hub, nav, catalog, mining, power, access_code: access_code.into(), models: Arc::new(models) })
 }
 
 const MODEL_EXTENSIONS: [&str; 8] = ["glb", "gltf", "bin", "json", "png", "jpg", "jpeg", "webp"];
@@ -184,6 +191,11 @@ enum Incoming {
     MiningClear { id: u64 },
     MiningRefresh { id: u64 },
     MiningMarket { id: u64, mineral: String },
+    PowerRaise { id: u64, system: String },
+    PowerReset { id: u64 },
+    PowerLevel { id: u64, system: String, level: u8 },
+    PowerPreset { id: u64, system: Option<String> },
+    PowerSettings { id: u64, settings: PowerSettings },
 }
 
 fn text(value: serde_json::Value) -> Message {
@@ -191,7 +203,7 @@ fn text(value: serde_json::Value) -> Message {
 }
 
 async fn client(mut socket: WebSocket, state: AppState, authorized: bool) {
-    let AppState { mut hub, nav, catalog, mining, .. } = state;
+    let AppState { mut hub, nav, catalog, mining, power, .. } = state;
     if !authorized {
         let _ = socket.send(text(serde_json::json!({ "type": "auth", "ok": false }))).await;
         let _ = socket.send(Message::Close(None)).await;
@@ -201,6 +213,7 @@ async fn client(mut socket: WebSocket, state: AppState, authorized: bool) {
     let mut nav_state = nav.subscribe();
     let mut catalog_state = catalog.subscribe();
     let mut mining_state = mining.subscribe();
+    let mut power_state = power.subscribe();
 
     // First messages: current state.
     let hello = [
@@ -211,6 +224,7 @@ async fn client(mut socket: WebSocket, state: AppState, authorized: bool) {
         Message::Text(nav_state.borrow_and_update().as_ref().into()),
         Message::Text(catalog_state.borrow_and_update().as_ref().into()),
         Message::Text(mining_state.borrow_and_update().as_ref().into()),
+        Message::Text(power_state.borrow_and_update().as_ref().into()),
     ];
     for message in hello {
         if socket.send(message).await.is_err() {
@@ -242,6 +256,10 @@ async fn client(mut socket: WebSocket, state: AppState, authorized: bool) {
                 if changed.is_err() { break; }
                 Message::Text(mining_state.borrow_and_update().as_ref().into())
             }
+            changed = power_state.changed() => {
+                if changed.is_err() { break; }
+                Message::Text(power_state.borrow_and_update().as_ref().into())
+            }
             Some(message) = others.recv() => text(message),
             changed = nav_state.changed() => {
                 if changed.is_err() { break; }
@@ -253,7 +271,7 @@ async fn client(mut socket: WebSocket, state: AppState, authorized: bool) {
             incoming = socket.recv() => {
                 match incoming {
                     Some(Ok(Message::Text(body))) => {
-                        handle(&body, &hub, &nav, &catalog, &mining, &replies_tx, &others_tx).await;
+                        handle(&body, &hub, &nav, &catalog, &mining, &power, &replies_tx, &others_tx).await;
                         continue;
                     }
                     Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
@@ -286,6 +304,7 @@ async fn handle(
     nav: &Arc<Nav>,
     catalog: &Arc<catalog::Store>,
     mining: &Arc<Mining>,
+    power: &Arc<Power>,
     replies: &mpsc::Sender<(u64, TriggerReply)>,
     others: &mpsc::Sender<serde_json::Value>,
 ) {
@@ -308,6 +327,7 @@ async fn handle(
             let nav = nav.clone();
             let catalog = catalog.clone();
             let mining = mining.clone();
+            let power = power.clone();
             let replies = replies.clone();
             tokio::spawn(async move {
                 let (id, reply) = match other {
@@ -337,6 +357,11 @@ async fn handle(
                         mining.refresh(true).await;
                         (id, TriggerReply::new("ok", ""))
                     }
+                    Incoming::PowerRaise { id, system } => (id, power.raise(&system).await),
+                    Incoming::PowerReset { id } => (id, power.reset().await),
+                    Incoming::PowerLevel { id, system, level } => (id, power.set_level(&system, level).await),
+                    Incoming::PowerPreset { id, system } => (id, power.preset(system.as_deref()).await),
+                    Incoming::PowerSettings { id, settings } => (id, power.save_settings(settings)),
                     Incoming::Trigger { .. } | Incoming::MiningMarket { .. } => unreachable!(),
                 };
                 let _ = replies.send((id, reply)).await;

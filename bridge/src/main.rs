@@ -12,6 +12,7 @@ mod mining;
 mod model;
 mod nav;
 mod ocr;
+mod power;
 mod web;
 
 use std::{net::SocketAddr, path::PathBuf, sync::Arc};
@@ -99,6 +100,23 @@ async fn run(args: Args) -> anyhow::Result<()> {
         });
     }
     ocr::spawn(mining.clone(), args.demo);
+    let power_path = config_path.parent().map(|dir| dir.join(power::POWER_FILE)).unwrap_or_else(|| power::POWER_FILE.into());
+    let power = power::Power::load(power_path, nav.clone());
+    {
+        // Ship powered on: the power distribution starts again from its base level.
+        let power = power.clone();
+        let mut snapshots = hub.snapshot.clone();
+        tokio::spawn(async move {
+            let mut was = None;
+            while snapshots.changed().await.is_ok() {
+                let now = snapshots.borrow_and_update().as_deref().and_then(power::powerplants);
+                if now == Some(true) && was != Some(true) {
+                    power.powered_on();
+                }
+                was = now;
+            }
+        });
+    }
     let source_label = if args.demo {
         tokio::spawn(demo::run(publisher, nav.route()));
         "démo (Asgard simulé)".to_owned()
@@ -132,7 +150,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
     let _ = std::fs::create_dir_all(&models);
     println!("  Modèles 3D (.glb) : {}", models.display());
     println!();
-    axum::serve(listener, web::router(hub, nav, catalog, mining, config.access_code.clone(), models)).await?;
+    axum::serve(listener, web::router(hub, nav, catalog, mining, power, config.access_code.clone(), models)).await?;
     Ok(())
 }
 

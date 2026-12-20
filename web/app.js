@@ -15,6 +15,7 @@ import { loadGroups, learnGroup, groupCount } from './presets.js';
 import { NavPage } from './nav.js';
 import { StarMapView } from './mapview.js';
 import { MiningView, MiningPage } from './mining.js';
+import { PowerMfd } from './power.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
@@ -79,6 +80,7 @@ function Sidebar({ state, vehicle, page, choose }) {
           <p class="warning">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
         ${page === 'ship' ? html`
           <${PowerPanel} vehicle=${vehicle} actions=${actions} />
+          <${PowerMfd} connection=${connection} power=${state.power} nav=${state.nav} />
           <${ControlsPanel} vehicle=${vehicle} actions=${actions} />`
         : page === 'nav' ? html`
           <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />`
