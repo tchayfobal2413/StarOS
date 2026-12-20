@@ -17,6 +17,7 @@ import { NavPage, viewReset } from './nav.js';
 import { StarMapView } from './mapview.js';
 import { HathorView, HathorPanel, HathorButton, HathorAlert, useHathorAlert } from './hathor.js';
 import { PowerMfd } from './power.js';
+import { SettingsPage } from './settings.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
@@ -49,13 +50,22 @@ function App() {
   const onFoot = !vehicle && !!state.snapshot?.pilot;
   return html`
     <div class="app">
-      <${TopBar} state=${state} hathorOpen=${hathorOpen} onHathor=${toggleHathor} />
+      <${TopBar} state=${state} hathorOpen=${hathorOpen} onHathor=${toggleHathor}
+                 onSettings=${onFoot && page !== 'settings' ? () => choose('settings') : null} />
       <${Banner} state=${state} />
       ${hathorOpen ? html`
         <main>
           <${HathorView} hathor=${state.hathor} />
           <aside><div class="panels">
             <${HathorPanel} hathor=${state.hathor} connection=${connection} onClose=${toggleHathor} />
+          </div></aside>
+        </main>`
+      : onFoot && page === 'settings' ? html`
+        <main>
+          <${CharacterViewport} state=${state} onViewReset=${viewReset(connection, state.nav, state.actions)} />
+          <aside><div class="panels">
+            <button class="mode wide" onClick=${() => choose('ship')}>‹ Retour au personnage</button>
+            <${SettingsPage} connection=${connection} state=${state} />
           </div></aside>
         </main>`
       : onFoot ? html`
@@ -76,7 +86,7 @@ function App() {
 
 const PAGE_KEY = 'staros.page';
 const HATHOR_KEY = 'staros.hathorOpen';
-const PAGES = [['ship', 'Vaisseau', 'ship'], ['weapons', 'Armes', 'weapons'], ['nav', 'Nav', 'nav']];
+const PAGES = [['ship', 'Vaisseau', 'ship'], ['weapons', 'Armes', 'weapons'], ['nav', 'Nav', 'nav'], ['settings', 'Réglages', 'settings']];
 
 /** Right column: one page at a time, so each control gets room and nothing needs scrolling. */
 function Sidebar({ state, vehicle, page, choose }) {
@@ -96,6 +106,8 @@ function Sidebar({ state, vehicle, page, choose }) {
           <${PowerPanel} vehicle=${vehicle} actions=${actions} />
           <${PowerMfd} connection=${connection} power=${state.power} nav=${state.nav} />
           <${ControlsPanel} vehicle=${vehicle} actions=${actions} onViewReset=${viewReset(connection, state.nav, actions)} />`
+        : page === 'settings' ? html`
+          <${SettingsPage} connection=${connection} state=${state} />`
         : page === 'nav' ? html`
           <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />` : html`
           <${WeaponsPanel} weapons=${state.snapshot?.weapons ?? null} vehicle=${vehicle} actions=${actions} />`}
@@ -135,7 +147,7 @@ function linkLabel(state) {
   }
 }
 
-function TopBar({ state, hathorOpen, onHathor }) {
+function TopBar({ state, hathorOpen, onHathor, onSettings }) {
   const vehicle = state.snapshot?.vehicle;
   const location = state.snapshot?.pilot?.location ?? [];
   const subtitle = location.length ? location.join(' › ') : vehicle?.manufacturer ?? state.snapshot?.seatName ?? 'En attente de la télémétrie';
@@ -150,6 +162,7 @@ function TopBar({ state, hathorOpen, onHathor }) {
         <${UpdateButton} app=${state.app} />
         <${HathorButton} hathor=${state.hathor} open=${hathorOpen} onToggle=${onHathor} />
         <${AfkButton} afk=${state.nav?.afk} mapKey=${state.nav?.settings?.openKey ?? 'F2'} />
+        ${onSettings && html`<button class="pill settings-btn" aria-label="Réglages" onClick=${onSettings}><${Icon} name="settings" /></button>`}
         <span class="pill ${color}">● ${label}</span>
       </div>
     </header>`;
@@ -175,7 +188,7 @@ function UpdateButton({ app }) {
 
 const AFK_DURATIONS = [[15, '15 min'], [30, '30 min'], [60, '1 h'], [120, '2 h']];
 
-/** Anti-AFK: every 2 minutes the bridge opens and closes the mobiGlas (Star Map key), for the chosen time. */
+/** Anti-AFK while it runs (started from the Settings page): time left, extend or stop. */
 function AfkButton({ afk, mapKey }) {
   const [open, setOpen] = useState(false);
   const [, tick] = useState(0);
@@ -185,7 +198,7 @@ function AfkButton({ afk, mapKey }) {
     const timer = setInterval(() => tick((n) => n + 1), 15000);
     return () => clearInterval(timer);
   }, [active]);
-  if (!afk) return null;
+  if (!afk || !active) return null;
   const left = active ? Math.max(1, Math.ceil((afk.until - Date.now()) / 60000)) : 0;
   const start = (minutes) => { setOpen(false); connection.request('afkStart', { minutes }, `Anti-AFK : ${minutes} min`); };
   const stop = () => { setOpen(false); connection.request('afkStop', {}, 'Anti-AFK arrêté'); };

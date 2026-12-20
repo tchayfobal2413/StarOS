@@ -4,7 +4,6 @@
 // key), then follow each key the bridge presses. Every key press comes from a tap here.
 
 import { h } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
@@ -24,7 +23,6 @@ const PRESETS = [
 ];
 
 export function PowerMfd({ connection, power, nav }) {
-  const [settingsOpen, setSettingsOpen] = useState(false);
   if (!power) return null;
   const { levels, synced, settings: s } = power;
   const busy = !!nav?.running;
@@ -63,48 +61,11 @@ export function PowerMfd({ connection, power, nav }) {
         </button>
       </div>
       <p class="muted small">Le jeu ne donne pas les niveaux : StarOS envoie tes touches (${s.keys.join(', ')}, ${s.resetKey}) et compte. Si tu changes l'énergie au clavier, appuie sur Synchroniser.</p>
-      <details class="more" open=${settingsOpen} onToggle=${(e) => setSettingsOpen(e.target.open)}>
-        <summary>Réglages de l'énergie</summary>
-        ${settingsOpen && html`<${PowerSettings} settings=${s} connection=${connection} />`}
-      </details>
     </section>`;
 }
 
-function PowerSettings({ settings, connection }) {
-  const [draft, setDraft] = useState(settings);
-  useEffect(() => setDraft(settings), [JSON.stringify(settings)]);
-  const save = (next) => {
-    setDraft(next);
-    connection.request('powerSettings', { settings: next }, 'Réglages enregistrés');
-  };
-  const key = (value, change) => html`
-    <input class="key-input" maxlength="6" value=${value} onChange=${(e) => change(e.target.value.trim().toUpperCase())} />`;
-  const number = (label, field, min, max) => html`
-    <label class="pw-field"><span>${label}</span>
-      <input type="number" inputmode="numeric" min=${min} max=${max} value=${draft[field]}
-             onChange=${(e) => save({ ...draft, [field]: Math.max(min, Math.min(max, parseInt(e.target.value, 10) || min)) })} />
-    </label>`;
-  return html`
-    <div class="pw-settings">
-      <div class="pw-keys">
-        ${SYSTEMS.map(([, label], i) => html`
-          <label class="pw-field"><span>${label} +</span>
-            ${key(draft.keys[i], (v) => { const keys = [...draft.keys]; keys[i] = v; save({ ...draft, keys }); })}
-          </label>`)}
-        <label class="pw-field"><span>Réinitialiser</span>${key(draft.resetKey, (v) => save({ ...draft, resetKey: v }))}</label>
-      </div>
-      <div class="pw-field">
-        <span>Quand un système monte</span>
-        <div class="segmented two">
-          <button class="mode ${draft.model === 'triangle' ? 'on' : ''}" onClick=${() => save({ ...draft, model: 'triangle' })}>Prend aux autres</button>
-          <button class="mode ${draft.model === 'independent' ? 'on' : ''}" onClick=${() => save({ ...draft, model: 'independent' })}>Indépendant</button>
-        </div>
-      </div>
-      <div class="pw-keys">
-        ${number('Niveau de base', 'base', 0, 10)}
-        ${number('Niveau max', 'max', 1, 10)}
-        ${number('Pause (ms)', 'intervalMs', 40, 1000)}
-      </div>
-      <p class="muted small">Règle ces valeurs pour coller à ton vaisseau : « Prend aux autres » si monter les armes baisse moteurs et boucliers dans le jeu, sinon « Indépendant ». Le niveau de base est celui après un appui sur ${draft.resetKey} ou à l'allumage.</p>
-    </div>`;
-}
+/** Saves the power settings (keys, model, levels): the bridge takes the whole set. */
+export const savePower = (connection, settings) =>
+  connection.request('powerSettings', { settings }, 'Réglages enregistrés');
+
+export const POWER_SYSTEMS = SYSTEMS;
