@@ -1,5 +1,6 @@
-// Original low-poly Anvil C8 Pisces, modelled by hand from public reference views (top, side,
-// front, rear and isometric renders on the Star Citizen Wiki). No game asset is used.
+// Original low-poly Anvil C8 Pisces and C8R Pisces Rescue, modelled by hand from public reference
+// views (top, side, front, rear and isometric renders on the Star Citizen Wiki). No game asset is
+// used. The C8R has the same hull: only its livery changes here (red, with white rescue bands).
 //
 // Units: metres. Nose toward +Z, up = +Y, port = +X (starboard = −X). About 13 × 10.3 × 3.2 m.
 // Named nodes for the app: "Ramp" (the rear door, hinged at its bottom edge: turning −X lowers it)
@@ -9,18 +10,21 @@
 import { panelTexture } from '../asgard/asgard.js';
 import { shipKit } from '../asgard/kit.js';
 
-export function buildC8Pisces(THREE) {
+/** The C8R Pisces Rescue: the same ship in its rescue livery. */
+export const buildC8RPisces = (THREE) => buildC8Pisces(THREE, { rescue: true });
+
+export function buildC8Pisces(THREE, { rescue = false } = {}) {
   const panels = panelTexture(THREE);
   panels.repeat.set(1 / 2.5, 1 / 2.5);
   const mat = (name, color, extra = {}) =>
     new THREE.MeshPhysicalMaterial({ name, color, metalness: 0.35, roughness: 0.55, ...extra });
   const M = {
-    hull: mat('Hull', 0xa9b0b4, { map: panels, metalness: 0.35, roughness: 0.45, clearcoat: 0.35, clearcoatRoughness: 0.35 }),
+    hull: mat('Hull', rescue ? 0xb3262a : 0xa9b0b4, { map: panels, metalness: 0.35, roughness: 0.45, clearcoat: 0.35, clearcoatRoughness: 0.35 }),
     lower: mat('Lower', 0x585e64, { map: panels, metalness: 0.5, roughness: 0.5 }),
     panel: mat('Panel', 0x2a2f34, { map: panels, metalness: 0.55, roughness: 0.6 }),
     black: mat('Black', 0x131518, { metalness: 0.5, roughness: 0.75 }),
     steel: mat('Steel', 0x9aa0a8, { metalness: 0.9, roughness: 0.35 }),
-    stripe: mat('Stripe', 0xc89a3a, { metalness: 0.6, roughness: 0.4 }),
+    stripe: rescue ? mat('Stripe', 0xe8eaec, { metalness: 0.3, roughness: 0.45 }) : mat('Stripe', 0xc89a3a, { metalness: 0.6, roughness: 0.4 }),
     glass: mat('Glass', 0x0b1824, { metalness: 0.6, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, emissive: 0x061624 }),
     glow: mat('EngineGlow', 0xa8d8ff, { emissive: 0x4aa8ff, emissiveIntensity: 1.6 }),
     gear: mat('Gear', 0x45484e, { metalness: 0.7, roughness: 0.45 }),
@@ -30,7 +34,7 @@ export function buildC8Pisces(THREE) {
   };
 
   const root = new THREE.Group();
-  root.name = 'AnvilC8Pisces';
+  root.name = rescue ? 'AnvilC8RPiscesRescue' : 'AnvilC8Pisces';
   const { mesh, both, side, loft, plate, box, cylinder, bar } = shipKit(THREE, root);
   const mirror = (points, s) => points.map(([x, z]) => [x * s, z])[s > 0 ? 'slice' : 'reverse']();
 
@@ -72,8 +76,18 @@ export function buildC8Pisces(THREE) {
   both((s) => {
     bar([1.3 * s, 1.13, 2.4], [1.55 * s, 1.27, -2.0], 0.12, M.panel);
     bar([1.55 * s, 1.31, -2.4], [1.55 * s, 1.36, -6.1], 0.12, M.panel);
-    plate(mirror([[1.65, -2.5], [2.05, -2.5], [2.05, -6.1], [1.65, -6.1]], s), 1.18, 1.26, M.panel, null, 0.02);
+    plate(mirror([[1.65, -2.5], [2.05, -2.5], [2.05, -6.1], [1.65, -6.1]], s), 1.18, 1.26, rescue ? M.stripe : M.panel, null, 0.02);
   });
+  // C8R: white rescue bands down the sloping shoulders, from the cockpit to the wing step.
+  if (rescue) {
+    both((s) => {
+      const band = box(0.95, 0.05, 4.4, 2.24 * s, 0.8, 0.2, M.stripe, `RescueBand${side(s)}`);
+      band.rotation.z = -0.64 * s;
+      const fore = box(0.7, 0.05, 1.6, 1.95 * s, 0.62, 3.4, M.stripe);
+      fore.rotation.z = -0.64 * s;
+      fore.rotation.y = 0.18 * s;
+    });
+  }
 
   // MARK: Cockpit: a wide glazed canopy sunk into the nose, with its frame.
   loft([
