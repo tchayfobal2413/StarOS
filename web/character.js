@@ -43,7 +43,7 @@ export function characterActions(actions, categories) {
 }
 
 /** Left side: the character in 3D, with situation and alerts over it (like the ship view). */
-export function CharacterViewport({ state, onTrigger }) {
+export function CharacterViewport({ state, onViewReset }) {
   const container = useRef(null);
   const scene = useRef(null);
   const s = state.snapshot;
@@ -54,7 +54,6 @@ export function CharacterViewport({ state, onTrigger }) {
   }, []);
   useEffect(() => scene.current?.update(p), [p]);
   const alerts = characterAlerts(s);
-  const viewReset = A.viewResetAction(state.actions);
   return html`
     <section class="viewport">
       <div class="canvas" ref=${container}></div>
@@ -65,9 +64,8 @@ export function CharacterViewport({ state, onTrigger }) {
           ${p.armisticeZone && html`<span class="green">Zone d'armistice</span>`}
           ${p.crimeStat > 0 && html`<span class="yellow">Crimestat ${p.crimeStat}</span>`}
         </div>`}
-      ${p && html`
-        <button class="system view-reset" disabled=${!viewReset} title=${viewReset ?? 'Action non proposée par le jeu'}
-                onClick=${() => onTrigger(viewReset)}>
+      ${p && onViewReset && html`
+        <button class="system view-reset" onClick=${onViewReset}>
           <${Icon} name="view" /><span>Réinit. vue</span>
         </button>`}
       ${alerts.length > 0 && html`

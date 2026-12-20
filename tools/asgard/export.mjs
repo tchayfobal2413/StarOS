@@ -10,6 +10,11 @@
 //   node tools/asgard/export.mjs c8r        → web/models/c8r-pisces.glb (tools/pisces/pisces.js, rescue livery)
 //   node tools/asgard/export.mjs clipper    → web/models/drake-clipper.glb (tools/clipper/clipper.js)
 //   node tools/asgard/export.mjs cutlass    → web/models/drake-cutlass-black.glb (tools/cutlass/cutlass.js)
+//   node tools/asgard/export.mjs titan      → web/models/avenger-titan.glb (tools/titan/titan.js)
+//   node tools/asgard/export.mjs gladius    → web/models/aegis-gladius.glb (tools/gladius/gladius.js)
+//   node tools/asgard/export.mjs prospector → web/models/misc-prospector.glb (tools/prospector/prospector.js)
+//   node tools/asgard/export.mjs freelancer → web/models/misc-freelancer.glb (tools/freelancer/freelancer.js)
+//   node tools/asgard/export.mjs andromeda  → web/models/constellation-andromeda.glb (tools/andromeda/andromeda.js)
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -28,6 +33,11 @@ const SHIPS = {
   c8r: { module: '/tools/pisces/pisces.js', build: 'buildC8RPisces', file: 'c8r-pisces.glb' },
   clipper: { module: '/tools/clipper/clipper.js', build: 'buildClipper', file: 'drake-clipper.glb' },
   cutlass: { module: '/tools/cutlass/cutlass.js', build: 'buildCutlassBlack', file: 'drake-cutlass-black.glb' },
+  titan: { module: '/tools/titan/titan.js', build: 'buildAvengerTitan', file: 'avenger-titan.glb' },
+  gladius: { module: '/tools/gladius/gladius.js', build: 'buildGladius', file: 'aegis-gladius.glb' },
+  prospector: { module: '/tools/prospector/prospector.js', build: 'buildProspector', file: 'misc-prospector.glb' },
+  freelancer: { module: '/tools/freelancer/freelancer.js', build: 'buildFreelancer', file: 'misc-freelancer.glb' },
+  andromeda: { module: '/tools/andromeda/andromeda.js', build: 'buildAndromeda', file: 'constellation-andromeda.glb' },
 };
 const ship = SHIPS[process.argv[2] ?? 'asgard'];
 if (!ship) throw new Error(`modèle inconnu : ${process.argv[2]} (${Object.keys(SHIPS).join(', ')})`);

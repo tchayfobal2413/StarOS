@@ -13,7 +13,7 @@ import { modelFor } from './models.js';
 import { Icon } from './icons.js';
 import { loadGroups, learnGroup, groupCount } from './presets.js';
 import { CharacterViewport, CharacterSidebar } from './character.js';
-import { NavPage } from './nav.js';
+import { NavPage, viewReset } from './nav.js';
 import { StarMapView } from './mapview.js';
 
 const html = htm.bind(h);
@@ -44,7 +44,7 @@ function App() {
       <${Banner} state=${state} />
       ${onFoot ? html`
         <main>
-          <${CharacterViewport} state=${state} onTrigger=${(action) => connection.trigger(action)} />
+          <${CharacterViewport} state=${state} onViewReset=${viewReset(connection, state.nav, state.actions)} />
           <${CharacterSidebar} state=${state} onTrigger=${(action) => connection.trigger(action)} />
         </main>` : html`
         <main>
@@ -76,7 +76,7 @@ function Sidebar({ state, vehicle, page, choose }) {
           <p class="warning">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
         ${page === 'ship' ? html`
           <${PowerPanel} vehicle=${vehicle} actions=${actions} />
-          <${ControlsPanel} vehicle=${vehicle} actions=${actions} />`
+          <${ControlsPanel} vehicle=${vehicle} actions=${actions} onViewReset=${viewReset(connection, state.nav, actions)} />`
         : page === 'nav' ? html`
           <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />` : html`
           <${WeaponsPanel} weapons=${state.snapshot?.weapons ?? null} vehicle=${vehicle} actions=${actions} />`}
@@ -322,7 +322,7 @@ function PowerPanel({ vehicle: v, actions }) {
     <//>`;
 }
 
-function ControlsPanel({ vehicle: v, actions }) {
+function ControlsPanel({ vehicle: v, actions, onViewReset }) {
   const open = v?.doors?.open ?? null;
   const locked = v?.doors?.locked ?? null;
   const gearOut = v ? v.gear === 'deployed' || v.gear === 'deploying' : null;
@@ -330,7 +330,6 @@ function ControlsPanel({ vehicle: v, actions }) {
   const vtol = A.vtolControl(actions);
   const vtolOn = v && v.vtol !== 'unknown' ? v.vtol === 'deployed' || v.vtol === 'deploying' : null;
   const two = (control, current) => () => connection.trigger(A.resolve(control, !current, actions));
-  const viewReset = A.viewResetAction(actions);
   return html`
     <${Panel} title="Commandes">
       <div class="grid">
@@ -341,8 +340,7 @@ function ControlsPanel({ vehicle: v, actions }) {
         <${SystemButton} icon="gear" label="Train" on=${gearOut} enabled=${!!v && A.canUse(A.GEAR, actions)} onPress=${two(A.GEAR, gearOut)} />
         <${SystemButton} icon="vtol" label="VTOL" on=${vtolOn} enabled=${!!v && A.canUse(vtol, actions)} onPress=${two(vtol, vtolOn)} />
         <${SystemButton} icon="lights" label="Lumières" on=${lights} enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />
-        <${SystemButton} icon="view" label="Réinit. vue" on=${false} enabled=${!!viewReset}
-          onPress=${() => connection.trigger(viewReset)} />
+        ${onViewReset && html`<${SystemButton} icon="view" label="Réinit. vue" on=${false} enabled=${true} onPress=${onViewReset} />`}
       </div>
       <${ModeSwitch} vehicle=${v} actions=${actions} />
     <//>`;

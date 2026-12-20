@@ -9,6 +9,9 @@
 //! Inputs only go to Star Citizen while it is the foreground window: the macro stops as soon as
 //! another window takes the focus. It runs only when the player taps a shortcut.
 //!
+//! The same inputs give the view reset button: the game offers no action for it, so the bridge
+//! presses the player's shortcut (F4 + numpad * by default), once per tap.
+//!
 //! The list and the settings are kept in `staros-nav.json` next to the executable.
 
 use std::{
@@ -29,6 +32,8 @@ pub const NAV_FILE: &str = "staros-nav.json";
 const MAX_DESTINATIONS: usize = 48;
 const MAX_NAME: usize = 48;
 const MAX_QUERY: usize = 64;
+/// Star Citizen's default view reset: hold F4, tap numpad *.
+pub const DEFAULT_VIEW_KEY: &str = "F4+*";
 
 // MARK: - Stored data
 
@@ -84,6 +89,8 @@ pub struct MacroSettings {
     pub slowness: f64,
     /// The game window's title starts with this.
     pub window_title: String,
+    /// Shortcut that resets the camera, keys joined by "+" (held in order, the last one tapped).
+    pub view_key: String,
     pub points: Points,
 }
 
@@ -95,6 +102,7 @@ impl Default for MacroSettings {
             close_after: true,
             slowness: 1.0,
             window_title: "Star Citizen".into(),
+            view_key: DEFAULT_VIEW_KEY.into(),
             points: Points::default(),
         }
     }
@@ -226,6 +234,14 @@ pub fn virtual_key(name: &str) -> Option<u16> {
         "ENTER" => Some(0x0D),
         "ESC" | "ESCAPE" => Some(0x1B),
         "SPACE" => Some(0x20),
+        // Numpad keys. "*" alone is the numpad's: the main keyboard has none on most layouts.
+        "*" | "NUM*" | "MULTIPLY" => Some(0x6A),
+        "NUM-" | "SUBTRACT" => Some(0x6D),
+        "NUM." | "DECIMAL" => Some(0x6E),
+        "NUM/" | "DIVIDE" => Some(0x6F),
+        _ if name.len() == 4 && name.starts_with("NUM") && name.as_bytes()[3].is_ascii_digit() => {
+            Some(0x60 + u16::from(name.as_bytes()[3] - b'0'))
+        }
         _ => {
             let mut chars = name.chars();
             match (chars.next(), chars.next()) {
@@ -236,11 +252,24 @@ pub fn virtual_key(name: &str) -> Option<u16> {
     }
 }
 
+/// The keys of a shortcut such as "F4+*": up to 3 keys joined by "+".
+pub fn chord(name: &str) -> Option<Vec<u16>> {
+    let keys: Option<Vec<u16>> = name.split('+').map(virtual_key).collect();
+    keys.filter(|k| (1..=3).contains(&k.len()))
+}
+
+/// A shortcut as stored and shown: upper case, no spaces.
+fn normalize_chord(name: &str) -> String {
+    name.split('+').map(|k| k.trim().to_ascii_uppercase()).collect::<Vec<_>>().join("+")
+}
+
 // MARK: - The macro
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     Key(u16),
+    /// Holds every key but the last, taps the last, then lets go (F4 + *).
+    Chord(Vec<u16>),
     Click(Point),
     /// Ctrl+A, so the new search replaces any old text.
     SelectAll,
@@ -377,6 +406,7 @@ impl Nav {
                 "settings": {
                     "openKey": data.settings.open_key,
                     "routeKey": data.settings.route_key,
+                    "viewKey": data.settings.view_key,
                     "closeAfter": data.settings.close_after,
                     "slowness": data.settings.slowness,
                 },
@@ -408,10 +438,22 @@ impl Nav {
         }
     }
 
-    pub fn save_settings(&self, open_key: String, route_key: String, close_after: bool, slowness: f64) -> TriggerReply {
+    pub fn save_settings(
+        &self,
+        open_key: String,
+        route_key: String,
+        close_after: bool,
+        slowness: f64,
+        view_key: Option<String>,
+    ) -> TriggerReply {
         for key in [&open_key, &route_key] {
             if virtual_key(key).is_none() {
                 return TriggerReply::new("notAllowed", format!("Touche inconnue : « {key} » (ex. F2, R)"));
+            }
+        }
+        if let Some(key) = &view_key {
+            if chord(key).is_none() {
+                return TriggerReply::new("notAllowed", format!("Raccourci inconnu : « {key} » (ex. F4+*)"));
             }
         }
         if !slowness.is_finite() {
@@ -422,6 +464,9 @@ impl Nav {
             d.settings.route_key = route_key.trim().to_ascii_uppercase();
             d.settings.close_after = close_after;
             d.settings.slowness = slowness.clamp(0.5, 4.0);
+            if let Some(key) = &view_key {
+                d.settings.view_key = normalize_chord(key);
+            }
         });
         match result {
             Ok(()) => TriggerReply::new("ok", ""),
@@ -468,6 +513,34 @@ impl Nav {
             None => TriggerReply::new("notAllowed", "Destination inconnue"),
             Some(d) if d.folder => TriggerReply::new("notAllowed", "C'est un dossier : ouvre-le pour choisir un lieu"),
             Some(d) => self.go_to(&d.name, d.search_text()).await,
+        }
+    }
+
+    /// Presses the view reset shortcut in the game, once.
+    pub async fn view_reset(self: &Arc<Self>) -> TriggerReply {
+        let (keys, title, shortcut) = {
+            let data = self.data.lock().unwrap();
+            let s = &data.settings;
+            match chord(&s.view_key) {
+                Some(keys) => (keys, s.window_title.clone(), s.view_key.clone()),
+                None => return TriggerReply::new("notAllowed", format!("Raccourci inconnu : « {} »", s.view_key)),
+            }
+        };
+        if self.running.swap(true, Ordering::SeqCst) {
+            return TriggerReply::new("rateLimited", "Une macro est déjà en cours");
+        }
+        let driver = self.driver;
+        let steps = [Step::Chord(keys)];
+        let result = tokio::task::spawn_blocking(move || driver.run(&steps, &title))
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+        self.running.store(false, Ordering::SeqCst);
+        match result {
+            Ok(()) => {
+                tracing::info!(%shortcut, "vue réinitialisée");
+                TriggerReply::new("ok", "Vue réinitialisée")
+            }
+            Err(message) => TriggerReply::new("failed", message),
         }
     }
 
@@ -600,6 +673,10 @@ mod system {
         for m in modifiers {
             send(&[key_input(scan(*m), false, false)])?;
         }
+        if !modifiers.is_empty() {
+            // A frame or two, so the game sees the held keys before the last one.
+            sleep(Duration::from_millis(30));
+        }
         send(&[key_input(scan(vk), false, false)])?;
         sleep(Duration::from_millis(40));
         send(&[key_input(scan(vk), false, true)])?;
@@ -677,6 +754,10 @@ mod system {
             let hwnd = game_window(title).map_err(|e| format!("Macro interrompue : {e}"))?;
             match step {
                 Step::Key(vk) => press(*vk, &[])?,
+                Step::Chord(keys) => {
+                    let (last, held) = keys.split_last().ok_or("Raccourci vide")?;
+                    press(*last, held)?
+                }
                 Step::Click(p) => click(hwnd, *p)?,
                 Step::SelectAll => press(u16::from(b'A'), &[VK_CONTROL])?,
                 Step::Type(text) => type_text(text)?,
@@ -728,6 +809,14 @@ mod tests {
         assert_eq!(virtual_key("m"), Some(u16::from(b'M')));
         assert_eq!(virtual_key("5"), Some(u16::from(b'5')));
         assert_eq!(virtual_key("F0"), None);
+        assert_eq!(virtual_key("*"), Some(0x6A));
+        assert_eq!(virtual_key("num7"), Some(0x67));
+        assert_eq!(chord("F4+*"), Some(vec![0x73, 0x6A]));
+        assert_eq!(chord(" f4 + * "), Some(vec![0x73, 0x6A]));
+        assert_eq!(chord("F4"), Some(vec![0x73]));
+        assert_eq!(chord("F4+"), None);
+        assert_eq!(chord("A+B+C+D"), None);
+        assert_eq!(normalize_chord(" f4 + * "), "F4+*");
         assert_eq!(virtual_key("ctrl"), None);
         assert_eq!(virtual_key(""), None);
     }
@@ -810,12 +899,17 @@ mod tests {
         for point in ["search", "result"] {
             assert_eq!(nav.calibrate(point).await.outcome, "ok");
         }
-        assert_eq!(nav.save_settings("f2".into(), "x!".into(), false, 0.5).outcome, "notAllowed");
-        assert_eq!(nav.save_settings("f2".into(), "t".into(), false, 0.5).outcome, "ok");
+        assert_eq!(nav.save_settings("f2".into(), "x!".into(), false, 0.5, None).outcome, "notAllowed");
+        assert_eq!(nav.save_settings("f2".into(), "t".into(), false, 0.5, Some("F4+".into())).outcome, "notAllowed");
+        assert_eq!(nav.save_settings("f2".into(), "t".into(), false, 0.5, Some(" f4 + num* ".into())).outcome, "ok");
+        assert_eq!(nav.data.lock().unwrap().settings.view_key, "F4+NUM*");
+        assert_eq!(nav.save_settings("f2".into(), "t".into(), false, 0.5, None).outcome, "ok");
+        assert_eq!(nav.data.lock().unwrap().settings.view_key, "F4+NUM*", "kept when not sent");
         let mut route = nav.route();
         assert_eq!(nav.go(&first).await.outcome, "ok");
         assert_eq!(route.borrow_and_update().as_deref(), Some("Everus Harbor"));
         assert_eq!(nav.go("nope").await.outcome, "notAllowed");
+        assert_eq!(nav.view_reset().await.outcome, "ok");
 
         let saved: NavFile = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert!(saved.settings.points.result.is_some());
