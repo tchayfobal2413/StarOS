@@ -13,9 +13,9 @@ import { focus, useFocus } from './navfocus.js';
 
 const html = htm.bind(h);
 
-const SPEEDS = [[0.7, 'Rapide'], [1, 'Normale'], [1.5, 'Lente'], [2.5, 'Très lente']];
+export const SPEEDS = [[0.7, 'Rapide'], [1, 'Normale'], [1.5, 'Lente'], [2.5, 'Très lente']];
 /** The two positions the macro clicks, taught once in the wizard. */
-const POINTS = ['search', 'result'];
+export const POINTS = ['search', 'result'];
 const SETUP_SEEN = 'staros.navSetupSeen';
 
 const norm = (text) => (text ?? '').trim().toLowerCase();
@@ -138,8 +138,6 @@ export function NavPage({ connection, nav, vehicle, catalogStatus }) {
         selected=${selected} onSelect=${focus.select}
         isFavorite=${isFavorite} onStar=${toggleFavorite} onRoute=${goPlace} canRoute=${canRoute}
         onRefresh=${() => connection.request('catalogRefresh', {})} />`}
-    <${MacroSettings} nav=${nav} connection=${connection} calibrated=${calibrated} usable=${usable}
-                      onSetup=${() => setWizard(true)} />
     ${wizard && html`<${SetupWizard} nav=${nav} connection=${connection} onClose=${closeWizard} />`}`;
 }
 
@@ -187,77 +185,6 @@ function Editor({ draft, setDraft, connection }) {
         <button class="mode" onClick=${() => setDraft(null)}>Annuler</button>
         <button class="mode on" disabled=${!valid || saving} onClick=${save}>Enregistrer</button>
       </div>
-    </section>`;
-}
-
-/** The macro's keys and the view reset shortcut, as small inputs saved when they change. */
-function KeyFields({ nav, save }) {
-  const s = nav.settings;
-  const [open, setOpen] = useState(s.openKey);
-  const [route, setRoute] = useState(s.routeKey);
-  const [view, setView] = useState(s.viewKey ?? '');
-  useEffect(() => { setOpen(s.openKey); setRoute(s.routeKey); setView(s.viewKey ?? ''); }, [s.openKey, s.routeKey, s.viewKey]);
-  const commit = () => {
-    if (!open.trim() || !route.trim() || !view.trim()) return;
-    const same = (a, b) => a.replace(/\s/g, '').toUpperCase() === b;
-    if (!same(open, s.openKey) || !same(route, s.routeKey) || !same(view, s.viewKey ?? '')) {
-      save({ openKey: open, routeKey: route, viewKey: view });
-    }
-  };
-  return html`
-    <div class="row setting">
-      <span>Touche Star Map</span>
-      <input class="key" value=${open} maxlength="6" onInput=${(e) => setOpen(e.target.value)} onChange=${commit} />
-    </div>
-    <div class="row setting">
-      <span>Touche itinéraire (Set Route)</span>
-      <input class="key" value=${route} maxlength="6" onInput=${(e) => setRoute(e.target.value)} onChange=${commit} />
-    </div>
-    <div class="row setting">
-      <span>Réinit. vue (* = pavé numérique)</span>
-      <input class="key" value=${view} maxlength="16" onInput=${(e) => setView(e.target.value)} onChange=${commit} />
-    </div>`;
-}
-
-const settingsSaver = (nav, connection) => (patch) => {
-  const s = nav.settings;
-  return connection.request('navSettings',
-    { openKey: s.openKey, routeKey: s.routeKey, closeAfter: s.closeAfter, slowness: s.slowness, ...patch });
-};
-
-/** Settings of the Star Map macro; calibration itself is done in the wizard. */
-function MacroSettings({ nav, connection, calibrated, usable, onSetup }) {
-  const s = nav.settings;
-  const save = settingsSaver(nav, connection);
-  return html`
-    <section class="panel">
-      <details class="more macro">
-        <summary>Réglages de la macro Star Map</summary>
-        <div class="macro-body">
-          <div class="row setting">
-            <span>Positions de la souris</span>
-            <b class=${calibrated ? 'green-text' : 'orange'}>${calibrated ? 'Configurées' : 'À configurer'}</b>
-          </div>
-          <button class="mode wide" disabled=${!usable || nav.running} onClick=${onSetup}>
-            ${calibrated ? "Relancer l'assistant de configuration" : "Lancer l'assistant de configuration"}
-          </button>
-          <${KeyFields} nav=${nav} save=${save} />
-          <div class="row setting">
-            <span>Fermer la Star Map à la fin</span>
-            <button class="mode ${s.closeAfter ? 'on' : ''}" onClick=${() => save({ closeAfter: !s.closeAfter })}>
-              ${s.closeAfter ? 'Oui' : 'Non'}
-            </button>
-          </div>
-          <div class="setting">
-            <span class="muted">Vitesse de la macro</span>
-            <div class="chips">
-              ${SPEEDS.map(([value, label]) => html`
-                <button class="mode ${Math.abs(s.slowness - value) < 0.01 ? 'on' : ''}" onClick=${() => save({ slowness: value })}>${label}</button>`)}
-            </div>
-          </div>
-          <p class="muted small">Star Citizen doit être au premier plan sur le PC ; la macro s'arrête si une autre fenêtre prend la main. Si un clic tombe à côté, relance l'assistant ou ralentis la macro.</p>
-        </div>
-      </details>
     </section>`;
 }
 
@@ -319,7 +246,7 @@ function Portal({ children }) {
   return null;
 }
 
-function SetupWizard({ nav, connection, onClose }) {
+export function SetupWizard({ nav, connection, onClose }) {
   const s = nav.settings;
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
