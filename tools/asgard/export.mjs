@@ -74,8 +74,9 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const browser = await chromium.launch();
 const tab = await browser.newPage();
 tab.on('pageerror', (e) => console.error(e));
+tab.on('console', (m) => /normalized normal/.test(m.text()) || console.log(m.text()));
 await tab.goto(`http://127.0.0.1:${server.address().port}/`);
-const base64 = await tab.waitForFunction(() => window.result, null, { timeout: 30000 }).then((h) => h.jsonValue());
+const base64 = await tab.waitForFunction(() => window.result, null, { timeout: 300000 }).then((h) => h.jsonValue());
 await browser.close();
 server.close();
 
