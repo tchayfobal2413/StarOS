@@ -11,6 +11,8 @@ import htm from 'htm';
 import { Icon } from './icons.js';
 import { Portal } from './nav.js';
 import { keyLabel } from './keys.js';
+import { Count } from './fx.js';
+import { Tile, ArrangedDeck, Context, Line } from './tiles.js';
 
 const html = htm.bind(h);
 
@@ -25,6 +27,7 @@ const PRESETS = [
   ['shields', 'Défense'],
   [null, 'Équilibré'],
 ];
+const MODE_LABEL = { scm: 'SCM', nav: 'NAV' };
 export const MODELS = [
   ['triangle', 'Prend aux autres', 'Monter un système en baisse un autre (le total reste le même).'],
   ['independent', 'Indépendant', 'Chaque système monte et descend seul.'],
@@ -37,27 +40,24 @@ export function PowerView({ connection, power, nav }) {
   if (!power) {
     return html`<section class="viewport pw-view"><p class="pw-empty muted">En attente du relais…</p></section>`;
   }
-  const { levels, synced, settings: s, max } = power;
+  const { levels, settings: s, max } = power;
   const busy = !!nav?.running;
   const send = sender(connection);
   const top = Math.max(...max);
 
   return html`
     <section class="viewport pw-view ${busy ? 'busy' : ''}">
-      <header class="pw-head">
-        <div>
-          <h2>Répartition d'énergie</h2>
-          <p class="muted small">${power.ship
-            ? html`${power.ship.name} · ${max.join(' / ')} slots${power.ship.configured ? '' : ' (valeurs par défaut)'}`
-            : 'Aucun vaisseau piloté : valeurs par défaut'}</p>
-        </div>
-        <span class="pw-state ${synced ? '' : 'warn'}">${busy ? 'Envoi des touches…' : synced ? 'Estimation à jour' : 'À synchroniser'}</span>
+      <header class="pw-head rv">
+        <div class="tone-tag"><i></i>${MODE_LABEL[power.mode] ?? 'SCM'} · Répartition d'énergie</div>
+        <p>${power.ship
+          ? html`${power.ship.name} · ${max.join(' / ')} slots${power.ship.configured ? '' : ' (valeurs par défaut)'}`
+          : 'Aucun vaisseau piloté : valeurs par défaut'}</p>
       </header>
       <div class="pw-columns" style=${`--n: ${top}`}>
         ${SYSTEMS.map(([id, label, icon], i) => html`
           <div class="pw-col pw-${id}">
             <div class="pw-label"><${Icon} name=${icon} /><span>${label}</span></div>
-            <b class="pw-value">${levels[i]}<small>/${max[i]}</small></b>
+            <b class="pw-value"><${Count} value=${levels[i]} /><small>/${max[i]}</small></b>
             <div class="pw-pips" role="group" aria-label=${`${label} : ${levels[i]} sur ${max[i]}`}>
               ${Array.from({ length: top }, (_, k) => top - k).map((n) => n > max[i]
                 ? html`<span class="pw-pip none"></span>`
@@ -77,60 +77,34 @@ export function PowerView({ connection, power, nav }) {
     </section>`;
 }
 
-/** Right column of the Énergie tab: presets, sync, and what the levels are based on. */
-export function PowerSide({ connection, power, nav }) {
-  if (!power) return null;
-  const { synced, settings: s, model } = power;
+/** Right column of the Énergie tab: the ship, the state of the estimate, and Synchroniser. */
+export function PowerContext({ connection, power, nav }) {
+  if (!power) return html`<${Context} title="Énergie"><p class="muted">En attente du relais…</p><//>`;
+  const { synced, settings: s, model, max } = power;
   const busy = !!nav?.running;
   const send = sender(connection);
+  const behaviour = MODELS.find(([id]) => id === model);
   return html`
-    <section class="panel">
-      <h2>Presets</h2>
-      <div class="pw-presets">
-        ${PRESETS.map(([system, label], i) => html`
-          <button class="mode pw-preset ${system ? `pw-${system}` : 'pw-even'}" disabled=${busy}
-                  onClick=${() => send('powerPreset', { system })}>
-            <${Icon} name=${system ? SYSTEMS.find(([id]) => id === system)[2] : 'power'} /><span>${label}</span>
-          </button>`)}
-      </div>
-    </section>
-    <section class="panel">
-      <h2>Synchronisation</h2>
-      <p class="small ${synced ? 'muted' : 'pw-warn'}">${synced
-        ? 'Les jauges suivent les appuis faits depuis StarOS.'
-        : 'Pas encore synchronisé : les jauges supposent la répartition par défaut.'}</p>
-      <button class="mode wide pw-syncbtn ${synced ? '' : 'on'}" disabled=${busy} onClick=${() => send('powerReset', {})}>
-        <${Icon} name="refresh" /> Synchroniser <small>${keyLabel(s.resetKey)}</small>
+    <${Context} title=${power.ship ? `Vaisseau · ${power.ship.name}` : 'Vaisseau'}>
+      <${Line} label="Slots">${max.join(' / ')}<//>
+      <${Line} label="Comportement">${behaviour?.[1]}<//>
+      <${Line} label="Estimation" tone=${busy ? '' : synced ? 'ok' : 'warn'}>${busy ? 'Envoi des touches…' : synced ? 'À jour' : 'À synchroniser'}<//>
+      <button class="tile wide ${synced ? '' : 'primary'}" disabled=${busy} onClick=${() => send('powerReset', {})}>
+        <span>Réinitialiser · ${keyLabel(s.resetKey)}</span><b>Synchroniser</b>
       </button>
       <p class="muted small">Si tu changes l'énergie au clavier dans le jeu, appuie sur Synchroniser.</p>
-    </section>
-    <section class="panel">
-      <h2>Vaisseau</h2>
-      <p class="small">${power.ship ? power.ship.name : 'Aucun vaisseau piloté'}</p>
-      <p class="muted small">${MODELS.find(([id]) => id === model)?.[1]} : ${MODELS.find(([id]) => id === model)?.[2]}</p>
-      <p class="muted small">Le jeu ne donne pas les niveaux : StarOS envoie tes touches et compte. « auto » : pas de touche « diminuer », StarOS réinitialise (${keyLabel(s.resetKey)}) puis remonte. Slots, touches et comportement se règlent dans les Réglages (engrenage).</p>
-    </section>`;
+      <p class="muted small">${behaviour?.[1]} : ${behaviour?.[2]} Le jeu garde une répartition pour le mode SCM et une pour le mode NAV : StarOS suit le mode du vaisseau et affiche celle du mode en cours (Synchroniser ne remet à zéro que celle-ci).</p>
+      <p class="muted small">Le jeu ne donne pas les niveaux : StarOS envoie tes touches et compte. « auto » : pas de touche « diminuer », StarOS réinitialise (${keyLabel(s.resetKey)}) puis remonte. Slots, touches et comportement se règlent dans les Réglages.</p>
+    <//>`;
 }
 
-/** Compact view on the Vaisseau page: a glance at the three levels, tap to open the Énergie tab. */
-export function PowerSummary({ power, onOpen }) {
-  if (!power) return null;
-  const { levels, max, synced } = power;
-  return html`
-    <button class="panel pw-summary" onClick=${onOpen} aria-label="Ouvrir l'onglet Énergie">
-      <div class="pw-summary-head">
-        <h2>Répartition</h2>
-        <span class="small ${synced ? 'muted' : 'pw-warn'}">${synced ? '' : 'À synchroniser · '}Ouvrir ›</span>
-      </div>
-      ${SYSTEMS.map(([id, label, icon], i) => html`
-        <div class="pw-mini pw-${id}">
-          <${Icon} name=${icon} /><span>${label}</span>
-          <div class="pw-mini-bar">
-            ${Array.from({ length: max[i] }, (_, k) => html`<i class=${k < levels[i] ? 'on' : ''}></i>`)}
-          </div>
-          <b>${levels[i]}/${max[i]}</b>
-        </div>`)}
-    </button>`;
+/** Tiles of the Énergie tab: the four presets. */
+export function PowerDeck({ connection, power, nav, layout }) {
+  const busy = !power || !!nav?.running;
+  const send = sender(connection);
+  const tiles = Object.fromEntries(PRESETS.map(([system, label]) => [system ?? 'even', html`
+    <${Tile} key=${system ?? 'even'} label="Preset" value=${label} enabled=${!busy} onPress=${() => send('powerPreset', { system })} />`]));
+  return html`<${ArrangedDeck} deck="power" layout=${layout} tiles=${tiles} />`;
 }
 
 /** − value + : big targets for the iPad, no keyboard. */

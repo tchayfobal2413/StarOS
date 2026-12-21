@@ -9,6 +9,7 @@ import { Icon } from './icons.js';
 import { SPEEDS, POINTS, SetupWizard } from './nav.js';
 import { POWER_SYSTEMS, MODELS, ShipLayout, Stepper, savePower } from './power.js';
 import { KeyField } from './keys.js';
+import { DECK_NAMES, arrange } from './tiles.js';
 
 const html = htm.bind(h);
 
@@ -38,6 +39,8 @@ export function SettingsPage({ connection, state }) {
   };
 
   return html`
+    <${TileSettings} connection=${connection} layout=${state.layout} />
+
     <section class="panel">
       <h2>Raccourcis clavier du jeu</h2>
       <p class="muted small">StarOS presse ces touches sur le PC quand tu touches le bouton correspondant. Elles doivent être les mêmes que dans les options du jeu (Options › Contrôles) ; touche une ligne pour la changer, combinaisons comprises (Alt G. + F5…).</p>
@@ -92,6 +95,48 @@ export function SettingsPage({ connection, state }) {
         <p class="hint">La version ${app.update} est disponible : sur le PC, ouvre StarOS depuis l'icône près de l'horloge puis <b>Mettre à jour</b>.</p>`}
     </section>
     ${wizard && html`<${SetupWizard} nav=${nav} connection=${connection} onClose=${() => setWizard(false)} />`}`;
+}
+
+/**
+ * Which tiles each row shows, and in what order. Saved on the PC (same for every iPad and every
+ * ship); hiding a tile only changes the screen, it never presses a key.
+ */
+function TileSettings({ connection, layout }) {
+  const [deck, setDeck] = useState('ship');
+  const tiles = arrange(deck, layout);
+  const save = (list) => connection.request('layoutSave',
+    { layout: { [deck]: list.map(({ id, shown }) => ({ id, shown })) } }, 'Tuiles enregistrées');
+  const move = (i, by) => {
+    const list = [...tiles];
+    [list[i], list[i + by]] = [list[i + by], list[i]];
+    save(list);
+  };
+  const toggle = (i) => save(tiles.map((t, j) => (j === i ? { ...t, shown: !t.shown } : t)));
+  const visible = tiles.filter((t) => t.shown).length;
+  return html`
+    <section class="panel">
+      <h2>Tuiles affichées</h2>
+      <p class="muted small">Choisis les tuiles du bas de l'écran et leur ordre ; les tuiles restantes s'agrandissent pour remplir la rangée. Le réglage est gardé sur le PC, le même pour tous les iPad et tous les vaisseaux (une action que le vaisseau ne propose pas reste grisée).</p>
+      <div class="chips">
+        ${DECK_NAMES.map(([id, label]) => html`
+          <button class="mode ${deck === id ? 'on' : ''}" aria-pressed=${deck === id} onClick=${() => setDeck(id)}>${label}</button>`)}
+      </div>
+      <ol class="tile-list">
+        ${tiles.map((t, i) => html`
+          <li key=${t.id} class="row setting tile-row ${t.shown ? '' : 'hidden'}">
+            <span>${t.name}</span>
+            <div class="tile-row-tools">
+              <button class="mode" aria-label=${`Monter ${t.name}`} disabled=${i === 0} onClick=${() => move(i, -1)}>↑</button>
+              <button class="mode" aria-label=${`Descendre ${t.name}`} disabled=${i === tiles.length - 1} onClick=${() => move(i, 1)}>↓</button>
+              <button class="mode toggle ${t.shown ? 'on' : ''}" role="switch" aria-checked=${t.shown} aria-label=${`Afficher ${t.name}`}
+                      disabled=${t.shown && visible === 1} onClick=${() => toggle(i)}>${t.shown ? 'Affichée' : 'Masquée'}</button>
+            </div>
+          </li>`)}
+      </ol>
+      <button class="mode wide" disabled=${!layout?.[deck]} onClick=${() => connection.request('layoutSave', { layout: { [deck]: [] } }, 'Tuiles par défaut')}>
+        Rétablir l'ordre par défaut
+      </button>
+    </section>`;
 }
 
 /** How the power estimate follows the keys: base level, pause, defaults and each configured ship. */

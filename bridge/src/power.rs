@@ -248,6 +248,16 @@ pub fn system_index(name: &str) -> Option<usize> {
     SYSTEMS.iter().position(|s| *s == name)
 }
 
+/// The game keeps one power distribution per master mode: switching SCM ↔ NAV brings back the one
+/// that mode had.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum Mode {
+    #[default]
+    Scm,
+    Nav,
+}
+
 struct State {
     settings: Settings,
     levels: Levels,
@@ -255,11 +265,33 @@ struct State {
     synced: bool,
     /// The ship the player flies: class name and name shown.
     ship: Option<(String, String)>,
+    /// The current master mode, and the other mode's distribution (None: not known yet).
+    mode: Mode,
+    other: Option<(Levels, bool)>,
 }
 
 impl State {
     fn scale(&self) -> Scale {
         self.settings.scale(self.ship.as_ref().map(|(id, _)| id.as_str()))
+    }
+
+    /// Back to the base level in the current mode, the other mode unknown.
+    fn restart(&mut self, synced: bool) {
+        self.levels = self.scale().base_levels();
+        self.synced = synced;
+        self.other = None;
+    }
+
+    /// The game switched master mode: its distribution for the new mode comes back.
+    fn switch(&mut self, mode: Mode) -> bool {
+        if mode == self.mode {
+            return false;
+        }
+        let left = (self.levels, self.synced);
+        (self.levels, self.synced) = self.other.unwrap_or((self.scale().base_levels(), false));
+        self.other = Some(left);
+        self.mode = mode;
+        true
     }
 }
 
@@ -278,7 +310,7 @@ impl Power {
         let power = Arc::new(Self {
             path,
             nav,
-            state: Mutex::new(State { settings, levels, synced: false, ship: None }),
+            state: Mutex::new(State { settings, levels, synced: false, ship: None, mode: Mode::Scm, other: None }),
             status: watch::channel(Arc::from("")).0,
         });
         power.publish();
@@ -303,6 +335,7 @@ impl Power {
             "data": {
                 "levels": state.levels,
                 "synced": state.synced,
+                "mode": state.mode,
                 "max": scale.max,
                 "model": scale.model,
                 "ship": ship,
@@ -315,11 +348,16 @@ impl Power {
     /// The ship was just powered on: every system starts at the base level.
     pub fn powered_on(&self) {
         {
-            let mut state = self.state.lock().unwrap();
-            state.levels = state.scale().base_levels();
-            state.synced = true;
+            self.state.lock().unwrap().restart(true);
         }
         self.publish();
+    }
+
+    /// The ship's master mode (SCM or NAV), from the telemetry.
+    pub fn set_mode(&self, mode: Mode) {
+        if self.state.lock().unwrap().switch(mode) {
+            self.publish();
+        }
     }
 
     /// The ship the player flies changed (None: out of the pilot seat).
@@ -330,8 +368,7 @@ impl Power {
                 return;
             }
             state.ship = ship;
-            state.levels = state.scale().base_levels();
-            state.synced = false;
+            state.restart(false);
         }
         self.publish();
     }
@@ -361,8 +398,7 @@ impl Power {
             let before = state.scale();
             edit(&mut state);
             if state.scale() != before {
-                state.levels = state.scale().base_levels();
-                state.synced = false;
+                state.restart(false);
             }
             serde_json::to_string_pretty(&state.settings).unwrap_or_default()
         };
@@ -520,6 +556,18 @@ pub fn piloted_ship(snapshot: &str) -> Option<(String, String)> {
     (!id.is_empty()).then_some((id, name))
 }
 
+/// The piloted ship's master mode in a snapshot message (None: no vehicle, or a mode without its
+/// own distribution, such as stealth or unknown).
+pub fn master_mode(snapshot: &str) -> Option<Mode> {
+    let value: serde_json::Value = serde_json::from_str(snapshot).ok()?;
+    let vehicle = value.get("data").unwrap_or(&value).get("vehicle")?;
+    match vehicle.get("masterMode")?.as_str()? {
+        "scm" => Some(Mode::Scm),
+        "navigation" => Some(Mode::Nav),
+        _ => None,
+    }
+}
+
 /// Whether the ship's power plants are on, in a snapshot message, without parsing it all.
 pub fn powerplants(snapshot: &str) -> Option<bool> {
     let at = snapshot.find("\"powerplants\":")? + 14;
@@ -607,6 +655,33 @@ mod tests {
         assert_eq!(p, vec![Press::Reset, Press::Raise(2), Press::Raise(2)]);
         assert_eq!(end, [0, 0, 3]);
         assert_eq!(plan_preset(None, &tri()), (vec![Press::Reset], [1, 1, 1]));
+    }
+
+    #[test]
+    fn each_mode_keeps_its_distribution() {
+        let mut state = State {
+            settings: Settings::default(),
+            levels: [3, 0, 0],
+            synced: true,
+            ship: None,
+            mode: Mode::Scm,
+            other: None,
+        };
+        assert!(!state.switch(Mode::Scm));
+        assert!(state.switch(Mode::Nav));
+        assert_eq!((state.levels, state.synced), ([1, 1, 1], false), "NAV not known yet");
+        state.levels = [0, 3, 0];
+        state.synced = true;
+        assert!(state.switch(Mode::Scm));
+        assert_eq!((state.levels, state.synced), ([3, 0, 0], true), "SCM comes back");
+        assert!(state.switch(Mode::Nav));
+        assert_eq!(state.levels, [0, 3, 0], "and NAV too");
+        state.restart(true);
+        assert!(state.switch(Mode::Scm));
+        assert!(!state.synced, "after a restart the other mode is unknown");
+        let snapshot = r#"{"type":"snapshot","data":{"vehicle":{"name":"Gladius","masterMode":"navigation"}}}"#;
+        assert_eq!(master_mode(snapshot), Some(Mode::Nav));
+        assert_eq!(master_mode(r#"{"data":{"vehicle":{"masterMode":"stealth"}}}"#), None);
     }
 
     #[test]

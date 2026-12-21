@@ -11,6 +11,8 @@ import * as F from './format.js';
 import * as A from './actions.js';
 import { Icon } from './icons.js';
 import { CharacterScene } from './character3d.js';
+import { useTween } from './fx.js';
+import { Tile, ArrangedDeck, Context, Line } from './tiles.js';
 
 const html = htm.bind(h);
 
@@ -42,8 +44,8 @@ export function characterActions(actions, categories) {
     .sort();
 }
 
-/** Left side: the character in 3D, with situation and alerts over it (like the ship view). */
-export function CharacterViewport({ state, onViewReset }) {
+/** Left side: the character in 3D, with health in large and the vitals over it (like the ship view). */
+export function CharacterViewport({ state }) {
   const container = useRef(null);
   const scene = useRef(null);
   const s = state.snapshot;
@@ -54,66 +56,58 @@ export function CharacterViewport({ state, onViewReset }) {
   }, []);
   useEffect(() => scene.current?.update(p), [p]);
   const alerts = characterAlerts(s);
+  const health = ratio(p?.health);
+  const shown = useTween(health == null ? null : Math.round(health * 100));
+  const where = [LOCOMOTION[s?.locomotion] ?? LOCOMOTION.unknown, s?.seatName, p?.armisticeZone ? "Zone d'armistice" : null].filter(Boolean);
   return html`
-    <section class="viewport">
+    <section class="viewport ship-view">
       <div class="canvas" ref=${container}></div>
       ${p && html`
-        <div class="overlay situation">
-          <b>${LOCOMOTION[s.locomotion] ?? LOCOMOTION.unknown}</b>
-          ${s.seatName && html`<span>${s.seatName}</span>`}
-          ${p.armisticeZone && html`<span class="green">Zone d'armistice</span>`}
-          ${p.crimeStat > 0 && html`<span class="yellow">Crimestat ${p.crimeStat}</span>`}
+        <div class="hero-hud">
+          <div class="tone-tag rv"><i></i>${where.join(' · ')}</div>
+          <div class="hero rv"><b>${shown == null ? '—' : Math.round(shown)}</b><small>% Santé</small></div>
+          <div class="vitals rv">
+            <${Gauge} label="Oxygène" level=${p.oxygen} tone="health" />
+            <${Gauge} label="Faim" level=${p.hunger} color="var(--cyan)" />
+            <${Gauge} label="Soif" level=${p.thirst} color="var(--amber)" />
+          </div>
+          <div class="hero-sub rv">
+            <div><span>Temp.</span><b>${p.bodyTemperature == null ? '—' : F.temperature(p.bodyTemperature)}</b></div>
+            <div><span>Pouls</span><b>${p.heartRate ? Math.round(p.heartRate) : '—'}</b></div>
+            ${p.intoxication > 0 && html`<div class="warn"><span>Intoxication</span><b>${p.intoxication}</b></div>`}
+          </div>
         </div>`}
-      ${p && onViewReset && html`
-        <button class="system view-reset" onClick=${onViewReset}>
-          <${Icon} name="view" /><span>Réinit. vue</span>
-        </button>`}
       ${alerts.length > 0 && html`
         <ul class="overlay alerts">${alerts.map(([level, text]) => html`<li class=${level}><${Icon} name="warning" />${text}</li>`)}</ul>`}
     </section>`;
 }
 
-/** Right side: vitals, tracked contract and character actions. */
-export function CharacterSidebar({ state, onTrigger }) {
+/** Right column: tracked contract, where the character is, and the game's other character actions. */
+export function CharacterContext({ state, onTrigger }) {
   const s = state.snapshot;
   const p = s?.pilot;
-  if (!p) return null;
+  if (!p) return html`<${Context} title="Personnage"><p class="muted">En attente du jeu…</p><//>`;
   const controls = A.characterControls(state.actions);
   const used = new Set([...controls.map((c) => c.action), A.viewResetAction(state.actions)]);
   const actions = characterActions(state.actions, state.categories ?? new Map()).filter((n) => !used.has(n));
   return html`
-    <aside>
-      <div class="panels">
-        <section class="panel">
-          <h2>Constantes</h2>
-          <${Gauge} label="Santé" level=${p.health} tone="health" />
-          <${Gauge} label="Oxygène" level=${p.oxygen} tone="health" />
-          <${Gauge} label="Faim" level=${p.hunger} />
-          <${Gauge} label="Soif" level=${p.thirst} />
-          <div class="facts">
-            <${Fact} label="Température corporelle" value=${p.bodyTemperature == null ? '—' : F.temperature(p.bodyTemperature)} />
-            <${Fact} label="Rythme cardiaque" value=${p.heartRate ? `${Math.round(p.heartRate)} bpm` : '—'} />
-            ${p.intoxication > 0 && html`<${Fact} label="Intoxication" value=${`Niveau ${p.intoxication}`} warn />`}
-          </div>
-        </section>
-        <section class="panel">
-          <h2>Contrat suivi</h2>
-          <${ContractCard} contract=${s.contract} />
-        </section>
-        <section class="panel">
-          <h2>Équipement</h2>
-          <div class="grid">
-            ${controls.map((c) => html`
-              <button class="system" disabled=${!c.action} title=${c.action ?? 'Action non proposée par le jeu'}
-                      onClick=${() => onTrigger(c.action)}>
-                <${Icon} name=${c.icon} /><span>${c.label}</span>
-              </button>`)}
-          </div>
-        </section>
-        ${actions.length > 0 && html`<${ActionList} actions=${actions} onTrigger=${onTrigger} />`}
-        <p class="legal">Projet non officiel, non affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
-      </div>
-    </aside>`;
+    <${Context} title="Contrat suivi">
+      <${ContractCard} contract=${s.contract} />
+      ${p.location?.length > 0 && html`<${Line} label="Lieu">${p.location.slice(-2).join(' · ')}<//>`}
+      <${Line} label="Armistice" tone=${p.armisticeZone ? 'ok' : ''}>${p.armisticeZone ? 'Oui' : 'Non'}<//>
+      ${p.crimeStat > 0 && html`<${Line} label="Crimestat" tone="warn">${p.crimeStat}<//>`}
+      ${actions.length > 0 && html`<${ActionList} actions=${actions} onTrigger=${onTrigger} />`}
+    <//>`;
+}
+
+/** Tiles under the character: equipment, then the view reset. One action per tap. */
+export function CharacterDeck({ state, onTrigger, onViewReset }) {
+  if (!state.snapshot?.pilot) return null;
+  const tiles = Object.fromEntries(A.characterControls(state.actions).map((c) => [c.id, html`
+    <${Tile} key=${c.id} label="Équipement" value=${c.label} enabled=${!!c.action} title=${c.action ?? 'Action non proposée par le jeu'}
+             onPress=${() => onTrigger(c.action)} />`]));
+  tiles.view = html`<${Tile} key="view" label="Vue" value="Réinitialiser" enabled=${!!onViewReset} onPress=${onViewReset} />`;
+  return html`<${ArrangedDeck} deck="foot" layout=${state.layout} tiles=${tiles} />`;
 }
 
 const LIST_OPEN = 'staros.characterActionsOpen';
@@ -135,18 +129,15 @@ function ActionList({ actions, onTrigger }) {
     </section>`;
 }
 
-function Gauge({ label, level, tone }) {
+function Gauge({ label, level, tone, color }) {
   const value = ratio(level);
-  const color = tone === 'health' ? F.healthColor(value ?? 0) : 'var(--accent)';
+  const shown = useTween(value);
+  const fill = tone === 'health' ? F.healthColor(value ?? 0) : color ?? 'var(--accent)';
   return html`
     <div class="bar gauge">
       <div class="row"><span>${label}</span><b>${F.percent(value)}</b></div>
-      <div class="track"><div style=${{ width: `${(value ?? 0) * 100}%`, background: color }}></div></div>
+      <div class="track"><div style=${{ width: `${(shown ?? 0) * 100}%`, background: fill, color: fill }}></div></div>
     </div>`;
-}
-
-function Fact({ label, value, warn = false }) {
-  return html`<div class="fact ${warn ? 'warn' : ''}"><span>${label}</span><b>${value}</b></div>`;
 }
 
 function ContractCard({ contract: c }) {
@@ -154,15 +145,14 @@ function ContractCard({ contract: c }) {
   const done = c.objectivesTotal > 0 ? c.objectivesCompleted / c.objectivesTotal : null;
   const left = c.endsAtMs ? (c.endsAtMs - Date.now()) / 1000 : null;
   return html`
-    <div class="contract">
+    <div class="contract bracket">
+      ${c.giver && html`<small>${c.giver}</small>`}
       <h3>${c.title}</h3>
-      ${c.giver && html`<p class="muted small">${c.giver}</p>`}
-      ${c.objective && html`<p class="objective"><${Icon} name="heading" />${c.objective}</p>`}
-      ${done != null && html`
-        <div class="bar">
-          <div class="row"><span>Objectifs</span><b>${c.objectivesCompleted} / ${c.objectivesTotal}</b></div>
-          <div class="track"><div style=${{ width: `${done * 100}%`, background: 'var(--accent)' }}></div></div>
-        </div>`}
-      ${left != null && html`<p class="muted small">Temps restant : ${left > 0 ? F.duration(left) : 'expiré'}</p>`}
+      ${c.objective && html`<p>${c.objective}</p>`}
+      <div class="row">
+        ${done != null && html`<span>Objectifs ${c.objectivesCompleted} / ${c.objectivesTotal}</span>`}
+        ${left != null && html`<b>${left > 0 ? F.duration(left) : 'expiré'}</b>`}
+      </div>
+      ${done != null && html`<div class="track"><div style=${{ width: `${done * 100}%`, background: 'var(--accent)', color: 'var(--accent)' }}></div></div>`}
     </div>`;
 }
