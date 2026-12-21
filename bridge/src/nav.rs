@@ -736,12 +736,15 @@ mod system {
         Graphics::Gdi::ClientToScreen,
         UI::{
             Input::KeyboardAndMouse::{
-                GetKeyState, MapVirtualKeyW, SendInput, VkKeyScanW, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE,
-                KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC,
+                GetKeyState, GetKeyboardLayout, MapVirtualKeyExW, SendInput, VkKeyScanExW, HKL, INPUT, INPUT_0,
+                INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
+                KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC,
                 MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT, VK_CAPITAL, VK_CONTROL, VK_MENU,
                 VK_SHIFT,
             },
-            WindowsAndMessaging::{GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowTextW, SetCursorPos},
+            WindowsAndMessaging::{
+                GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, SetCursorPos,
+            },
         },
     };
 
@@ -810,44 +813,51 @@ mod system {
         }
     }
 
-    /// Scan code of a virtual key in the current keyboard layout (AZERTY included).
-    fn scan(vk: u16) -> u16 {
-        unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_VSC) as u16 }
+    /// The keyboard layout the game window uses. Windows keeps one per thread: with two layouts
+    /// installed (French and English…), the bridge may be on AZERTY while the game is on QWERTY.
+    /// Keys must be worked out in the game's layout, or « - » (the 6 key on AZERTY) comes out as « 6 ».
+    fn game_layout(hwnd: HWND) -> HKL {
+        unsafe { GetKeyboardLayout(GetWindowThreadProcessId(hwnd, std::ptr::null_mut())) }
+    }
+
+    /// Scan code of a virtual key in the game's keyboard layout (AZERTY included).
+    fn scan(vk: u16, layout: HKL) -> u16 {
+        unsafe { MapVirtualKeyExW(u32::from(vk), MAPVK_VK_TO_VSC, layout) as u16 }
     }
 
     /// Games read scan codes, so keys go as physical presses with a short hold.
     /// A key by its scan code; right Alt/Ctrl and the numpad's / are "extended" keys, which share
     /// their scan code with the left (or main keyboard) one.
-    fn key_event(vk: u16, up: bool) -> INPUT {
-        let mut input = key_input(scan(vk), false, up);
+    fn key_event(vk: u16, up: bool, layout: HKL) -> INPUT {
+        let mut input = key_input(scan(vk, layout), false, up);
         if matches!(vk, 0xA3 | 0xA5 | 0x6F) {
             unsafe { input.Anonymous.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY };
         }
         input
     }
 
-    fn press(vk: u16, modifiers: &[u16]) -> Result<(), String> {
+    fn press(vk: u16, modifiers: &[u16], layout: HKL) -> Result<(), String> {
         for m in modifiers {
-            send(&[key_event(*m, false)])?;
+            send(&[key_event(*m, false, layout)])?;
         }
         if !modifiers.is_empty() {
             // A frame or two, so the game sees the held keys before the last one.
             sleep(Duration::from_millis(30));
         }
-        send(&[key_event(vk, false)])?;
+        send(&[key_event(vk, false, layout)])?;
         sleep(Duration::from_millis(40));
-        send(&[key_event(vk, true)])?;
+        send(&[key_event(vk, true, layout)])?;
         for m in modifiers.iter().rev() {
-            send(&[key_event(*m, true)])?;
+            send(&[key_event(*m, true, layout)])?;
         }
         Ok(())
     }
 
-    fn type_char(c: char) -> Result<(), String> {
+    fn type_char(c: char, layout: HKL) -> Result<(), String> {
         let mut units = [0u16; 2];
         let encoded = c.encode_utf16(&mut units);
         if encoded.len() == 1 {
-            let found = unsafe { VkKeyScanW(encoded[0]) };
+            let found = unsafe { VkKeyScanExW(encoded[0], layout) };
             if found != -1 {
                 let vk = (found & 0xFF) as u16;
                 let state = (found >> 8) & 0xFF;
@@ -861,7 +871,7 @@ mod system {
                 if state & 4 != 0 {
                     modifiers.push(VK_MENU);
                 }
-                return press(vk, &modifiers);
+                return press(vk, &modifiers, layout);
             }
         }
         // Not on the keyboard layout: send it as a character.
@@ -873,20 +883,20 @@ mod system {
 
     /// Types the text with Caps Lock off, then puts it back as it was. With Caps Lock on, an AZERTY
     /// keyboard gives the digit row: "HDMS-Anderson" would come out as "HDMS6Anderson".
-    fn type_text(text: &str) -> Result<(), String> {
+    fn type_text(text: &str, layout: HKL) -> Result<(), String> {
         let caps = unsafe { GetKeyState(i32::from(VK_CAPITAL)) } & 1 != 0;
         if caps {
-            press(VK_CAPITAL, &[])?;
+            press(VK_CAPITAL, &[], layout)?;
             sleep(Duration::from_millis(40));
         }
         let result = text.chars().try_for_each(|c| {
-            type_char(c)?;
+            type_char(c, layout)?;
             sleep(Duration::from_millis(25));
             Ok(())
         });
         if caps {
             sleep(Duration::from_millis(40));
-            press(VK_CAPITAL, &[])?;
+            press(VK_CAPITAL, &[], layout)?;
         }
         result
     }
@@ -909,14 +919,15 @@ mod system {
         for step in steps {
             // Stop at once if the player switched to another window.
             let hwnd = game_window(title).map_err(|e| format!("Macro interrompue : {e}"))?;
+            let layout = game_layout(hwnd);
             match step {
                 Step::Chord(keys) => {
                     let (last, held) = keys.split_last().ok_or("Raccourci vide")?;
-                    press(*last, held)?
+                    press(*last, held, layout)?
                 }
                 Step::Click(p) => click(hwnd, *p)?,
-                Step::SelectAll => press(u16::from(b'A'), &[VK_CONTROL])?,
-                Step::Type(text) => type_text(text)?,
+                Step::SelectAll => press(u16::from(b'A'), &[VK_CONTROL], layout)?,
+                Step::Type(text) => type_text(text, layout)?,
                 Step::Wait(ms) => sleep(Duration::from_millis(*ms)),
             }
         }
