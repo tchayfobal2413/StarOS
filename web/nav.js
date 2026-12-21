@@ -11,11 +11,12 @@ import { viewResetAction } from './actions.js';
 import { Explorer, KINDS, compact, isFolder, useCatalog } from './explorer.js';
 import { focus, useFocus } from './navfocus.js';
 
+import { keyLabel } from './keys.js';
 const html = htm.bind(h);
 
-const SPEEDS = [[0.7, 'Rapide'], [1, 'Normale'], [1.5, 'Lente'], [2.5, 'Très lente']];
+export const SPEEDS = [[0.7, 'Rapide'], [1, 'Normale'], [1.5, 'Lente'], [2.5, 'Très lente']];
 /** The two positions the macro clicks, taught once in the wizard. */
-const POINTS = ['search', 'result'];
+export const POINTS = ['search', 'result'];
 const SETUP_SEEN = 'staros.navSetupSeen';
 
 const norm = (text) => (text ?? '').trim().toLowerCase();
@@ -109,7 +110,7 @@ export function NavPage({ connection, nav, vehicle, catalogStatus }) {
           ${usable && !calibrated && html`
             <div class="setup-cta">
               <p>La navigation n'est pas encore configurée : 2 étapes, une minute.</p>
-              <button class="mode on" onClick=${() => setWizard(true)}>Configurer</button>
+              <button class="mode on primary-glow" onClick=${() => setWizard(true)}>Configurer</button>
             </div>`}
           ${nav.running && html`<p class="hint running">Macro en cours : ne touche ni la souris ni le clavier du PC.</p>`}
           ${current && html`<div class="row"><span>Destination quantum</span><b class="purple">${current}</b></div>`}
@@ -138,8 +139,6 @@ export function NavPage({ connection, nav, vehicle, catalogStatus }) {
         selected=${selected} onSelect=${focus.select}
         isFavorite=${isFavorite} onStar=${toggleFavorite} onRoute=${goPlace} canRoute=${canRoute}
         onRefresh=${() => connection.request('catalogRefresh', {})} />`}
-    <${MacroSettings} nav=${nav} connection=${connection} calibrated=${calibrated} usable=${usable}
-                      onSetup=${() => setWizard(true)} />
     ${wizard && html`<${SetupWizard} nav=${nav} connection=${connection} onClose=${closeWizard} />`}`;
 }
 
@@ -190,77 +189,6 @@ function Editor({ draft, setDraft, connection }) {
     </section>`;
 }
 
-/** The macro's keys and the view reset shortcut, as small inputs saved when they change. */
-function KeyFields({ nav, save }) {
-  const s = nav.settings;
-  const [open, setOpen] = useState(s.openKey);
-  const [route, setRoute] = useState(s.routeKey);
-  const [view, setView] = useState(s.viewKey ?? '');
-  useEffect(() => { setOpen(s.openKey); setRoute(s.routeKey); setView(s.viewKey ?? ''); }, [s.openKey, s.routeKey, s.viewKey]);
-  const commit = () => {
-    if (!open.trim() || !route.trim() || !view.trim()) return;
-    const same = (a, b) => a.replace(/\s/g, '').toUpperCase() === b;
-    if (!same(open, s.openKey) || !same(route, s.routeKey) || !same(view, s.viewKey ?? '')) {
-      save({ openKey: open, routeKey: route, viewKey: view });
-    }
-  };
-  return html`
-    <div class="row setting">
-      <span>Touche Star Map</span>
-      <input class="key" value=${open} maxlength="6" onInput=${(e) => setOpen(e.target.value)} onChange=${commit} />
-    </div>
-    <div class="row setting">
-      <span>Touche itinéraire (Set Route)</span>
-      <input class="key" value=${route} maxlength="6" onInput=${(e) => setRoute(e.target.value)} onChange=${commit} />
-    </div>
-    <div class="row setting">
-      <span>Réinit. vue (* = pavé numérique)</span>
-      <input class="key" value=${view} maxlength="16" onInput=${(e) => setView(e.target.value)} onChange=${commit} />
-    </div>`;
-}
-
-const settingsSaver = (nav, connection) => (patch) => {
-  const s = nav.settings;
-  return connection.request('navSettings',
-    { openKey: s.openKey, routeKey: s.routeKey, closeAfter: s.closeAfter, slowness: s.slowness, ...patch });
-};
-
-/** Settings of the Star Map macro; calibration itself is done in the wizard. */
-function MacroSettings({ nav, connection, calibrated, usable, onSetup }) {
-  const s = nav.settings;
-  const save = settingsSaver(nav, connection);
-  return html`
-    <section class="panel">
-      <details class="more macro">
-        <summary>Réglages de la macro Star Map</summary>
-        <div class="macro-body">
-          <div class="row setting">
-            <span>Positions de la souris</span>
-            <b class=${calibrated ? 'green-text' : 'orange'}>${calibrated ? 'Configurées' : 'À configurer'}</b>
-          </div>
-          <button class="mode wide" disabled=${!usable || nav.running} onClick=${onSetup}>
-            ${calibrated ? "Relancer l'assistant de configuration" : "Lancer l'assistant de configuration"}
-          </button>
-          <${KeyFields} nav=${nav} save=${save} />
-          <div class="row setting">
-            <span>Fermer la Star Map à la fin</span>
-            <button class="mode ${s.closeAfter ? 'on' : ''}" onClick=${() => save({ closeAfter: !s.closeAfter })}>
-              ${s.closeAfter ? 'Oui' : 'Non'}
-            </button>
-          </div>
-          <div class="setting">
-            <span class="muted">Vitesse de la macro</span>
-            <div class="chips">
-              ${SPEEDS.map(([value, label]) => html`
-                <button class="mode ${Math.abs(s.slowness - value) < 0.01 ? 'on' : ''}" onClick=${() => save({ slowness: value })}>${label}</button>`)}
-            </div>
-          </div>
-          <p class="muted small">Star Citizen doit être au premier plan sur le PC ; la macro s'arrête si une autre fenêtre prend la main. Si un clic tombe à côté, relance l'assistant ou ralentis la macro.</p>
-        </div>
-      </details>
-    </section>`;
-}
-
 // MARK: - Setup wizard
 
 const STEPS = [
@@ -268,7 +196,7 @@ const STEPS = [
     point: 'search',
     title: 'Le champ de recherche',
     lines: (keys) => [
-      html`Sur le PC, ouvre la Star Map (touche <kbd>${keys.openKey}</kbd>).`,
+      html`Sur le PC, ouvre la Star Map (touche <kbd>${keyLabel(keys.openKey)}</kbd>).`,
       html`Place la souris sur le <b>champ de recherche</b>, sans cliquer.`,
       html`Appuie sur <b>Capturer la position</b> ci-dessous.`,
     ],
@@ -302,7 +230,7 @@ function MapSketch({ step }) {
  * Draws its children at the end of <body>, above everything. Inside the right column, iPad Safari
  * kept the wizard under the 3D Star Map (the scrolling column traps it in its own layer).
  */
-function Portal({ children }) {
+export function Portal({ children }) {
   const host = useRef(null);
   if (!host.current) {
     host.current = document.createElement('div');
@@ -319,7 +247,7 @@ function Portal({ children }) {
   return null;
 }
 
-function SetupWizard({ nav, connection, onClose }) {
+export function SetupWizard({ nav, connection, onClose }) {
   const s = nav.settings;
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -370,7 +298,7 @@ function SetupWizard({ nav, connection, onClose }) {
             <div class="instructions">
               <h3>C'est prêt !</h3>
               <p>Un appui sur une destination ouvre la Star Map, cherche le lieu, sélectionne le premier résultat puis appuie sur la touche itinéraire pour tracer la route.</p>
-              <${KeyFields} nav=${nav} save=${settingsSaver(nav, connection)} />
+              <p class="muted small">Touches utilisées : Star Map <kbd>${keyLabel(s.openKey)}</kbd>, itinéraire <kbd>${keyLabel(s.routeKey)}</kbd>. Elles se changent dans les Réglages (engrenage en haut de l'écran).</p>
               <p class="muted small">Ferme la Star Map dans le jeu avant de tester : la macro l'ouvre elle-même.</p>
             </div>
           </div>

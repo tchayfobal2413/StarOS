@@ -234,6 +234,13 @@ pub fn virtual_key(name: &str) -> Option<u16> {
         "ENTER" => Some(0x0D),
         "ESC" | "ESCAPE" => Some(0x1B),
         "SPACE" => Some(0x20),
+        // Modifiers, left and right ("ALT" alone is the left one, as in the game's "Alt Gauche").
+        "LALT" | "ALT" => Some(0xA4),
+        "RALT" | "ALTGR" => Some(0xA5),
+        "LCTRL" | "CTRL" => Some(0xA2),
+        "RCTRL" => Some(0xA3),
+        "LSHIFT" | "SHIFT" => Some(0xA0),
+        "RSHIFT" => Some(0xA1),
         // Numpad keys. "*" alone is the numpad's: the main keyboard has none on most layouts.
         "*" | "NUM*" | "MULTIPLY" => Some(0x6A),
         "NUM-" | "SUBTRACT" => Some(0x6D),
@@ -252,22 +259,58 @@ pub fn virtual_key(name: &str) -> Option<u16> {
     }
 }
 
-/// The keys of a shortcut such as "F4+*": up to 3 keys joined by "+".
-pub fn chord(name: &str) -> Option<Vec<u16>> {
-    let keys: Option<Vec<u16>> = name.split('+').map(virtual_key).collect();
-    keys.filter(|k| (1..=3).contains(&k.len()))
+/// Whether a virtual key is a modifier (Alt, Ctrl, Shift), held while the other key is tapped.
+pub fn is_modifier(vk: u16) -> bool {
+    (0xA0..=0xA5).contains(&vk)
 }
 
-/// A shortcut as stored and shown: upper case, no spaces.
-fn normalize_chord(name: &str) -> String {
-    name.split('+').map(|k| k.trim().to_ascii_uppercase()).collect::<Vec<_>>().join("+")
+/// The keys of a shortcut such as "F4+*" or "LALT+F5": up to 3 keys joined by "+", modifiers first
+/// (the game shows "F5 + Alt Gauche": the order typed doesn't matter), and at least one key that
+/// isn't a modifier, tapped last.
+pub fn chord(name: &str) -> Option<Vec<u16>> {
+    let keys: Vec<u16> = name.split('+').map(virtual_key).collect::<Option<_>>()?;
+    if !(1..=3).contains(&keys.len()) || keys.iter().all(|&k| is_modifier(k)) {
+        return None;
+    }
+    let mut seen = Vec::new();
+    for k in &keys {
+        if seen.contains(k) {
+            return None;
+        }
+        seen.push(*k);
+    }
+    let (mut mods, rest): (Vec<u16>, Vec<u16>) = keys.into_iter().partition(|&k| is_modifier(k));
+    mods.extend(rest);
+    Some(mods)
+}
+
+/// The step that presses a shortcut, or None if it isn't one.
+pub fn chord_step(name: &str) -> Option<Step> {
+    chord(name).map(Step::Chord)
+}
+
+/// A shortcut as stored and shown: upper case, no spaces, modifiers first under one name each.
+pub fn normalize_chord(name: &str) -> String {
+    let canonical = |k: &str| match k {
+        "ALT" => "LALT".to_owned(),
+        "ALTGR" => "RALT".to_owned(),
+        "CTRL" => "LCTRL".to_owned(),
+        "SHIFT" => "LSHIFT".to_owned(),
+        "ESCAPE" => "ESC".to_owned(),
+        "MULTIPLY" | "NUM*" => "*".to_owned(),
+        other => other.to_owned(),
+    };
+    let keys: Vec<String> = name.split('+').map(|k| canonical(&k.trim().to_ascii_uppercase())).collect();
+    let (mut mods, rest): (Vec<String>, Vec<String>) =
+        keys.into_iter().partition(|k| virtual_key(k).is_some_and(is_modifier));
+    mods.extend(rest);
+    mods.join("+")
 }
 
 // MARK: - The macro
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
-    Key(u16),
     /// Holds every key but the last, taps the last, then lets go (F4 + *).
     Chord(Vec<u16>),
     Click(Point),
@@ -279,9 +322,9 @@ pub enum Step {
 
 /// The inputs for one route, or why it can't run yet.
 pub fn plan(settings: &MacroSettings, query: &str) -> Result<Vec<Step>, String> {
-    let key = virtual_key(&settings.open_key)
+    let key = chord_step(&settings.open_key)
         .ok_or_else(|| format!("Touche Star Map inconnue : « {} »", settings.open_key))?;
-    let route = virtual_key(&settings.route_key)
+    let route = chord_step(&settings.route_key)
         .ok_or_else(|| format!("Touche itinéraire inconnue : « {} »", settings.route_key))?;
     let (Some(search), Some(result)) = (settings.points.search, settings.points.result) else {
         return Err("Configure d'abord la macro (bouton « Configurer » de la page Nav)".into());
@@ -289,7 +332,7 @@ pub fn plan(settings: &MacroSettings, query: &str) -> Result<Vec<Step>, String> 
     let slow = settings.slowness.clamp(0.5, 4.0);
     let wait = |ms: f64| Step::Wait((ms * slow).round() as u64);
     let mut steps = vec![
-        Step::Key(key),
+        key.clone(),
         wait(1500.0),
         Step::Click(search),
         wait(250.0),
@@ -299,10 +342,10 @@ pub fn plan(settings: &MacroSettings, query: &str) -> Result<Vec<Step>, String> 
         wait(1000.0),
         Step::Click(result),
         wait(1300.0),
-        Step::Key(route),
+        route,
     ];
     if settings.close_after {
-        steps.extend([wait(600.0), Step::Key(key)]);
+        steps.extend([wait(600.0), key]);
     }
     Ok(steps)
 }
@@ -466,8 +509,8 @@ impl Nav {
         view_key: Option<String>,
     ) -> TriggerReply {
         for key in [&open_key, &route_key] {
-            if virtual_key(key).is_none() {
-                return TriggerReply::new("notAllowed", format!("Touche inconnue : « {key} » (ex. F2, R)"));
+            if chord(key).is_none() {
+                return TriggerReply::new("notAllowed", format!("Touche inconnue : « {key} » (ex. F2, R, LALT+F2)"));
             }
         }
         if let Some(key) = &view_key {
@@ -479,8 +522,8 @@ impl Nav {
             return TriggerReply::new("notAllowed", "Vitesse invalide");
         }
         let result = self.change(|d| {
-            d.settings.open_key = open_key.trim().to_ascii_uppercase();
-            d.settings.route_key = route_key.trim().to_ascii_uppercase();
+            d.settings.open_key = normalize_chord(&open_key);
+            d.settings.route_key = normalize_chord(&route_key);
             d.settings.close_after = close_after;
             d.settings.slowness = slowness.clamp(0.5, 4.0);
             if let Some(key) = &view_key {
@@ -617,7 +660,7 @@ impl Nav {
             }
             let (driver, title, key) = {
                 let data = self.data.lock().unwrap();
-                (self.driver, data.settings.window_title.clone(), virtual_key(&data.settings.open_key))
+                (self.driver, data.settings.window_title.clone(), chord_step(&data.settings.open_key))
             };
             let Some(key) = key else {
                 self.running.store(false, Ordering::SeqCst);
@@ -625,7 +668,7 @@ impl Nav {
                 self.publish();
                 continue;
             };
-            let steps = [Step::Key(key), Step::Wait(2000), Step::Key(key)];
+            let steps = [key.clone(), Step::Wait(2000), key];
             let result = tokio::task::spawn_blocking(move || driver.run(&steps, &title))
                 .await
                 .unwrap_or_else(|e| Err(e.to_string()));
@@ -693,12 +736,15 @@ mod system {
         Graphics::Gdi::ClientToScreen,
         UI::{
             Input::KeyboardAndMouse::{
-                GetKeyState, MapVirtualKeyW, SendInput, VkKeyScanW, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE,
-                KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC,
+                GetKeyState, GetKeyboardLayout, MapVirtualKeyExW, SendInput, VkKeyScanExW, HKL, INPUT, INPUT_0,
+                INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
+                KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC,
                 MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT, VK_CAPITAL, VK_CONTROL, VK_MENU,
                 VK_SHIFT,
             },
-            WindowsAndMessaging::{GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowTextW, SetCursorPos},
+            WindowsAndMessaging::{
+                GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, SetCursorPos,
+            },
         },
     };
 
@@ -767,34 +813,51 @@ mod system {
         }
     }
 
-    /// Scan code of a virtual key in the current keyboard layout (AZERTY included).
-    fn scan(vk: u16) -> u16 {
-        unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_VSC) as u16 }
+    /// The keyboard layout the game window uses. Windows keeps one per thread: with two layouts
+    /// installed (French and English…), the bridge may be on AZERTY while the game is on QWERTY.
+    /// Keys must be worked out in the game's layout, or « - » (the 6 key on AZERTY) comes out as « 6 ».
+    fn game_layout(hwnd: HWND) -> HKL {
+        unsafe { GetKeyboardLayout(GetWindowThreadProcessId(hwnd, std::ptr::null_mut())) }
+    }
+
+    /// Scan code of a virtual key in the game's keyboard layout (AZERTY included).
+    fn scan(vk: u16, layout: HKL) -> u16 {
+        unsafe { MapVirtualKeyExW(u32::from(vk), MAPVK_VK_TO_VSC, layout) as u16 }
     }
 
     /// Games read scan codes, so keys go as physical presses with a short hold.
-    fn press(vk: u16, modifiers: &[u16]) -> Result<(), String> {
+    /// A key by its scan code; right Alt/Ctrl and the numpad's / are "extended" keys, which share
+    /// their scan code with the left (or main keyboard) one.
+    fn key_event(vk: u16, up: bool, layout: HKL) -> INPUT {
+        let mut input = key_input(scan(vk, layout), false, up);
+        if matches!(vk, 0xA3 | 0xA5 | 0x6F) {
+            unsafe { input.Anonymous.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY };
+        }
+        input
+    }
+
+    fn press(vk: u16, modifiers: &[u16], layout: HKL) -> Result<(), String> {
         for m in modifiers {
-            send(&[key_input(scan(*m), false, false)])?;
+            send(&[key_event(*m, false, layout)])?;
         }
         if !modifiers.is_empty() {
             // A frame or two, so the game sees the held keys before the last one.
             sleep(Duration::from_millis(30));
         }
-        send(&[key_input(scan(vk), false, false)])?;
+        send(&[key_event(vk, false, layout)])?;
         sleep(Duration::from_millis(40));
-        send(&[key_input(scan(vk), false, true)])?;
+        send(&[key_event(vk, true, layout)])?;
         for m in modifiers.iter().rev() {
-            send(&[key_input(scan(*m), false, true)])?;
+            send(&[key_event(*m, true, layout)])?;
         }
         Ok(())
     }
 
-    fn type_char(c: char) -> Result<(), String> {
+    fn type_char(c: char, layout: HKL) -> Result<(), String> {
         let mut units = [0u16; 2];
         let encoded = c.encode_utf16(&mut units);
         if encoded.len() == 1 {
-            let found = unsafe { VkKeyScanW(encoded[0]) };
+            let found = unsafe { VkKeyScanExW(encoded[0], layout) };
             if found != -1 {
                 let vk = (found & 0xFF) as u16;
                 let state = (found >> 8) & 0xFF;
@@ -808,7 +871,7 @@ mod system {
                 if state & 4 != 0 {
                     modifiers.push(VK_MENU);
                 }
-                return press(vk, &modifiers);
+                return press(vk, &modifiers, layout);
             }
         }
         // Not on the keyboard layout: send it as a character.
@@ -820,20 +883,20 @@ mod system {
 
     /// Types the text with Caps Lock off, then puts it back as it was. With Caps Lock on, an AZERTY
     /// keyboard gives the digit row: "HDMS-Anderson" would come out as "HDMS6Anderson".
-    fn type_text(text: &str) -> Result<(), String> {
+    fn type_text(text: &str, layout: HKL) -> Result<(), String> {
         let caps = unsafe { GetKeyState(i32::from(VK_CAPITAL)) } & 1 != 0;
         if caps {
-            press(VK_CAPITAL, &[])?;
+            press(VK_CAPITAL, &[], layout)?;
             sleep(Duration::from_millis(40));
         }
         let result = text.chars().try_for_each(|c| {
-            type_char(c)?;
+            type_char(c, layout)?;
             sleep(Duration::from_millis(25));
             Ok(())
         });
         if caps {
             sleep(Duration::from_millis(40));
-            press(VK_CAPITAL, &[])?;
+            press(VK_CAPITAL, &[], layout)?;
         }
         result
     }
@@ -856,15 +919,15 @@ mod system {
         for step in steps {
             // Stop at once if the player switched to another window.
             let hwnd = game_window(title).map_err(|e| format!("Macro interrompue : {e}"))?;
+            let layout = game_layout(hwnd);
             match step {
-                Step::Key(vk) => press(*vk, &[])?,
                 Step::Chord(keys) => {
                     let (last, held) = keys.split_last().ok_or("Raccourci vide")?;
-                    press(*last, held)?
+                    press(*last, held, layout)?
                 }
                 Step::Click(p) => click(hwnd, *p)?,
-                Step::SelectAll => press(u16::from(b'A'), &[VK_CONTROL])?,
-                Step::Type(text) => type_text(text)?,
+                Step::SelectAll => press(u16::from(b'A'), &[VK_CONTROL], layout)?,
+                Step::Type(text) => type_text(text, layout)?,
                 Step::Wait(ms) => sleep(Duration::from_millis(*ms)),
             }
         }
@@ -921,7 +984,14 @@ mod tests {
         assert_eq!(chord("F4+"), None);
         assert_eq!(chord("A+B+C+D"), None);
         assert_eq!(normalize_chord(" f4 + * "), "F4+*");
-        assert_eq!(virtual_key("ctrl"), None);
+        assert_eq!(virtual_key("ctrl"), Some(0xA2));
+        assert_eq!(chord("F5+LALT"), Some(vec![0xA4, 0x74]), "modifiers first, whatever the order");
+        assert_eq!(chord("alt+f6"), Some(vec![0xA4, 0x75]));
+        assert_eq!(chord("LALT"), None, "a modifier alone isn't a shortcut");
+        assert_eq!(chord("F5+F5"), None);
+        assert_eq!(normalize_chord("f5 + alt"), "LALT+F5");
+        assert_eq!(normalize_chord("shift+ctrl+m"), "LSHIFT+LCTRL+M");
+        assert_eq!(virtual_key("meta"), None);
         assert_eq!(virtual_key(""), None);
     }
 
@@ -954,16 +1024,16 @@ mod tests {
         let p = Point { x: 0.1, y: 0.2 };
         settings.points = Points { search: Some(p), result: Some(p) };
         let steps = plan(&settings, "Everus Harbor").unwrap();
-        assert_eq!(steps.first(), Some(&Step::Key(0x71)));
+        assert_eq!(steps.first(), Some(&Step::Chord(vec![0x71])));
         assert!(steps.contains(&Step::Type("Everus Harbor".into())));
         assert_eq!(steps.iter().filter(|s| matches!(s, Step::Click(_))).count(), 2);
-        assert!(steps.contains(&Step::Key(u16::from(b'R'))), "sets the route with R");
-        assert_eq!(steps.last(), Some(&Step::Key(0x71)), "closes the map");
+        assert!(steps.contains(&Step::Chord(vec![u16::from(b'R')])), "sets the route with R");
+        assert_eq!(steps.last(), Some(&Step::Chord(vec![0x71])), "closes the map");
 
         settings.close_after = false;
         settings.slowness = 2.0;
         let steps = plan(&settings, "X").unwrap();
-        assert_eq!(steps.last(), Some(&Step::Key(u16::from(b'R'))));
+        assert_eq!(steps.last(), Some(&Step::Chord(vec![u16::from(b'R')])));
         assert_eq!(steps[1], Step::Wait(3000));
 
         settings.route_key = "nope".into();
@@ -1006,9 +1076,9 @@ mod tests {
         assert_eq!(nav.save_settings("f2".into(), "x!".into(), false, 0.5, None).outcome, "notAllowed");
         assert_eq!(nav.save_settings("f2".into(), "t".into(), false, 0.5, Some("F4+".into())).outcome, "notAllowed");
         assert_eq!(nav.save_settings("f2".into(), "t".into(), false, 0.5, Some(" f4 + num* ".into())).outcome, "ok");
-        assert_eq!(nav.data.lock().unwrap().settings.view_key, "F4+NUM*");
+        assert_eq!(nav.data.lock().unwrap().settings.view_key, "F4+*");
         assert_eq!(nav.save_settings("f2".into(), "t".into(), false, 0.5, None).outcome, "ok");
-        assert_eq!(nav.data.lock().unwrap().settings.view_key, "F4+NUM*", "kept when not sent");
+        assert_eq!(nav.data.lock().unwrap().settings.view_key, "F4+*", "kept when not sent");
         let mut route = nav.route();
         assert_eq!(nav.go(&first).await.outcome, "ok");
         assert_eq!(route.borrow_and_update().as_deref(), Some("Everus Harbor"));

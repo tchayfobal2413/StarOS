@@ -23,8 +23,15 @@
 //!   each answered by a result.
 //!   Power distribution (see power.rs): {"type":"powerRaise","id":n,"system":"weapons"|"thrusters"|"shields"},
 //!   {"type":"powerReset","id":n}, {"type":"powerLevel","id":n,"system":...,"level":n},
-//!   {"type":"powerPreset","id":n,"system":...|null}, {"type":"powerSettings","id":n,"settings":{...}};
+//!   {"type":"powerPreset","id":n,"system":...|null}, {"type":"powerSettings","id":n,"settings":{...}},
+//!   {"type":"powerLower","id":n,"system":...}, {"type":"powerShip","id":n,"ship":"<class name>","name":"...",
+//!   "max":[w,t,s],"model":"triangle"|"independent"}, {"type":"powerShipForget","id":n,"ship":"..."};
 //!   each answered by a result. The estimated levels come as {"type":"power","data":...}.
+//!   Tiles shown (see layout.rs): {"type":"layoutSave","id":n,"layout":{"ship"|"foot"|"power":[{"id":"gear","shown":bool}]}}
+//!   (the decks given replace the saved ones; an empty list is the default again), answered by a result;
+//!   the saved tiles come as {"type":"layout","data":{...}}.
+//! - server → app: {"type":"app","data":{"version":"0.2.28","update":"0.2.29"|null}} at connection
+//!   and when the desktop app finds a newer version.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -48,7 +55,8 @@ use tokio::sync::{mpsc, oneshot, watch};
 use crate::{
     catalog,
     hathor::Hathor,
-    power::{Power, Settings as PowerSettings},
+    layout::{Layout, Layouts},
+    power::{Model as PowerModel, Power, Settings as PowerSettings},
     hub::{Command, Hub, TriggerReply},
     nav::{DestinationIn, Nav},
 };
@@ -66,9 +74,12 @@ struct AppState {
     nav: Arc<Nav>,
     catalog: Arc<catalog::Store>,
     hathor: Arc<Hathor>,
+    layouts: Arc<Layouts>,
     power: Arc<Power>,
     /// Can change while running ("new code" in the desktop window).
     access_code: watch::Receiver<Arc<str>>,
+    /// A newer version on offer (desktop app's update check).
+    update: watch::Receiver<Option<Arc<str>>>,
     models: Arc<PathBuf>,
     /// Web apps connected right now.
     clients: Arc<AtomicUsize>,
@@ -81,8 +92,10 @@ pub fn router(
     nav: Arc<Nav>,
     catalog: Arc<catalog::Store>,
     hathor: Arc<Hathor>,
+    layouts: Arc<Layouts>,
     power: Arc<Power>,
     access_code: watch::Receiver<Arc<str>>,
+    update: watch::Receiver<Option<Arc<str>>>,
     models: PathBuf,
     clients: Arc<AtomicUsize>,
     on_show: Option<OnShow>,
@@ -94,7 +107,7 @@ pub fn router(
         .route("/models/{file}", get(model_file))
         .route("/local/show", post(show))
         .fallback(static_file)
-        .with_state(AppState { hub, nav, catalog, hathor, power, access_code, models: Arc::new(models), clients, on_show })
+        .with_state(AppState { hub, nav, catalog, hathor, layouts, power, access_code, update, models: Arc::new(models), clients, on_show })
 }
 
 /// From this PC only: another copy of the bridge asks this one to show its window, then quits.
@@ -194,7 +207,7 @@ async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, 
         if authorized {
             state.clients.fetch_add(1, Ordering::Relaxed);
         }
-        client(socket, state.hub, state.nav, state.catalog, state.hathor, state.power, authorized).await;
+        client(socket, state.hub, state.nav, state.catalog, state.hathor, state.layouts, state.power, state.update, authorized).await;
         if authorized {
             state.clients.fetch_sub(1, Ordering::Relaxed);
         }
@@ -236,7 +249,9 @@ async fn client(
     nav: Arc<Nav>,
     catalog: Arc<catalog::Store>,
     hathor: Arc<Hathor>,
+    layouts: Arc<Layouts>,
     power: Arc<Power>,
+    mut update: watch::Receiver<Option<Arc<str>>>,
     authorized: bool,
 ) {
     if !authorized {
@@ -249,6 +264,7 @@ async fn client(
     let mut catalog_state = catalog.subscribe();
     let mut hathor_state = hathor.subscribe();
     let mut power_state = power.subscribe();
+    let mut layout_state = layouts.subscribe();
 
     // First messages: current state.
     let hello = [
@@ -260,6 +276,8 @@ async fn client(
         Message::Text(catalog_state.borrow_and_update().as_ref().into()),
         Message::Text(hathor_state.borrow_and_update().as_ref().into()),
         Message::Text(power_state.borrow_and_update().as_ref().into()),
+        Message::Text(layout_state.borrow_and_update().as_ref().into()),
+        app_message(&update.borrow_and_update()),
     ];
     for message in hello {
         if socket.send(message).await.is_err() {
@@ -290,9 +308,17 @@ async fn client(
                 if changed.is_err() { break; }
                 Message::Text(hathor_state.borrow_and_update().as_ref().into())
             }
+            changed = update.changed() => {
+                if changed.is_err() { break; }
+                app_message(&update.borrow_and_update())
+            }
             changed = power_state.changed() => {
                 if changed.is_err() { break; }
                 Message::Text(power_state.borrow_and_update().as_ref().into())
+            }
+            changed = layout_state.changed() => {
+                if changed.is_err() { break; }
+                Message::Text(layout_state.borrow_and_update().as_ref().into())
             }
             changed = nav_state.changed() => {
                 if changed.is_err() { break; }
@@ -307,6 +333,10 @@ async fn client(
                         if let Ok(message) = serde_json::from_str::<HathorIn>(&body) {
                             let (id, reply) = hathor_message(&hathor, message);
                             let _ = replies_tx.send((id, reply)).await;
+                            continue;
+                        }
+                        if let Ok(LayoutIn::LayoutSave { id, layout }) = serde_json::from_str::<LayoutIn>(&body) {
+                            let _ = replies_tx.send((id, layouts.save(layout))).await;
                             continue;
                         }
                         if let Ok(message) = serde_json::from_str::<PowerIn>(&body) {
@@ -354,11 +384,21 @@ fn hathor_message(hathor: &Hathor, message: HathorIn) -> (u64, TriggerReply) {
     }
 }
 
+/// Tiles shown (see layout.rs).
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum LayoutIn {
+    LayoutSave { id: u64, layout: Layout },
+}
+
 /// Power distribution messages (see power.rs): key presses, answered by a result.
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 enum PowerIn {
     PowerRaise { id: u64, system: String },
+    PowerLower { id: u64, system: String },
+    PowerShip { id: u64, ship: String, name: String, max: [u8; 3], model: PowerModel },
+    PowerShipForget { id: u64, ship: String },
     PowerReset { id: u64 },
     PowerLevel { id: u64, system: String, level: u8 },
     PowerPreset { id: u64, system: Option<String> },
@@ -368,11 +408,20 @@ enum PowerIn {
 async fn power_message(power: &Arc<Power>, message: PowerIn) -> (u64, TriggerReply) {
     match message {
         PowerIn::PowerRaise { id, system } => (id, power.raise(&system).await),
+        PowerIn::PowerLower { id, system } => (id, power.lower(&system).await),
+        PowerIn::PowerShip { id, ship, name, max, model } => (id, power.save_ship(&ship, &name, max, model)),
+        PowerIn::PowerShipForget { id, ship } => (id, power.forget_ship(&ship)),
         PowerIn::PowerReset { id } => (id, power.reset().await),
         PowerIn::PowerLevel { id, system, level } => (id, power.set_level(&system, level).await),
         PowerIn::PowerPreset { id, system } => (id, power.preset(system.as_deref()).await),
         PowerIn::PowerSettings { id, settings } => (id, power.save_settings(settings)),
     }
+}
+
+/// This program's version, and a newer one if the desktop app found one: the web app reloads
+/// itself when the version changes (after an update) and shows the newer one.
+fn app_message(update: &Option<Arc<str>>) -> Message {
+    text(serde_json::json!({ "type": "app", "data": { "version": env!("CARGO_PKG_VERSION"), "update": update.as_deref() } }))
 }
 
 fn snapshot_message(json: Option<Arc<str>>) -> Message {
