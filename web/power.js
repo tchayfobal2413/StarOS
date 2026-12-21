@@ -11,6 +11,7 @@ import htm from 'htm';
 import { Icon } from './icons.js';
 import { Portal } from './nav.js';
 import { keyLabel } from './keys.js';
+import { Count } from './fx.js';
 
 const html = htm.bind(h);
 
@@ -58,7 +59,7 @@ export function PowerView({ connection, power, nav }) {
         ${SYSTEMS.map(([id, label, icon], i) => html`
           <div class="pw-col pw-${id}">
             <div class="pw-label"><${Icon} name=${icon} /><span>${label}</span></div>
-            <b class="pw-value">${levels[i]}<small>/${max[i]}</small></b>
+            <b class="pw-value"><${Count} value=${levels[i]} /><small>/${max[i]}</small></b>
             <div class="pw-pips" role="group" aria-label=${`${label} : ${levels[i]} sur ${max[i]}`}>
               ${Array.from({ length: top }, (_, k) => top - k).map((n) => n > max[i]
                 ? html`<span class="pw-pip none"></span>`
@@ -100,7 +101,7 @@ export function PowerSide({ connection, power, nav }) {
       <p class="small ${synced ? 'muted' : 'pw-warn'}">${synced
         ? 'Les jauges suivent les appuis faits depuis StarOS.'
         : 'Pas encore synchronisé : les jauges supposent la répartition par défaut.'}</p>
-      <button class="mode wide pw-syncbtn ${synced ? '' : 'on'}" disabled=${busy} onClick=${() => send('powerReset', {})}>
+      <button class="mode wide pw-syncbtn ${synced ? '' : 'on primary-glow'}" disabled=${busy} onClick=${() => send('powerReset', {})}>
         <${Icon} name="refresh" /> Synchroniser <small>${keyLabel(s.resetKey)}</small>
       </button>
       <p class="muted small">Si tu changes l'énergie au clavier dans le jeu, appuie sur Synchroniser.</p>
@@ -114,7 +115,7 @@ export function PowerSide({ connection, power, nav }) {
     </section>`;
 }
 
-/** Compact view on the Vaisseau page: a glance at the three levels, tap to open the Énergie tab. */
+/** Compact view on the Vol page: a glance at the three levels, tap to open the Énergie tab. */
 export function PowerSummary({ power, onOpen }) {
   if (!power) return null;
   const { levels, max, synced } = power;
@@ -130,7 +131,7 @@ export function PowerSummary({ power, onOpen }) {
           <div class="pw-mini-bar">
             ${Array.from({ length: max[i] }, (_, k) => html`<i class=${k < levels[i] ? 'on' : ''}></i>`)}
           </div>
-          <b>${levels[i]}/${max[i]}</b>
+          <b><${Count} value=${levels[i]} />/${max[i]}</b>
         </div>`)}
     </button>`;
 }

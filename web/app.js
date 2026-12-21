@@ -11,16 +11,17 @@ import { Connection, saveAccessCode } from './connection.js';
 import { ShipScene, shieldValue } from './scene.js';
 import { modelFor } from './models.js';
 import { Icon } from './icons.js';
-import { loadGroups, learnGroup, groupCount } from './presets.js';
 import { CharacterViewport, CharacterSidebar } from './character.js';
 import { NavPage, viewReset } from './nav.js';
 import { StarMapView } from './mapview.js';
 import { HathorView, HathorPanel, HathorButton, HathorAlert, useHathorAlert } from './hathor.js';
 import { PowerView, PowerSide, PowerSummary, PowerShipSetup } from './power.js';
 import { SettingsPage } from './settings.js';
+import { sweep, wave, centerOf, useTween, installTapFx } from './fx.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
+installTapFx(connection);
 
 function useConnection() {
   const [state, setState] = useState(connection.state);
@@ -50,15 +51,21 @@ function App() {
   const toggleHathor = () => { setSettingsOpen(false); showHathor(!hathorOpen); };
   const toggleSettings = () => { if (!settingsOpen) showHathor(false); setSettingsOpen(!settingsOpen); };
   const [alert, closeAlert] = useHathorAlert(state.hathor);
-  if (state.link === 'needCode') return html`<${CodeScreen} />`;
   const vehicle = state.snapshot?.vehicle ?? null;
   // The game sends the vehicle only while the player sits at its controls: out of it, show the character.
   const onFoot = !vehicle && !!state.snapshot?.pilot;
-  const left = hathorOpen ? html`<${HathorView} hathor=${state.hathor} />`
-    : onFoot ? html`<${CharacterViewport} state=${state} onViewReset=${viewReset(connection, state.nav, state.actions)} />`
-    : page === 'nav' ? html`<${StarMapView} state=${state} connection=${connection} />`
-    : page === 'power' ? html`<${PowerView} connection=${connection} power=${state.power} nav=${state.nav} />`
-    : html`<${Viewport} state=${state} vehicle=${vehicle} />`;
+  // Tabs close Hathor and the settings: the tab bar stays the way to every page.
+  const openPage = (id) => { setSettingsOpen(false); showHathor(false); choose(id); };
+  const tone = hathorOpen ? 'hx' : onFoot ? 'foot' : vehicle?.masterMode === 'scm' ? 'scm' : 'nav';
+  useTone(tone);
+  const screen = hathorOpen ? 'hathor' : settingsOpen ? 'settings' : onFoot ? 'foot' : page;
+  useSweep(screen);
+  if (state.link === 'needCode') return html`<${CodeScreen} />`;
+  const left = hathorOpen ? html`<${HathorView} key="hathor" hathor=${state.hathor} />`
+    : onFoot ? html`<${CharacterViewport} key="foot" state=${state} onViewReset=${viewReset(connection, state.nav, state.actions)} />`
+    : page === 'nav' ? html`<${StarMapView} key="nav" state=${state} connection=${connection} />`
+    : page === 'power' ? html`<${PowerView} key="power" connection=${connection} power=${state.power} nav=${state.nav} />`
+    : html`<${Viewport} key="ship" state=${state} vehicle=${vehicle} />`;
   // Each right column gets its own key, so it opens scrolled to the top.
   const right = settingsOpen ? html`
       <aside key="settings"><div class="panels">
@@ -77,6 +84,8 @@ function App() {
                  settingsOpen=${settingsOpen} onSettings=${toggleSettings} />
       <${Banner} state=${state} />
       <main>${left}${right}</main>
+      <${TabBar} page=${page} screen=${screen} onPage=${openPage} vehicle=${vehicle} actions=${state.actions}
+                 onFoot=${onFoot} zone=${state.snapshot?.pilot?.location?.at(-1)} />
       <${HathorAlert} alert=${alert} onClose=${closeAlert} />
       <${PowerShipSetup} power=${state.power} connection=${connection} />
       <${Toast} feedback=${state.feedback} />
@@ -85,20 +94,55 @@ function App() {
 
 const PAGE_KEY = 'staros.page';
 const HATHOR_KEY = 'staros.hathorOpen';
-const PAGES = [['ship', 'Vaisseau', 'ship'], ['power', 'Énergie', 'power'], ['weapons', 'Armes', 'weapons'], ['nav', 'Nav', 'nav']];
+const PAGES = [['ship', 'Vol', 'ship'], ['power', 'Énergie', 'power'], ['nav', 'Nav', 'nav']];
+const TONE_LABEL = { scm: 'SCM · Combat', nav: 'NAV · Navigation', foot: 'À pied', hx: 'Hathor' };
+
+/** The colour of the whole app follows the master mode; a ring spreads from the selector when it changes. */
+function useTone(tone) {
+  const previous = useRef(null);
+  useEffect(() => {
+    document.body.dataset.tone = tone;
+    if (previous.current && previous.current !== tone) {
+      const [x, y] = centerOf(tone === 'scm' || tone === 'nav' ? '.modesw' : '.tabbar');
+      wave(x, y);
+    }
+    previous.current = tone;
+  }, [tone]);
+}
+
+/** HUD sweep when the screen changes (not on the first display). */
+function useSweep(screen) {
+  const previous = useRef(screen);
+  useEffect(() => {
+    if (previous.current !== screen) sweep();
+    previous.current = screen;
+  }, [screen]);
+}
+
+/** Bottom bar: the pages, with a sliding marker, and the NAV / SCM selector. */
+function TabBar({ page, screen, onPage, vehicle, actions, onFoot, zone }) {
+  const index = PAGES.findIndex(([id]) => id === screen);
+  return html`
+    <footer class="tabbar">
+      ${onFoot ? html`
+        <div class="tone-tag"><i></i>À pied${zone && html`<span>${zone}</span>`}</div>` : html`
+        <nav class="tabs" role="tablist" style=${`--i: ${index}`}>
+          ${PAGES.map(([id, label, icon]) => html`
+            <button role="tab" aria-selected=${screen === id} class=${screen === id ? 'on' : ''} onClick=${() => onPage(id)}>
+              <${Icon} name=${icon} /><span>${label}</span>
+            </button>`)}
+          <span class="tab-marker" hidden=${index < 0}></span>
+        </nav>`}
+      ${vehicle && html`<${ModeSwitch} vehicle=${vehicle} actions=${actions} />`}
+    </footer>`;
+}
 
 /** Right column: one page at a time, so each control gets room and nothing needs scrolling. */
 function Sidebar({ state, vehicle, page, choose }) {
   const { actions } = state;
   return html`
     <aside>
-      <nav class="pages" role="tablist">
-        ${PAGES.map(([id, label, icon]) => html`
-          <button role="tab" aria-selected=${page === id} class=${page === id ? 'on' : ''} onClick=${() => choose(id)}>
-            <${Icon} name=${icon} /><span>${label}</span>
-          </button>`)}
-      </nav>
-      <div class="panels">
+      <div class="panels" key=${page}>
         ${state.link === 'open' && actions.size === 0 && state.status?.state === 'connected' && html`
           <p class="warning">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
         ${page === 'ship' ? html`
@@ -107,9 +151,8 @@ function Sidebar({ state, vehicle, page, choose }) {
           <${ControlsPanel} vehicle=${vehicle} actions=${actions} onViewReset=${viewReset(connection, state.nav, actions)} />`
         : page === 'power' ? html`
           <${PowerSide} connection=${connection} power=${state.power} nav=${state.nav} />`
-        : page === 'nav' ? html`
-          <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />` : html`
-          <${WeaponsPanel} weapons=${state.snapshot?.weapons ?? null} vehicle=${vehicle} actions=${actions} />`}
+        : html`
+          <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />`}
         <p class="legal">Projet non officiel, non affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
       </div>
     </aside>`;
@@ -279,9 +322,8 @@ function Viewport({ state, vehicle }) {
       ${generic && html`<div class="generic">Modèle 3D générique (Asgard) : ${vehicle.name}</div>`}
       ${model.state === 'loading' && html`<div class="generic">Chargement du modèle 3D ${model.file}…</div>`}
       ${model.state === 'error' && html`<div class="generic warning">Impossible de charger ${model.file} : forme stylisée affichée.</div>`}
+      ${vehicle && html`<${FlightHero} vehicle=${vehicle} />`}
       ${vehicle?.shields && html`<${ShieldReadout} shields=${vehicle.shields} />`}
-      ${vehicle && html`<${FlightHUD} instruments=${vehicle.instruments} />`}
-      ${vehicle?.quantum && ['aligning', 'traveling'].includes(vehicle.quantum.state) && html`<${QuantumBanner} quantum=${vehicle.quantum} />`}
       ${vehicle && html`<${StatusStrip} vehicle=${vehicle} />`}
     </section>`;
 }
@@ -292,8 +334,8 @@ function ShieldReadout({ shields }) {
     return html`<b style=${{ color: F.healthColor(v) }}>${F.percent(v)}</b>`;
   };
   return html`
-    <div class="overlay shields">
-      <small>BOUCLIERS</small>
+    <div class="shields rv">
+      <small>Boucliers</small>
       <div class="shield-grid">
         <span></span>${cell('front')}<span></span>
         ${cell('left')}<span class="ship-icon">▲</span>${cell('right')}
@@ -302,19 +344,38 @@ function ShieldReadout({ shields }) {
     </div>`;
 }
 
-function FlightHUD({ instruments: i }) {
+const MODE_TAG = { scm: 'SCM · Combat', navigation: 'NAV · Navigation' };
+
+/** Number and unit of a formatted value: "1 234 m/s" → ["1 234", "m/s"]. */
+function split(text) {
+  const at = text.lastIndexOf(' ');
+  return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + 1)];
+}
+
+/** Top left of the 3D view: the mode, the speed in large, then heading, altitude and G. */
+function FlightHero({ vehicle: v }) {
+  const i = v.instruments;
+  const [value, unit] = split(F.speed(useTween(Math.abs(i.speed ?? 0), 500)));
+  const q = v.quantum;
   return html`
-    <div class="overlay hud">
-      <div class="speed">${F.speed(i.speed)}</div>
-      <div><${Icon} name="heading" /> ${F.heading(i.heading)}${i.gForce != null && html` · <span class=${i.gForce > 5 ? 'orange' : ''}>${F.gForce(i.gForce)}</span>`}</div>
-      ${i.altitude != null && html`<div><${Icon} name="altitude" /> ${F.distance(i.altitude)} · ${F.verticalSpeed(i.verticalSpeed)}</div>`}
-      ${(i.boostEngaged || i.boostCritical) && html`<div class=${i.boostCritical ? 'red' : 'cyan'}><b>${i.boostCritical ? 'BOOST CRITIQUE' : 'BOOST'}</b></div>`}
+    <div class="hero-hud">
+      <div class="tone-tag rv"><i></i>${MODE_TAG[v.masterMode] ?? 'Mode inconnu'}</div>
+      <div class="hero rv"><b>${value}</b><small>${unit}</small></div>
+      <div class="hero-sub rv">
+        <div><span>Cap</span><b>${F.heading(i.heading)}</b></div>
+        ${i.altitude != null && html`
+          <div><span>Altitude</span><b>${F.distance(i.altitude)}</b></div>
+          <div><span>Vertical</span><b>${F.verticalSpeed(i.verticalSpeed)}</b></div>`}
+        ${i.gForce != null && html`<div class=${i.gForce > 5 ? 'warn' : ''}><span>Force G</span><b>${F.gForce(i.gForce)}</b></div>`}
+      </div>
+      ${(i.boostEngaged || i.boostCritical) && html`<div class="hero-flag ${i.boostCritical ? 'red' : ''}">${i.boostCritical ? 'Boost critique' : 'Boost'}</div>`}
+      ${q && ['aligning', 'traveling'].includes(q.state) && html`<${QuantumBanner} quantum=${q} />`}
     </div>`;
 }
 
 function QuantumBanner({ quantum: q }) {
   return html`
-    <div class="overlay quantum">
+    <div class="quantum">
       <div><b>${q.state === 'traveling' ? 'SAUT QUANTIQUE' : 'ALIGNEMENT QUANTIQUE'}</b>${q.destination && ` → ${q.destination}`}</div>
       ${q.state === 'traveling'
         ? html`<div class="eta">${q.etaSeconds != null && html`<b>${F.duration(q.etaSeconds)}</b>`} ${q.remainingDistance != null && F.distance(q.remainingDistance)}</div>`
@@ -326,7 +387,7 @@ function QuantumBanner({ quantum: q }) {
 /** Ship state under the 3D view: hull, shields, fuel and speed. */
 function StatusStrip({ vehicle: v }) {
   return html`
-    <div class="overlay status">
+    <div class="status-strip rv">
       <${Bar} label="Coque" value=${v.health} />
       <${Bar} label="Boucliers" value=${v.shields?.level} />
       <${Bar} label="Hydrogène" value=${v.hydrogenFuel} />
@@ -341,7 +402,8 @@ function Panel({ title, children }) {
 }
 
 function Bar({ label, value }) {
-  const v = value == null ? null : Math.min(1, Math.max(0, value));
+  const shown = useTween(value == null ? null : Math.min(1, Math.max(0, value)));
+  const v = shown == null ? null : shown;
   return html`
     <div class="bar">
       <div class="row"><span>${label}</span><b>${F.percent(v)}</b></div>
@@ -361,9 +423,9 @@ function SystemButton({ icon, label, on, enabled, onPress }) {
  * A two-position switch that fills its whole button: the knob covers the active half.
  * `options` are [left, right] as { label, hint }; `side` is 0, 1 or null (unknown). One tap = one action.
  */
-function Slider({ options, side, tone = 'accent', busy = false, enabled, label, onPress }) {
+function Slider({ options, side, tone = 'accent', busy = false, glow = false, enabled, label, onPress }) {
   return html`
-    <button class="slider ${tone} ${side === 1 ? 'right' : ''} ${side == null ? 'unknown' : ''} ${busy ? 'busy' : ''}"
+    <button class="slider ${tone} ${side === 1 ? 'right' : ''} ${side == null ? 'unknown' : ''} ${busy ? 'busy' : ''} ${glow ? 'primary-glow' : ''}"
             role="switch" aria-checked=${side === 1} aria-label=${label} disabled=${!enabled} onClick=${onPress}>
       <span class="slider-knob"></span>
       ${options.map((o, i) => html`
@@ -375,24 +437,23 @@ function Slider({ options, side, tone = 'accent', busy = false, enabled, label, 
 function MasterSwitch({ on, actions }) {
   const action = on == null ? null : A.masterAction(!on, actions);
   return html`
-    <${Slider} tone="power" side=${on == null ? null : on ? 1 : 0} enabled=${!!action}
+    <${Slider} tone="power" side=${on == null ? null : on ? 1 : 0} enabled=${!!action} glow=${on === false && !!action}
       label=${on ? 'Tout éteindre' : 'Tout allumer'}
       options=${[{ label: 'Éteint', hint: on ? 'Tout éteindre' : null }, { label: 'Sous tension', hint: on ? null : 'Flight Ready' }]}
       onPress=${() => connection.trigger(action)} />`;
 }
 
-/** NAV / SCM switch: each tap asks for the other mode. */
+/** SCM / NAV selector in the tab bar: each tap asks the game for the other mode (one action). */
 function ModeSwitch({ vehicle: v, actions }) {
-  const modes = ['navigation', 'scm'];
-  const index = modes.indexOf(v?.masterMode);
-  const side = index < 0 ? null : index;
-  const target = side == null ? null : A.MASTER_MODES[modes[1 - side]];
-  const busy = side != null && v?.masterModeSpooled === false;
+  const current = v?.masterMode === 'scm' ? 'scm' : v?.masterMode === 'navigation' ? 'nav' : null;
+  const target = current == null ? null : A.MASTER_MODES[current === 'scm' ? 'navigation' : 'scm'];
+  const busy = current != null && v?.masterModeSpooled === false;
   return html`
-    <${Slider} side=${side} busy=${busy} enabled=${!!target && actions.has(target)}
-      label=${side === 1 ? 'Passer en NAV' : 'Passer en SCM'}
-      options=${[{ label: 'NAV', hint: 'Navigation' }, { label: 'SCM', hint: 'Combat' }]}
-      onPress=${() => connection.trigger(target)} />`;
+    <button class="modesw ${current ?? 'unknown'} ${busy ? 'busy' : ''}" role="switch" aria-checked=${current === 'nav'}
+            aria-label=${current === 'scm' ? 'Passer en NAV' : 'Passer en SCM'} disabled=${!target || !actions.has(target)}
+            onClick=${() => connection.trigger(target)}>
+      <i class="modesw-knob"></i><span>SCM</span><span>NAV</span>
+    </button>`;
 }
 
 // MARK: - Ship panels
@@ -433,81 +494,7 @@ function ControlsPanel({ vehicle: v, actions, onViewReset }) {
         <${SystemButton} icon="lights" label="Lumières" on=${lights} enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />
         ${onViewReset && html`<${SystemButton} icon="view" label="Réinit. vue" on=${false} enabled=${true} onPress=${onViewReset} />`}
       </div>
-      <${ModeSwitch} vehicle=${v} actions=${actions} />
     <//>`;
-}
-
-/** Learns the weapon groups as the player cycles through them (see presets.js). */
-function useWeaponGroups(ship, weapons) {
-  const [memory, setMemory] = useState(() => loadGroups(ship));
-  useEffect(() => setMemory(loadGroups(ship)), [ship]);
-  useEffect(() => {
-    if (weapons && weapons.list.length > 0) setMemory((m) => learnGroup(m, ship, weapons));
-  }, [ship, weapons]);
-  return memory;
-}
-
-function WeaponsPanel({ weapons: w, vehicle: v, actions }) {
-  const memory = useWeaponGroups(v?.className || v?.name || 'ship', w);
-  const { controls, others } = A.weaponActions(actions);
-  const press = (action) => () => connection.trigger(action);
-  return html`
-    <${Panel} title="Config. d'armements">
-      ${!w ? html`
-        <div class="empty-note"><${Icon} name="weapons" className="big" />
-          <p>Les armes apparaissent quand tu es assis au poste de pilotage.</p></div>`
-      : w.list.length === 0 ? html`<p class="muted">Aucune arme pilotable sur ce poste.</p>`
-      : html`<${WeaponGrid} weapons=${w} memory=${memory} />`}
-      <${SystemButton} icon="preset" label="Groupe suivant" on=${false} enabled=${!!controls.preset} onPress=${press(controls.preset)} />
-    <//>
-    <${Panel} title="Visée et défense">
-      <div class="tiles">
-        <button class="tile ${w?.gimbalsLocked ? 'on' : ''}" disabled=${!controls.gimbal} onClick=${press(controls.gimbal)}>
-          <${Icon} name="gimbal" /><b>${w ? (w.gimbalsLocked ? 'Fixes' : 'Libres') : '—'}</b><small>Gimbals</small>
-        </button>
-        ${[['decoy', 'Leurres', w?.decoys], ['noise', 'Brouilleurs', w?.noise]].map(([id, label, count]) => html`
-          <button class="tile" disabled=${!controls[id] || count === 0} onClick=${press(controls[id])}>
-            <${Icon} name=${id} /><b>${count ?? '—'}</b><small>${label}</small>
-          </button>`)}
-      </div>
-      ${others.length > 0 && html`
-        <details class="more">
-          <summary>Autres actions armes du jeu (${others.length})</summary>
-          <div class="chips">${others.map((n) => html`<button class="mode" onClick=${press(n)}>${A.actionLabel(n)}</button>`)}</div>
-        </details>`}
-    <//>`;
-}
-
-/** MFD-style grid: one row per weapon, one column per group; filled as groups are seen. */
-function WeaponGrid({ weapons: w, memory }) {
-  const count = groupCount(memory, w.presetIndex);
-  const columns = Array.from({ length: count }, (_, i) => i + 1); // the game numbers groups from 1
-  const groups = memory?.groups ?? {};
-  const missing = columns.filter((i) => !groups[i]).length;
-  const status = (x) => (x.ready ? 'ready' : x.powered ? 'powered' : 'off');
-  const statusText = { ready: 'Prête', powered: 'Alimentée', off: 'Éteinte' };
-  return html`
-    <div class="mfd">
-      <div class="mfd-title"><span>${w.presetIndex}</span><b>${w.presetName || 'Groupe ' + w.presetIndex}</b></div>
-      <table>
-        <thead><tr><th></th>${columns.map((i) => html`<th class=${i === w.presetIndex ? 'current' : ''}>${i}</th>`)}</tr></thead>
-        <tbody>
-          ${w.list.map((x, row) => html`
-            <tr class=${x.inPreset ? 'in' : ''}>
-              <td class="wname"><div><i class="dot ${status(x)}" title=${statusText[status(x)]}></i><span title=${x.name}>${F.weaponName(x.name)}</span></div></td>
-              ${columns.map((i) => {
-                const g = groups[i];
-                const cls = i === w.presetIndex ? 'current' : '';
-                return html`<td class="cell ${cls}">${g ? html`<i class=${g.members[row] ? 'yes' : 'no'}></i>` : html`<i class="unknown"></i>`}</td>`;
-              })}
-            </tr>`)}
-        </tbody>
-      </table>
-      <p class="mfd-legend">
-        <span><i class="dot ready"></i>Prête</span><span><i class="dot powered"></i>Alimentée</span><span><i class="dot off"></i>Éteinte</span>
-      </p>
-      ${missing > 0 && html`<p class="hint">Passe sur chaque groupe pour compléter la grille (${count - missing}/${count} connus).</p>`}
-    </div>`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));

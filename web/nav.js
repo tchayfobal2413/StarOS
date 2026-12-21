@@ -110,7 +110,7 @@ export function NavPage({ connection, nav, vehicle, catalogStatus }) {
           ${usable && !calibrated && html`
             <div class="setup-cta">
               <p>La navigation n'est pas encore configurée : 2 étapes, une minute.</p>
-              <button class="mode on" onClick=${() => setWizard(true)}>Configurer</button>
+              <button class="mode on primary-glow" onClick=${() => setWizard(true)}>Configurer</button>
             </div>`}
           ${nav.running && html`<p class="hint running">Macro en cours : ne touche ni la souris ni le clavier du PC.</p>`}
           ${current && html`<div class="row"><span>Destination quantum</span><b class="purple">${current}</b></div>`}

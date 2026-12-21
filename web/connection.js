@@ -38,6 +38,8 @@ export class Connection {
     this.pending = new Map();
     this.nextId = 1;
     this.retryDelay = 500;
+    /** Set by fx.js: called on each send, returns a function taking the outcome (true = ok). */
+    this.tracker = null;
     this.connect();
     document.addEventListener('visibilitychange', () => {
       // iPadOS freezes background tabs: reconnect at once when the app comes back.
@@ -136,19 +138,24 @@ export class Connection {
    * requires every action to come from a deliberate player input, never from telemetry updates.
    */
   async trigger(action) {
+    const done = this.tracker?.() ?? (() => {});
     if (!action) {
       this.showFeedback('Action non disponible dans cette version du jeu', true);
-      return;
+      done(false);
+      return false;
     }
     if (this.socket?.readyState !== WebSocket.OPEN) {
       this.showFeedback('Relais non connecté', true);
-      return;
+      done(false);
+      return false;
     }
     const id = this.nextId++;
     const reply = new Promise((resolve) => this.pending.set(id, resolve));
     this.socket.send(JSON.stringify({ type: 'trigger', id, action }));
     const { outcome, message } = await reply;
     if (outcome !== 'ok') this.showFeedback(explain(outcome, message), true);
+    done(outcome === 'ok');
+    return outcome === 'ok';
   }
 
   /**
@@ -156,8 +163,10 @@ export class Connection {
    * Like trigger(), only from a control the player taps. Returns the reply, or null when offline.
    */
   async request(type, payload, success = null) {
+    const done = this.tracker?.() ?? (() => {});
     if (this.socket?.readyState !== WebSocket.OPEN) {
       this.showFeedback('Relais non connecté', true);
+      done(false);
       return null;
     }
     const id = this.nextId++;
@@ -166,6 +175,7 @@ export class Connection {
     const result = await reply;
     if (result.outcome !== 'ok') this.showFeedback(result.message || explain(result.outcome, ''), true);
     else if (success) this.showFeedback(result.message || success, false);
+    done(result.outcome === 'ok');
     return result;
   }
 
