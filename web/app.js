@@ -18,7 +18,7 @@ import { HathorView, HathorPanel, HathorButton, HathorAlert, useHathorAlert } fr
 import { PowerView, PowerContext, PowerDeck, PowerShipSetup } from './power.js';
 import { SettingsPage } from './settings.js';
 import { sweep, wave, centerOf, useTween, installTapFx } from './fx.js';
-import { Tile, Deck, Context, Line, Segments } from './tiles.js';
+import { Tile, ArrangedDeck, Context, Line, Segments } from './tiles.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
@@ -73,8 +73,8 @@ function App() {
     : html`<${Viewport} key="ship" state=${state} vehicle=${vehicle} />`;
   const deck = hathorOpen ? null
     : onFoot ? html`<${CharacterDeck} key="foot" state=${state} onTrigger=${trigger} onViewReset=${reset} />`
-    : page === 'power' ? html`<${PowerDeck} key="power" connection=${connection} power=${state.power} nav=${state.nav} />`
-    : page === 'ship' ? html`<${ShipDeck} key="ship" vehicle=${vehicle} actions=${actions} onViewReset=${reset} />`
+    : page === 'power' ? html`<${PowerDeck} key="power" connection=${connection} power=${state.power} nav=${state.nav} layout=${state.layout} />`
+    : page === 'ship' ? html`<${ShipDeck} key="ship" vehicle=${vehicle} actions=${actions} layout=${state.layout} onViewReset=${reset} />`
     : null;
   // Right: the context column. Each gets its own key, so it opens scrolled to the top.
   const right = settingsOpen ? html`
@@ -197,7 +197,7 @@ function Percent({ value }) {
 }
 
 /** Tiles of the Vol page: power, then the ship's controls. One action per tap. */
-function ShipDeck({ vehicle: v, actions, onViewReset }) {
+function ShipDeck({ vehicle: v, actions, layout, onViewReset }) {
   const power = v?.power;
   const master = power ? power.powerplants : null;
   const masterAction = master == null ? null : A.masterAction(!master, actions);
@@ -210,30 +210,31 @@ function ShipDeck({ vehicle: v, actions, onViewReset }) {
   const two = (control, current) => () => connection.trigger(A.resolve(control, !current, actions));
   const modes = { scm: 'navigation', navigation: 'scm' };
   const modeTarget = A.MASTER_MODES[modes[v?.masterMode]] ?? null;
-  return html`
-    <${Deck} columns="6">
-      <${Tile} label="Alimentation" value=${master ? 'Tout éteindre' : 'Allumer'} on=${!!master}
-        primary=${master === false && !!masterAction} enabled=${!!masterAction} onPress=${() => connection.trigger(masterAction)} />
-      ${A.POWER_GROUPS.slice(1).map((g) => {
-        // With the main power off, every other system is off too, whatever its own switch.
-        const on = power ? g.isOn(power) && power.powerplants : null;
-        return html`<${Tile} label="Énergie" value=${g.label} on=${!!on} enabled=${on != null && A.canUse(g, actions)}
-                      onPress=${() => connection.trigger(A.resolve(g, !on, actions))} />`;
-      })}
-      <${Tile} label="Mode" value=${v?.masterMode === 'scm' ? 'Passer en NAV' : 'Passer en SCM'}
-        enabled=${!!modeTarget && actions.has(modeTarget)} onPress=${() => connection.trigger(modeTarget)} />
-      <${Tile} label="Vue" value="Réinitialiser" enabled=${!!onViewReset} onPress=${onViewReset} />
-      <${Tile} label=${open ? 'Portes ouvertes' : 'Portes fermées'} value=${open ? 'Fermer' : 'Ouvrir'} on=${!!open}
-        enabled=${!!v?.doors && A.canUse(A.DOORS, actions)} onPress=${two(A.DOORS, open)} />
-      <${Tile} label=${locked ? 'Verrouillées' : 'Déverrouillées'} value=${locked ? 'Déverrouiller' : 'Verrouiller'} on=${!!locked}
-        enabled=${!!v?.doors && A.canUse(A.DOOR_LOCKS, actions)} onPress=${two(A.DOOR_LOCKS, locked)} />
-      <${Tile} label=${gearOut ? 'Train sorti' : 'Train rentré'} value=${gearOut ? 'Rentrer le train' : 'Sortir le train'} on=${!!gearOut}
-        enabled=${!!v && A.canUse(A.GEAR, actions)} onPress=${two(A.GEAR, gearOut)} />
-      <${Tile} label=${vtolOn ? 'VTOL actif' : 'VTOL'} value=${vtolOn ? 'Désactiver' : 'Activer'} on=${!!vtolOn}
-        enabled=${!!v && A.canUse(vtol, actions)} onPress=${two(vtol, vtolOn)} />
-      <${Tile} label=${lights ? 'Lumières allumées' : 'Lumières éteintes'} value=${lights ? 'Éteindre' : 'Allumer'} on=${!!lights}
-        enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />
-    <//>`;
+  const groups = Object.fromEntries(A.POWER_GROUPS.slice(1).map((g) => {
+    // With the main power off, every other system is off too, whatever its own switch.
+    const on = power ? g.isOn(power) && power.powerplants : null;
+    return [g.id, html`<${Tile} key=${g.id} label="Énergie" value=${g.label} on=${!!on} enabled=${on != null && A.canUse(g, actions)}
+                     onPress=${() => connection.trigger(A.resolve(g, !on, actions))} />`];
+  }));
+  const tiles = {
+    master: html`<${Tile} key="master" label="Alimentation" value=${master ? 'Tout éteindre' : 'Allumer'} on=${!!master}
+      primary=${master === false && !!masterAction} enabled=${!!masterAction} onPress=${() => connection.trigger(masterAction)} />`,
+    ...groups,
+    mode: html`<${Tile} key="mode" label="Mode" value=${v?.masterMode === 'scm' ? 'Passer en NAV' : 'Passer en SCM'}
+      enabled=${!!modeTarget && actions.has(modeTarget)} onPress=${() => connection.trigger(modeTarget)} />`,
+    view: html`<${Tile} key="view" label="Vue" value="Réinitialiser" enabled=${!!onViewReset} onPress=${onViewReset} />`,
+    doors: html`<${Tile} key="doors" label=${open ? 'Portes ouvertes' : 'Portes fermées'} value=${open ? 'Fermer' : 'Ouvrir'} on=${!!open}
+      enabled=${!!v?.doors && A.canUse(A.DOORS, actions)} onPress=${two(A.DOORS, open)} />`,
+    locks: html`<${Tile} key="locks" label=${locked ? 'Verrouillées' : 'Déverrouillées'} value=${locked ? 'Déverrouiller' : 'Verrouiller'} on=${!!locked}
+      enabled=${!!v?.doors && A.canUse(A.DOOR_LOCKS, actions)} onPress=${two(A.DOOR_LOCKS, locked)} />`,
+    gear: html`<${Tile} key="gear" label=${gearOut ? 'Train sorti' : 'Train rentré'} value=${gearOut ? 'Rentrer le train' : 'Sortir le train'} on=${!!gearOut}
+      enabled=${!!v && A.canUse(A.GEAR, actions)} onPress=${two(A.GEAR, gearOut)} />`,
+    vtol: html`<${Tile} key="vtol" label=${vtolOn ? 'VTOL actif' : 'VTOL'} value=${vtolOn ? 'Désactiver' : 'Activer'} on=${!!vtolOn}
+      enabled=${!!v && A.canUse(vtol, actions)} onPress=${two(vtol, vtolOn)} />`,
+    lights: html`<${Tile} key="lights" label=${lights ? 'Lumières allumées' : 'Lumières éteintes'} value=${lights ? 'Éteindre' : 'Allumer'} on=${!!lights}
+      enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />`,
+  };
+  return html`<${ArrangedDeck} deck="ship" layout=${layout} tiles=${tiles} />`;
 }
 
 function CodeScreen() {

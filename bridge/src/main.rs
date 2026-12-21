@@ -17,6 +17,7 @@ mod desktop;
 mod game;
 mod hathor;
 mod hub;
+mod layout;
 mod model;
 mod nav;
 mod power;
@@ -197,6 +198,8 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     tokio::spawn(nav.clone().afk_loop());
     let hathor_path = config_path.parent().map(|dir| dir.join(hathor::HATHOR_FILE)).unwrap_or_else(|| hathor::HATHOR_FILE.into());
     let hathor = hathor::Hathor::load(hathor_path);
+    let layout_path = config_path.parent().map(|dir| dir.join(layout::LAYOUT_FILE)).unwrap_or_else(|| layout::LAYOUT_FILE.into());
+    let layouts = layout::Layouts::load(layout_path);
     let power_path = config_path.parent().map(|dir| dir.join(power::POWER_FILE)).unwrap_or_else(|| power::POWER_FILE.into());
     let power = power::Power::load(power_path, nav.clone());
     {
@@ -262,7 +265,7 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     let bridge = Bridge { port, access_code, status, clients: clients.clone(), config_path, source, passphrase_note, update };
     let models = bridge.models_dir();
     let _ = std::fs::create_dir_all(&models);
-    let app = web::router(hub, nav, catalog, hathor, power, code_rx, update_rx, models, clients, on_show);
+    let app = web::router(hub, nav, catalog, hathor, layouts, power, code_rx, update_rx, models, clients, on_show);
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await {
             tracing::error!(%error, "serveur web arrêté");

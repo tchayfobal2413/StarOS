@@ -41,6 +41,8 @@ Un appui sur une destination (Everus Harbor, Port Tressler…) trace la route da
 
 Tous les réglages sont regroupés derrière l'engrenage en haut de l'écran, en vue vaisseau comme à pied (ils s'ouvrent dans la colonne de droite ; *‹ Retour* ou l'engrenage ramène où l'on était) : les raccourcis clavier du jeu que StarOS presse (Star Map, itinéraire, réinitialisation de la vue, énergie), la macro Star Map (assistant, vitesse, fermeture de la carte), le comportement de la répartition d'énergie, l'Anti-AFK et la version du relais. Les pages Vol et Nav ne gardent que les commandes.
 
+**Tuiles affichées** : chacun choisit les tuiles du bas de l'écran pour la page Vol, à pied et les presets de la page Énergie. Chaque tuile se masque ou s'affiche, et se déplace avec ↑ ↓ ; les tuiles restantes s'agrandissent pour remplir la rangée (6 au plus par rangée). Le réglage est gardé sur le PC (`staros-layout.json`), le même pour tous les iPad et tous les vaisseaux ; une action qu'un vaisseau ne propose pas reste grisée. *Rétablir l'ordre par défaut* remet la rangée d'origine. Ce n'est que de l'affichage : rien n'est envoyé au jeu.
+
 Chaque raccourci se change d'un appui : une fenêtre propose les touches à maintenir (Alt, Ctrl, Maj, gauche ou droite) puis la touche (F1–F24, lettre, chiffre, pavé numérique), comme dans Options › Contrôles du jeu. Avec un clavier branché sur l'iPad, appuyer sur la touche la saisit.
 
 ## Bouton « Réinit. vue »

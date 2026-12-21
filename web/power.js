@@ -12,7 +12,7 @@ import { Icon } from './icons.js';
 import { Portal } from './nav.js';
 import { keyLabel } from './keys.js';
 import { Count } from './fx.js';
-import { Tile, Deck, Context, Line } from './tiles.js';
+import { Tile, ArrangedDeck, Context, Line } from './tiles.js';
 
 const html = htm.bind(h);
 
@@ -99,14 +99,12 @@ export function PowerContext({ connection, power, nav }) {
 }
 
 /** Tiles of the Énergie tab: the four presets. */
-export function PowerDeck({ connection, power, nav }) {
+export function PowerDeck({ connection, power, nav, layout }) {
   const busy = !power || !!nav?.running;
   const send = sender(connection);
-  return html`
-    <${Deck} columns="4">
-      ${PRESETS.map(([system, label]) => html`
-        <${Tile} label="Preset" value=${label} enabled=${!busy} onPress=${() => send('powerPreset', { system })} />`)}
-    <//>`;
+  const tiles = Object.fromEntries(PRESETS.map(([system, label]) => [system ?? 'even', html`
+    <${Tile} key=${system ?? 'even'} label="Preset" value=${label} enabled=${!busy} onPress=${() => send('powerPreset', { system })} />`]));
+  return html`<${ArrangedDeck} deck="power" layout=${layout} tiles=${tiles} />`;
 }
 
 /** − value + : big targets for the iPad, no keyboard. */
