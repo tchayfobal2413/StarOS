@@ -8,16 +8,17 @@ import htm from 'htm';
 import * as F from './format.js';
 import * as A from './actions.js';
 import { Connection, saveAccessCode } from './connection.js';
-import { ShipScene, shieldValue } from './scene.js';
+import { ShipScene } from './scene.js';
 import { modelFor } from './models.js';
 import { Icon } from './icons.js';
-import { CharacterViewport, CharacterSidebar } from './character.js';
+import { CharacterViewport, CharacterContext, CharacterDeck } from './character.js';
 import { NavPage, viewReset } from './nav.js';
 import { StarMapView } from './mapview.js';
 import { HathorView, HathorPanel, HathorButton, HathorAlert, useHathorAlert } from './hathor.js';
-import { PowerView, PowerSide, PowerSummary, PowerShipSetup } from './power.js';
+import { PowerView, PowerContext, PowerDeck, PowerShipSetup } from './power.js';
 import { SettingsPage } from './settings.js';
 import { sweep, wave, centerOf, useTween, installTapFx } from './fx.js';
+import { Tile, Deck, Context, Line, Segments } from './tiles.js';
 
 const html = htm.bind(h);
 const connection = new Connection();
@@ -61,31 +62,47 @@ function App() {
   const screen = hathorOpen ? 'hathor' : settingsOpen ? 'settings' : onFoot ? 'foot' : page;
   useSweep(screen);
   if (state.link === 'needCode') return html`<${CodeScreen} />`;
+  const actions = state.actions;
+  const reset = viewReset(connection, state.nav, actions);
+  const trigger = (action) => connection.trigger(action);
+  // Left: the big view of the screen. Below it, the screen's action tiles.
   const left = hathorOpen ? html`<${HathorView} key="hathor" hathor=${state.hathor} />`
-    : onFoot ? html`<${CharacterViewport} key="foot" state=${state} onViewReset=${viewReset(connection, state.nav, state.actions)} />`
+    : onFoot ? html`<${CharacterViewport} key="foot" state=${state} />`
     : page === 'nav' ? html`<${StarMapView} key="nav" state=${state} connection=${connection} />`
     : page === 'power' ? html`<${PowerView} key="power" connection=${connection} power=${state.power} nav=${state.nav} />`
     : html`<${Viewport} key="ship" state=${state} vehicle=${vehicle} />`;
-  // Each right column gets its own key, so it opens scrolled to the top.
+  const deck = hathorOpen ? null
+    : onFoot ? html`<${CharacterDeck} key="foot" state=${state} onTrigger=${trigger} onViewReset=${reset} />`
+    : page === 'power' ? html`<${PowerDeck} key="power" connection=${connection} power=${state.power} nav=${state.nav} />`
+    : page === 'ship' ? html`<${ShipDeck} key="ship" vehicle=${vehicle} actions=${actions} onViewReset=${reset} />`
+    : null;
+  // Right: the context column. Each gets its own key, so it opens scrolled to the top.
   const right = settingsOpen ? html`
-      <aside key="settings"><div class="panels">
+      <${Context} key="settings">
         <button class="mode wide back" onClick=${toggleSettings}>‹ Retour</button>
         <${SettingsPage} connection=${connection} state=${state} />
-      </div></aside>`
+      <//>`
     : hathorOpen ? html`
-      <aside key="hathor"><div class="panels">
+      <${Context} key="hathor">
         <${HathorPanel} hathor=${state.hathor} connection=${connection} onClose=${toggleHathor} />
-      </div></aside>`
-    : onFoot ? html`<${CharacterSidebar} state=${state} onTrigger=${(action) => connection.trigger(action)} />`
-    : html`<${Sidebar} state=${state} vehicle=${vehicle} page=${page} choose=${choose} />`;
+      <//>`
+    : onFoot ? html`<${CharacterContext} key="foot" state=${state} onTrigger=${trigger} />`
+    : page === 'power' ? html`<${PowerContext} key="power" connection=${connection} power=${state.power} nav=${state.nav} />`
+    : page === 'nav' ? html`
+      <${Context} key="nav">
+        <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />
+      <//>`
+    : html`<${ShipContext} key="ship" state=${state} vehicle=${vehicle} onPower=${() => choose('power')} />`;
   return html`
     <div class="app">
       <${TopBar} state=${state} hathorOpen=${hathorOpen} onHathor=${toggleHathor}
                  settingsOpen=${settingsOpen} onSettings=${toggleSettings} />
       <${Banner} state=${state} />
+      ${state.link === 'open' && actions.size === 0 && state.status?.state === 'connected' && html`
+        <p class="banner">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
       <main>${left}${right}</main>
-      <${TabBar} page=${page} screen=${screen} onPage=${openPage} vehicle=${vehicle} actions=${state.actions}
-                 onFoot=${onFoot} zone=${state.snapshot?.pilot?.location?.at(-1)} />
+      ${deck}
+      <${TabBar} screen=${screen} onPage=${openPage} vehicle=${vehicle} actions=${actions} onFoot=${onFoot} />
       <${HathorAlert} alert=${alert} onClose=${closeAlert} />
       <${PowerShipSetup} power=${state.power} connection=${connection} />
       <${Toast} feedback=${state.feedback} />
@@ -95,7 +112,6 @@ function App() {
 const PAGE_KEY = 'staros.page';
 const HATHOR_KEY = 'staros.hathorOpen';
 const PAGES = [['ship', 'Vol', 'ship'], ['power', 'Énergie', 'power'], ['nav', 'Nav', 'nav']];
-const TONE_LABEL = { scm: 'SCM · Combat', nav: 'NAV · Navigation', foot: 'À pied', hx: 'Hathor' };
 
 /** The colour of the whole app follows the master mode; a ring spreads from the selector when it changes. */
 function useTone(tone) {
@@ -119,43 +135,105 @@ function useSweep(screen) {
   }, [screen]);
 }
 
-/** Bottom bar: the pages, with a sliding marker, and the NAV / SCM selector. */
-function TabBar({ page, screen, onPage, vehicle, actions, onFoot, zone }) {
+/** Bottom bar: the pages with a sliding marker, the ship's state in words, and the SCM / NAV selector. */
+function TabBar({ screen, onPage, vehicle, actions, onFoot }) {
   const index = PAGES.findIndex(([id]) => id === screen);
+  const v = vehicle;
+  const facts = v ? [
+    v.gear === 'deployed' || v.gear === 'deploying' ? 'Train sorti' : 'Train rentré',
+    v.doors ? (v.doors.open ? 'Portes ouvertes' : v.doors.locked ? 'Portes verrouillées' : 'Portes fermées') : null,
+  ].filter(Boolean) : [];
   return html`
     <footer class="tabbar">
       ${onFoot ? html`
-        <div class="tone-tag"><i></i>À pied${zone && html`<span>${zone}</span>`}</div>` : html`
+        <nav class="tabs" role="tablist" style="--i: 0">
+          <button role="tab" aria-selected="true" class="on"><span>Personnage</span></button>
+          <span class="tab-marker"></span>
+        </nav>
+        <p class="tab-facts">Monte aux commandes d'un vaisseau pour passer en vue Vol</p>` : html`
         <nav class="tabs" role="tablist" style=${`--i: ${index}`}>
-          ${PAGES.map(([id, label, icon]) => html`
+          ${PAGES.map(([id, label]) => html`
             <button role="tab" aria-selected=${screen === id} class=${screen === id ? 'on' : ''} onClick=${() => onPage(id)}>
-              <${Icon} name=${icon} /><span>${label}</span>
+              <span>${label}</span>
             </button>`)}
           <span class="tab-marker" hidden=${index < 0}></span>
-        </nav>`}
+        </nav>
+        <p class="tab-facts">${facts.map((f) => html`<span>${f}</span>`)}</p>`}
       ${vehicle && html`<${ModeSwitch} vehicle=${vehicle} actions=${actions} />`}
     </footer>`;
 }
 
-/** Right column: one page at a time, so each control gets room and nothing needs scrolling. */
-function Sidebar({ state, vehicle, page, choose }) {
-  const { actions } = state;
+const ESSENTIAL = { scm: 'En combat · L\u2019essentiel', navigation: 'En voyage · L\u2019essentiel' };
+const SYSTEM_COLORS = ['var(--weapons)', 'var(--cyan)', 'var(--green)'];
+const SYSTEM_NAMES = ['armes', 'moteurs', 'boucliers'];
+
+/** Tone of a 0–1 gauge: green when full, orange then red as it drops. */
+const level = (v) => (v == null ? '' : v >= 0.6 ? 'ok' : v >= 0.3 ? 'warn' : 'bad');
+
+/** Right column of the Vol page: the few numbers that matter, the energy split (tap for the Énergie tab). */
+function ShipContext({ state, vehicle: v, onPower }) {
+  const power = state.power;
+  if (!v) {
+    return html`<${Context} title="Vaisseau"><p class="muted">${state.snapshot ? 'Installe-toi aux commandes de ton vaisseau.' : 'En attente du jeu…'}</p><//>`;
+  }
   return html`
-    <aside>
-      <div class="panels" key=${page}>
-        ${state.link === 'open' && actions.size === 0 && state.status?.state === 'connected' && html`
-          <p class="warning">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
-        ${page === 'ship' ? html`
-          <${PowerPanel} vehicle=${vehicle} actions=${actions} />
-          <${PowerSummary} power=${state.power} onOpen=${() => choose('power')} />
-          <${ControlsPanel} vehicle=${vehicle} actions=${actions} onViewReset=${viewReset(connection, state.nav, actions)} />`
-        : page === 'power' ? html`
-          <${PowerSide} connection=${connection} power=${state.power} nav=${state.nav} />`
-        : html`
-          <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />`}
-        <p class="legal">Projet non officiel, non affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
-      </div>
-    </aside>`;
+    <${Context} title=${ESSENTIAL[v.masterMode] ?? 'Vaisseau · L\u2019essentiel'}>
+      <${Line} label="Boucliers" tone=${level(v.shields?.level)}><${Percent} value=${v.shields?.level} /><//>
+      <${Line} label="Coque" tone=${level(v.health)}><${Percent} value=${v.health} /><//>
+      ${power && SYSTEM_NAMES.map((name, i) => html`
+        <${Line} label=${`Énergie ${name}`} onPress=${onPower}>
+          <${Segments} level=${power.levels[i]} max=${power.max[i]} color=${SYSTEM_COLORS[i]} />
+        <//>`)}
+      ${power && !power.synced && html`<${Line} label="Répartition" tone="warn" onPress=${onPower}>À synchroniser ›<//>`}
+      <${Line} label="Hydrogène" tone=${level(v.hydrogenFuel)}><${Percent} value=${v.hydrogenFuel} /><//>
+      <${Line} label="Quantum" tone=${level(v.quantumFuel)}><${Percent} value=${v.quantumFuel} /><//>
+    <//>`;
+}
+
+/** A percentage that counts to its new value. */
+function Percent({ value }) {
+  const shown = useTween(value == null ? null : Math.round(Math.min(1, Math.max(0, value)) * 100), 600);
+  return shown == null ? '—' : `${Math.round(shown)} %`;
+}
+
+/** Tiles of the Vol page: power, then the ship's controls. One action per tap. */
+function ShipDeck({ vehicle: v, actions, onViewReset }) {
+  const power = v?.power;
+  const master = power ? power.powerplants : null;
+  const masterAction = master == null ? null : A.masterAction(!master, actions);
+  const open = v?.doors?.open ?? null;
+  const locked = v?.doors?.locked ?? null;
+  const gearOut = v ? v.gear === 'deployed' || v.gear === 'deploying' : null;
+  const lights = v ? v.lightsOn : null;
+  const vtol = A.vtolControl(actions);
+  const vtolOn = v && v.vtol !== 'unknown' ? v.vtol === 'deployed' || v.vtol === 'deploying' : null;
+  const two = (control, current) => () => connection.trigger(A.resolve(control, !current, actions));
+  const modes = { scm: 'navigation', navigation: 'scm' };
+  const modeTarget = A.MASTER_MODES[modes[v?.masterMode]] ?? null;
+  return html`
+    <${Deck} columns="6">
+      <${Tile} label="Alimentation" value=${master ? 'Tout éteindre' : 'Allumer'} on=${!!master}
+        primary=${master === false && !!masterAction} enabled=${!!masterAction} onPress=${() => connection.trigger(masterAction)} />
+      ${A.POWER_GROUPS.slice(1).map((g) => {
+        // With the main power off, every other system is off too, whatever its own switch.
+        const on = power ? g.isOn(power) && power.powerplants : null;
+        return html`<${Tile} label="Énergie" value=${g.label} on=${!!on} enabled=${on != null && A.canUse(g, actions)}
+                      onPress=${() => connection.trigger(A.resolve(g, !on, actions))} />`;
+      })}
+      <${Tile} label="Mode" value=${v?.masterMode === 'scm' ? 'Passer en NAV' : 'Passer en SCM'}
+        enabled=${!!modeTarget && actions.has(modeTarget)} onPress=${() => connection.trigger(modeTarget)} />
+      <${Tile} label="Vue" value="Réinitialiser" enabled=${!!onViewReset} onPress=${onViewReset} />
+      <${Tile} label=${open ? 'Portes ouvertes' : 'Portes fermées'} value=${open ? 'Fermer' : 'Ouvrir'} on=${!!open}
+        enabled=${!!v?.doors && A.canUse(A.DOORS, actions)} onPress=${two(A.DOORS, open)} />
+      <${Tile} label=${locked ? 'Verrouillées' : 'Déverrouillées'} value=${locked ? 'Déverrouiller' : 'Verrouiller'} on=${!!locked}
+        enabled=${!!v?.doors && A.canUse(A.DOOR_LOCKS, actions)} onPress=${two(A.DOOR_LOCKS, locked)} />
+      <${Tile} label=${gearOut ? 'Train sorti' : 'Train rentré'} value=${gearOut ? 'Rentrer le train' : 'Sortir le train'} on=${!!gearOut}
+        enabled=${!!v && A.canUse(A.GEAR, actions)} onPress=${two(A.GEAR, gearOut)} />
+      <${Tile} label=${vtolOn ? 'VTOL actif' : 'VTOL'} value=${vtolOn ? 'Désactiver' : 'Activer'} on=${!!vtolOn}
+        enabled=${!!v && A.canUse(vtol, actions)} onPress=${two(vtol, vtolOn)} />
+      <${Tile} label=${lights ? 'Lumières allumées' : 'Lumières éteintes'} value=${lights ? 'Éteindre' : 'Allumer'} on=${!!lights}
+        enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />
+    <//>`;
 }
 
 function CodeScreen() {
@@ -196,7 +274,7 @@ function TopBar({ state, hathorOpen, onHathor, settingsOpen, onSettings }) {
   const [label, color] = linkLabel(state);
   return html`
     <header>
-      <div>
+      <div class="title">
         <h1>${vehicle?.name ?? (state.snapshot?.pilot ? state.snapshot.pilot.playerName || 'Personnage' : 'Aucun vaisseau')}</h1>
         <p>${subtitle}</p>
       </div>
@@ -204,8 +282,8 @@ function TopBar({ state, hathorOpen, onHathor, settingsOpen, onSettings }) {
         <${UpdateButton} app=${state.app} />
         <${AfkButton} afk=${state.nav?.afk} mapKey=${state.nav?.settings?.openKey ?? 'F2'} />
         <${HathorButton} hathor=${state.hathor} open=${hathorOpen} onToggle=${onHathor} />
-        <button class="hbtn icon-only ${settingsOpen ? 'open' : ''}" aria-label="Réglages" aria-pressed=${settingsOpen}
-                title="Réglages" onClick=${onSettings}><${Icon} name="settings" /></button>
+        <button class="hbtn ${settingsOpen ? 'open' : ''}" aria-label="Réglages" aria-pressed=${settingsOpen}
+                onClick=${onSettings}><${Icon} name="settings" /><span>Réglages</span></button>
         <span class="status ${color}"><i></i>${label}</span>
       </div>
     </header>`;
@@ -316,32 +394,14 @@ function Viewport({ state, vehicle }) {
 
   const generic = vehicle && model.state !== 'ready' && !/asgard/i.test(`${vehicle.name} ${vehicle.className}`);
   return html`
-    <section class="viewport">
+    <section class="viewport ship-view">
       <div class="canvas" ref=${container}></div>
       ${!vehicle && html`<div class="empty"><${Icon} name="ship" className="big" /><br />${state.snapshot ? 'Installe-toi aux commandes de ton vaisseau' : 'En attente du jeu…'}</div>`}
       ${generic && html`<div class="generic">Modèle 3D générique (Asgard) : ${vehicle.name}</div>`}
       ${model.state === 'loading' && html`<div class="generic">Chargement du modèle 3D ${model.file}…</div>`}
       ${model.state === 'error' && html`<div class="generic warning">Impossible de charger ${model.file} : forme stylisée affichée.</div>`}
       ${vehicle && html`<${FlightHero} vehicle=${vehicle} />`}
-      ${vehicle?.shields && html`<${ShieldReadout} shields=${vehicle.shields} />`}
-      ${vehicle && html`<${StatusStrip} vehicle=${vehicle} />`}
     </section>`;
-}
-
-function ShieldReadout({ shields }) {
-  const cell = (q) => {
-    const v = shieldValue(shields, q);
-    return html`<b style=${{ color: F.healthColor(v) }}>${F.percent(v)}</b>`;
-  };
-  return html`
-    <div class="shields rv">
-      <small>Boucliers</small>
-      <div class="shield-grid">
-        <span></span>${cell('front')}<span></span>
-        ${cell('left')}<span class="ship-icon">▲</span>${cell('right')}
-        <span></span>${cell('back')}<span></span>
-      </div>
-    </div>`;
 }
 
 const MODE_TAG = { scm: 'SCM · Combat', navigation: 'NAV · Navigation' };
@@ -384,64 +444,7 @@ function QuantumBanner({ quantum: q }) {
 }
 
 
-/** Ship state under the 3D view: hull, shields, fuel and speed. */
-function StatusStrip({ vehicle: v }) {
-  return html`
-    <div class="status-strip rv">
-      <${Bar} label="Coque" value=${v.health} />
-      <${Bar} label="Boucliers" value=${v.shields?.level} />
-      <${Bar} label="Hydrogène" value=${v.hydrogenFuel} />
-      <${Bar} label="Quantum" value=${v.quantumFuel} />
-    </div>`;
-}
-
 // MARK: - Building blocks
-
-function Panel({ title, children }) {
-  return html`<section class="panel"><h2>${title}</h2>${children}</section>`;
-}
-
-function Bar({ label, value }) {
-  const shown = useTween(value == null ? null : Math.min(1, Math.max(0, value)));
-  const v = shown == null ? null : shown;
-  return html`
-    <div class="bar">
-      <div class="row"><span>${label}</span><b>${F.percent(v)}</b></div>
-      <div class="track"><div style=${{ width: `${(v ?? 0) * 100}%`, background: F.healthColor(v ?? 0) }}></div></div>
-    </div>`;
-}
-
-/** A two-state control: lit when on. Sends an action only when tapped. */
-function SystemButton({ icon, label, on, enabled, onPress }) {
-  return html`
-    <button class="system ${on ? 'on' : ''} ${on == null ? 'unknown' : ''}" disabled=${!enabled} onClick=${onPress}>
-      <${Icon} name=${icon} /><span>${label}</span>
-    </button>`;
-}
-
-/**
- * A two-position switch that fills its whole button: the knob covers the active half.
- * `options` are [left, right] as { label, hint }; `side` is 0, 1 or null (unknown). One tap = one action.
- */
-function Slider({ options, side, tone = 'accent', busy = false, glow = false, enabled, label, onPress }) {
-  return html`
-    <button class="slider ${tone} ${side === 1 ? 'right' : ''} ${side == null ? 'unknown' : ''} ${busy ? 'busy' : ''} ${glow ? 'primary-glow' : ''}"
-            role="switch" aria-checked=${side === 1} aria-label=${label} disabled=${!enabled} onClick=${onPress}>
-      <span class="slider-knob"></span>
-      ${options.map((o, i) => html`
-        <span class="slider-opt ${side === i ? 'active' : ''}">${o.label}${o.hint && html`<small>${o.hint}</small>`}</span>`)}
-    </button>`;
-}
-
-/** Master power switch: lights up the whole ship, or shuts it all down. */
-function MasterSwitch({ on, actions }) {
-  const action = on == null ? null : A.masterAction(!on, actions);
-  return html`
-    <${Slider} tone="power" side=${on == null ? null : on ? 1 : 0} enabled=${!!action} glow=${on === false && !!action}
-      label=${on ? 'Tout éteindre' : 'Tout allumer'}
-      options=${[{ label: 'Éteint', hint: on ? 'Tout éteindre' : null }, { label: 'Sous tension', hint: on ? null : 'Flight Ready' }]}
-      onPress=${() => connection.trigger(action)} />`;
-}
 
 /** SCM / NAV selector in the tab bar: each tap asks the game for the other mode (one action). */
 function ModeSwitch({ vehicle: v, actions }) {
@@ -454,47 +457,6 @@ function ModeSwitch({ vehicle: v, actions }) {
             onClick=${() => connection.trigger(target)}>
       <i class="modesw-knob"></i><span>SCM</span><span>NAV</span>
     </button>`;
-}
-
-// MARK: - Ship panels
-
-function PowerPanel({ vehicle: v, actions }) {
-  const power = v?.power;
-  return html`
-    <${Panel} title="Énergie">
-      <div class="grid">
-        ${A.POWER_GROUPS.map((g) => {
-          // With the main power off, every other system is off too, whatever its own switch.
-          const on = power ? g.isOn(power) && (g.id === 'ship' || power.powerplants) : null;
-          return html`<${SystemButton} icon=${g.icon} label=${g.label} on=${on} enabled=${on != null && A.canUse(g, actions)}
-                        onPress=${() => connection.trigger(A.resolve(g, !on, actions))} />`;
-        })}
-      </div>
-      <${MasterSwitch} on=${power ? power.powerplants : null} actions=${actions} />
-    <//>`;
-}
-
-function ControlsPanel({ vehicle: v, actions, onViewReset }) {
-  const open = v?.doors?.open ?? null;
-  const locked = v?.doors?.locked ?? null;
-  const gearOut = v ? v.gear === 'deployed' || v.gear === 'deploying' : null;
-  const lights = v ? v.lightsOn : null;
-  const vtol = A.vtolControl(actions);
-  const vtolOn = v && v.vtol !== 'unknown' ? v.vtol === 'deployed' || v.vtol === 'deploying' : null;
-  const two = (control, current) => () => connection.trigger(A.resolve(control, !current, actions));
-  return html`
-    <${Panel} title="Commandes">
-      <div class="grid">
-        <${SystemButton} icon="doors" label=${open ? 'Fermer portes' : 'Ouvrir portes'} on=${open}
-          enabled=${!!v?.doors && A.canUse(A.DOORS, actions)} onPress=${two(A.DOORS, open)} />
-        <${SystemButton} icon=${locked ? 'lock' : 'unlock'} label=${locked ? 'Déverrouiller' : 'Verrouiller'} on=${locked}
-          enabled=${!!v?.doors && A.canUse(A.DOOR_LOCKS, actions)} onPress=${two(A.DOOR_LOCKS, locked)} />
-        <${SystemButton} icon="gear" label="Train" on=${gearOut} enabled=${!!v && A.canUse(A.GEAR, actions)} onPress=${two(A.GEAR, gearOut)} />
-        <${SystemButton} icon="vtol" label="VTOL" on=${vtolOn} enabled=${!!v && A.canUse(vtol, actions)} onPress=${two(vtol, vtolOn)} />
-        <${SystemButton} icon="lights" label="Lumières" on=${lights} enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />
-        ${onViewReset && html`<${SystemButton} icon="view" label="Réinit. vue" on=${false} enabled=${true} onPress=${onViewReset} />`}
-      </div>
-    <//>`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));
