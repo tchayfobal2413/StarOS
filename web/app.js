@@ -2,7 +2,7 @@
 // Unofficial and independent: not affiliated with, endorsed or supported by Cloud Imperium Games.
 
 import { h, render } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import * as F from './format.js';
@@ -12,11 +12,11 @@ import { ShipScene } from './scene.js';
 import { modelFor } from './models.js';
 import { Icon } from './icons.js';
 import { CharacterViewport, CharacterContext, CharacterDeck } from './character.js';
-import { viewReset } from './nav.js';
+import { Portal, viewReset } from './nav.js';
 import { StarMapView } from './mapview.js';
 import { useCatalog } from './explorer.js';
 import { autoNav, useTripTracking } from './trip.js';
-import { HathorView, HathorPanel, HathorButton, HathorAlert, useHathorAlert } from './hathor.js';
+import { HathorView, HathorPanel, HathorTab, HathorAlert, useHathorAlert } from './hathor.js';
 import { PowerView, PowerContext, PowerDeck, PowerShipSetup } from './power.js';
 import { SettingsPage } from './settings.js';
 import { sweep, wave, centerOf, useTween, installTapFx } from './fx.js';
@@ -96,14 +96,14 @@ function App() {
     : html`<${ShipContext} key="ship" state=${state} vehicle=${vehicle} onPower=${() => choose('power')} />`;
   return html`
     <div class="app">
-      <${TopBar} state=${state} hathorOpen=${hathorOpen} onHathor=${toggleHathor}
-                 settingsOpen=${settingsOpen} onSettings=${toggleSettings} />
+      <${TopBar} state=${state} />
       <${Banner} state=${state} />
       ${state.link === 'open' && actions.size === 0 && state.status?.state === 'connected' && html`
         <p class="banner">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
       <main>${left}${right}</main>
       ${deck}
-      <${TabBar} screen=${screen} onPage=${openPage} vehicle=${vehicle} actions=${actions} onFoot=${onFoot} />
+      <${TabBar} state=${state} screen=${screen} onPage=${openPage} vehicle=${vehicle} actions=${actions} onFoot=${onFoot}
+                 onHathor=${toggleHathor} onSettings=${toggleSettings} />
       <${HathorAlert} alert=${alert} onClose=${closeAlert} />
       <${PowerShipSetup} power=${state.power} connection=${connection} />
       <${Toast} feedback=${state.feedback} />
@@ -137,20 +137,35 @@ function useSweep(screen) {
   }, [screen]);
 }
 
-/** Bottom bar: the pages with a sliding marker, the ship's state in words, and the SCM / NAV selector. */
-function TabBar({ screen, onPage, vehicle, actions, onFoot }) {
+/** Bottom bar: the pages, then Hathor, the settings and the anti-AFK, with a sliding marker; the SCM / NAV selector. */
+function TabBar({ state, screen, onPage, vehicle, actions, onFoot, onHathor, onSettings }) {
   const pages = onFoot ? FOOT_PAGES : PAGES;
-  const index = pages.findIndex(([id]) => id === screen);
+  const tabs = useRef(null);
+  // The marker takes the place and the width of the open tab: labels change (timers), so it is measured.
+  useLayoutEffect(() => {
+    const place = () => {
+      const on = tabs.current?.querySelector('button.on');
+      if (!on) return;
+      tabs.current.style.setProperty('--x', `${on.offsetLeft}px`);
+      tabs.current.style.setProperty('--w', `${on.offsetWidth}px`);
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  });
   return html`
     <footer class="tabbar">
-      <nav class="tabs ${onFoot ? 'two' : ''}" role="tablist" style=${`--i: ${index}`}>
+      <nav class="tabs" ref=${tabs}>
         ${pages.map(([id, label]) => html`
-          <button key=${id} role="tab" aria-selected=${screen === id} class=${screen === id ? 'on' : ''} onClick=${() => onPage(id === 'foot' ? 'ship' : id)}>
+          <button key=${id} aria-current=${screen === id ? 'page' : undefined} class=${screen === id ? 'on' : ''} onClick=${() => onPage(id === 'foot' ? 'ship' : id)}>
             <span>${label}</span>
           </button>`)}
-        <span class="tab-marker" hidden=${index < 0}></span>
+        <i class="tab-split"></i>
+        <${HathorTab} hathor=${state.hathor} open=${screen === 'hathor'} onToggle=${onHathor} />
+        <button class=${screen === 'settings' ? 'on' : ''} aria-pressed=${screen === 'settings'} onClick=${onSettings}><span>Réglages</span></button>
+        <${AfkTab} afk=${state.nav?.afk} mapKey=${state.nav?.settings?.openKey ?? 'F2'} />
+        <span class="tab-marker"></span>
       </nav>
-      ${onFoot && html`<p class="tab-facts">Monte aux commandes d'un vaisseau pour passer en vue Vol</p>`}
       ${vehicle && html`<${ModeSwitch} vehicle=${vehicle} actions=${actions} />`}
     </footer>`;
 }
@@ -266,7 +281,7 @@ function linkLabel(state) {
   }
 }
 
-function TopBar({ state, hathorOpen, onHathor, settingsOpen, onSettings }) {
+function TopBar({ state }) {
   const vehicle = state.snapshot?.vehicle;
   const location = state.snapshot?.pilot?.location ?? [];
   const subtitle = location.length ? location.join(' › ') : vehicle?.manufacturer ?? state.snapshot?.seatName ?? 'En attente de la télémétrie';
@@ -279,10 +294,6 @@ function TopBar({ state, hathorOpen, onHathor, settingsOpen, onSettings }) {
       </div>
       <div class="header-right">
         <${UpdateButton} app=${state.app} />
-        <${AfkButton} afk=${state.nav?.afk} mapKey=${state.nav?.settings?.openKey ?? 'F2'} />
-        <${HathorButton} hathor=${state.hathor} open=${hathorOpen} onToggle=${onHathor} />
-        <button class="hbtn ${settingsOpen ? 'open' : ''}" aria-label="Réglages" aria-pressed=${settingsOpen}
-                onClick=${onSettings}><${Icon} name="settings" /><span>Réglages</span></button>
         <span class="status ${color}"><i></i>${label}</span>
       </div>
     </header>`;
@@ -308,9 +319,9 @@ function UpdateButton({ app }) {
 
 const AFK_DURATIONS = [[15, '15 min'], [30, '30 min'], [60, '1 h'], [120, '2 h']];
 
-/** Anti-AFK while it runs (started from the Settings page): time left, extend or stop. */
-function AfkButton({ afk, mapKey }) {
-  const [open, setOpen] = useState(false);
+/** The anti-AFK in the bottom bar: a tap opens its menu (start, time left, stop). */
+function AfkTab({ afk, mapKey }) {
+  const [left, setLeft] = useState(null); // where the open menu stands, null when closed
   const [, tick] = useState(0);
   const active = !!afk?.until;
   useEffect(() => {
@@ -318,28 +329,32 @@ function AfkButton({ afk, mapKey }) {
     const timer = setInterval(() => tick((n) => n + 1), 15000);
     return () => clearInterval(timer);
   }, [active]);
-  if (!afk || !active) return null;
-  const left = active ? Math.max(1, Math.ceil((afk.until - Date.now()) / 60000)) : 0;
-  const start = (minutes) => { setOpen(false); connection.request('afkStart', { minutes }, `Anti-AFK : ${minutes} min`); };
-  const stop = () => { setOpen(false); connection.request('afkStop', {}, 'Anti-AFK arrêté'); };
+  if (!afk) return null;
+  const minutes = active ? Math.max(1, Math.ceil((afk.until - Date.now()) / 60000)) : 0;
+  const close = () => setLeft(null);
+  const toggle = (e) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    setLeft(left == null ? Math.max(12, Math.min(box.left - 14, window.innerWidth - 332)) : null);
+  };
+  const start = (m, label) => { close(); connection.request('afkStart', { minutes: m }, `Anti-AFK : ${label}`); };
+  const stop = () => { close(); connection.request('afkStop', {}, 'Anti-AFK arrêté'); };
   return html`
-    <div class="afk">
-      <button class="hbtn ${afk.error ? 'orange' : 'green'}" onClick=${() => setOpen(!open)}
-              aria-expanded=${open} title=${afk.error ?? ''}>
-        <${Icon} name="refresh" /><span>AFK · ${left} min</span>
-      </button>
-      ${open && html`
-        <div class="afk-menu" role="menu">
-          <p>${active
-            ? afk.error ? `En pause : ${afk.error}` : `Actif encore ${left} min. Ouvre et referme la mobiGlas (${mapKey}) toutes les 2 min.`
-            : `Ouvre et referme la mobiGlas (${mapKey}) toutes les 2 min pour ne pas être déconnecté. Star Citizen doit rester au premier plan sur le PC.`}</p>
+    <button class=${!active ? '' : afk.error ? 'orange' : 'green'} aria-expanded=${left != null} title=${afk.error ?? undefined} onClick=${toggle}>
+      <span>${active ? `AFK · ${minutes} min` : 'Anti-AFK'}</span>
+    </button>
+    ${left != null && html`
+      <${Portal}>
+        <div class="afk-back" onClick=${close}></div>
+        <div class="afk-menu" role="dialog" aria-label="Anti-AFK" style=${`left: ${left}px`}>
+          <p>${!active ? `Ouvre et referme la mobiGlas (${mapKey}) toutes les 2 min pour ne pas être déconnecté. Star Citizen doit rester au premier plan sur le PC.`
+            : afk.error ? `En pause : ${afk.error}` : `Actif encore ${minutes} min. Ouvre et referme la mobiGlas (${mapKey}) toutes les 2 min.`}</p>
           <div class="afk-choices">
-            ${AFK_DURATIONS.map(([m, label]) => html`<button class="mode" onClick=${() => start(m)}>${label}</button>`)}
+            ${AFK_DURATIONS.map(([m, label]) => html`<button class="mode" onClick=${() => start(m, label)}>${label}</button>`)}
           </div>
           ${active && html`<button class="mode afk-stop" onClick=${stop}>Arrêter</button>`}
           <small>Automatisme hors des règles de CIG : à utiliser à tes risques.</small>
-        </div>`}
-    </div>`;
+        </div>
+      <//>`}`;
 }
 
 function Banner({ state }) {

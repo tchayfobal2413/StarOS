@@ -134,15 +134,14 @@ export function HathorAlert({ alert, onClose }) {
 
 // MARK: - Top bar button
 
-export function HathorButton({ hathor, open, onToggle }) {
+/** The tracker's button in the bottom bar: the time left once the laser was fired. */
+export function HathorTab({ hathor, open, onToggle }) {
   const t = timer(hathor);
   useTick(1000, !!t && !t.done);
   const label = !t ? 'Hathor' : t.done ? 'Hathor · fini' : `Hathor · ${clock(t.left)}`;
   const tone = !t ? '' : t.done ? 'orange' : t.respawnIn <= 0 ? 'green' : 'purple';
   return html`
-    <button class="hbtn ${tone} ${open ? 'open' : ''}" aria-pressed=${open} onClick=${onToggle}>
-      <${Icon} name="hathor" /><span>${label}</span>
-    </button>`;
+    <button class="${tone} ${open ? 'on' : ''}" aria-pressed=${open} onClick=${onToggle}><span>${label}</span></button>`;
 }
 
 // MARK: - Left: the animated site

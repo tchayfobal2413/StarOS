@@ -235,10 +235,10 @@ const HATHOR_SITES: [(&str, &str); 4] = [("Attritus", "Daymar"), ("Lamina", "Day
 
 /// Stations of Nyx as the game's Star Map lists them (Alpha 5.0): words that tell one, name, name in the
 /// French game, text to search in the game (empty: the name), type. The search text is a word common to both
-/// languages when there is one.
+/// languages when there is one. All are out in the system, but the one below.
 const NYX_STATIONS: [(&str, &str, &str, &str, &str); 12] = [
     ("people service station alpha", "People's Service Station Alpha", "Station-service Alpha de l'Alliance du Peuple", "Station-service Alpha", "Station-service"),
-    ("people service station delta", "People's Service Station Delta", "", "Delta", "Station-service"),
+    ("people service station delta", "People's Service Station Delta", "Station-service Delta de la People's", "Delta", "Station-service"),
     ("people service station theta", "People's Service Station Theta", "Station-service Theta de la People's", "Theta", "Station-service"),
     ("people service station lambda", "People's Service Station Lambda", "Station-service Lambda de la People's", "Lambda", "Station-service"),
     ("glaciem alpha", "Point de transit Glaciem Alpha", "", "Glaciem Alpha", "Point de transit"),
@@ -250,6 +250,9 @@ const NYX_STATIONS: [(&str, &str, &str, &str, &str); 12] = [
     ("brk 425", "QV Breaker Station BRK-425", "", "BRK-425", "QV Breaker"),
     ("brk 546", "QV Breaker Station BRK-546", "", "BRK-546", "QV Breaker"),
 ];
+
+/// The only one in orbit around Nyx I.
+const NYX_ONE_STATION: &str = "people service station delta";
 
 /// Sites of Nyx I on the game's Star Map (Alpha 5.0, French game): name, the part that tells one in any
 /// language (also what to search in the game), latitude, longitude. The positions were worked out from
@@ -340,7 +343,11 @@ fn complete(catalog: &mut Catalog) {
     for (wanted, name, french, search, detail) in NYX_STATIONS {
         let node = catalog.place(wanted, name, None);
         node.kind = "station".into();
-        node.parent.get_or_insert_with(|| nyx.clone());
+        if wanted == NYX_ONE_STATION {
+            node.parent = Some(planet.clone());
+        } else {
+            node.parent.get_or_insert_with(|| nyx.clone());
+        }
         node.search = search.into();
         if node.detail.is_empty() {
             node.detail = detail.into();
@@ -613,13 +620,19 @@ mod tests {
         let planet = catalog.find("hx-nyx-i").unwrap();
         assert_eq!((planet.parent.as_deref(), planet.order), (Some("s55"), 1));
         assert_eq!(catalog.find("st70").unwrap().query(), "Lambda");
-        assert_eq!(catalog.nodes.iter().filter(|n| n.parent.as_deref() == Some("s55")).count(), 13, "the planet and 12 stations, none twice");
+        assert_eq!(catalog.nodes.iter().filter(|n| n.parent.as_deref() == Some("s55")).count(), 12, "the planet and 11 stations, none twice");
+        let delta = |c: &Catalog| c.nodes.iter().filter(|n| n.name.ends_with("Station Delta")).map(|n| n.parent.clone()).collect::<Vec<_>>();
+        assert_eq!(delta(&catalog), [Some("hx-nyx-i".into())], "in orbit around Nyx I");
         assert_eq!(catalog.find("p116").unwrap().query(), "Hurston");
         let sites = |c: &Catalog, planet: &str| c.nodes.iter().filter(|n| n.parent.as_deref() == Some(planet) && n.at.is_some()).count();
         assert_eq!(sites(&catalog, "hx-nyx-i"), 25);
         let before = catalog.nodes.clone();
         complete(&mut catalog);
         assert_eq!(catalog.nodes, before, "same again");
+        // Saved by an earlier version, which had it out in the system: moved.
+        catalog.nodes.iter_mut().find(|n| n.name.ends_with("Station Delta")).unwrap().parent = Some("s55".into());
+        complete(&mut catalog);
+        assert_eq!(catalog.nodes, before, "back in orbit");
         // In UEX but not marked live yet: kept, with its places.
         lists.get_mut("planets").unwrap().push(json!({ "id": 300, "name": "Nyx I", "id_star_system": 55, "is_available_live": 0, "is_visible": 1 }));
         lists.get_mut("outposts").unwrap().push(place(71, "Dohm's Complex", 55, 300, 0));

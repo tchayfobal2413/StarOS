@@ -593,7 +593,7 @@ export class StarMap {
       const gltf = await loadShip(found.url);
       if (this.shipUrl !== found.url) return;
       const hull = new LoadedModel(gltf, found.options);
-      hull.animate({ ramp: 0, gear: 0 }); // in flight: all closed, engines lit
+      hull.animate({ ramp: 0, gear: 0, vtol: 0 }); // in flight: all closed, engines lit
       hull.setEngines(true);
       hull.root.scale.setScalar(1 / MODEL_SIZE);
       this.studio ??= studio(this.renderer);
@@ -1162,7 +1162,8 @@ export class StarMap {
       const plane = new THREE.Group();
       plane.rotation.x = (unit(`${st.id}inc`) - 0.5) * 0.9;
       plane.rotation.y = unit(`${st.id}node`) * Math.PI;
-      const r = R * (look.ring && !look.ring.thin ? 1.75 : 1.45) + i * 1.1;
+      // Nyx I's service station is far out on the game's map; the others are close to their world.
+      const r = R * (/service station delta/i.test(st.name) ? 2.6 : look.ring && !look.ring.thin ? 1.75 : 1.45) + i * 1.1;
       const path = orbitLine(r, HOLO, 0.6, this.reveal, 128);
       plane.add(path);
       const mesh = stationMesh(st, systemName, 0.8);
@@ -1189,7 +1190,7 @@ export class StarMap {
       if (m.id !== this.from) this.pops.push({ group: mesh, late: 0.15 + 0.1 * j });
       return { mesh, turn, path, r, a: unit(m.id) * 6.28, w: (Math.PI * 2) / (240 * (r / (R * 1.95)) ** 1.5) };
     });
-    const outer = moons.length ? moons[moons.length - 1].r + 1.5 : Math.max(R * (look.ring?.outer ?? 0), R * 1.45 + stations.length * 1.1 + 1);
+    const outer = moons.length ? moons[moons.length - 1].r + 1.5 : Math.max(R * (look.ring?.outer ?? 0), R * 1.45 + stations.length * 1.1 + 1, ...orbiters.map((o) => o.r + 1));
     const floor = holoPlane(outer * 1.35, this.reveal, 0);
     this.flows.push(floor.material);
     this.world.add(floor);
@@ -1512,6 +1513,7 @@ export class StarMap {
     const length = Math.max(this.shipView() * 0.2, this.camera.position.distanceTo(group.position) * 0.07);
     group.scale.setScalar(length);
     this.ship.radius = length * 0.5;
+    this.hull?.exhaust.animate(1.3, 0, this.seconds ?? 0);
   }
 
   // MARK: Taps
