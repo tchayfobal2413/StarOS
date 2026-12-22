@@ -1234,3 +1234,38 @@ main > .starmap:only-child { flex: 1; height: auto; }
   .set-grid, .set-list.two { grid-template-columns: minmax(0, 1fr); }
   .set-form { grid-template-columns: 1fr; }
 }
+
+/* Low fuel, on the Vol page */
+.fuel-pops { position: absolute; left: 32px; bottom: 18px; z-index: 2; display: flex; flex-wrap: wrap; gap: 10px; }
+.fuel-pop {
+  all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 10px 16px;
+  color: #ffd1d6; background: rgba(48, 8, 16, 0.88); border: 1px solid var(--red); border-left-width: 4px;
+  animation: fuel-in 0.35s cubic-bezier(.2, .8, .2, 1), fuel-pulse 1.6s ease-in-out 0.35s infinite;
+}
+.fuel-pop svg.icon { font-size: 24px; color: var(--red); }
+.fuel-pop span { display: flex; flex-direction: column; gap: 3px; }
+.fuel-pop b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fuel-pop small { font-size: 12px; color: #e59aa4; }
+.fuel-pop i { font-style: normal; color: #e59aa4; }
+.fuel-pop.critical { animation-duration: 0.35s, 0.7s; background: rgba(90, 10, 24, 0.92); }
+@keyframes fuel-in { from { opacity: 0; transform: translateY(16px); } }
+@keyframes fuel-pulse { 50% { box-shadow: 0 0 26px color-mix(in srgb, var(--red) 70%, transparent); } }
+@media (max-width: 900px) { .fuel-pops { left: 16px; right: 16px; } }
+
+/* Shields in NAV: the game turns them off */
+.pw-col.off { --pw: #8fa5ae; }
+.pw-col.off button:disabled { opacity: 0.45; }
+.pw-col.off .pw-value { font-size: clamp(20px, 4cqh, 30px); line-height: clamp(40px, 9cqh, 72px); font-weight: 400; animation: none; white-space: nowrap; }
+.pw-col.off .pw-value small { font-size: 12px; margin-left: 8px; }
+.pw-col.off .pw-pip { border-style: dashed; }
+
+/* Character: put the 3D soldier right (display only, character.js GearFix) */
+.gear-fixes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 14px 0; }
+.gear-fixes span, .gear-fixes small { grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
+.gear-fixes span { letter-spacing: 0.22em; text-transform: uppercase; }
+.gear-fix {
+  min-height: 44px; padding: 0 8px; font: inherit; font-size: 13px; color: var(--muted);
+  background: rgba(8, 14, 22, 0.55); border: 1px solid rgba(140, 170, 200, 0.28); cursor: pointer;
+}
+.gear-fix.on { color: var(--text); border-color: var(--accent); }
+/* End of character display fix */
