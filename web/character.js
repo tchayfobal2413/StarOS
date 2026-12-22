@@ -12,6 +12,7 @@ import * as A from './actions.js';
 import { Icon } from './icons.js';
 import { CharacterScene } from './character3d.js';
 import { useTween } from './fx.js';
+import { shortcutTiles } from './shortcuts.js';
 import { Tile, ArrangedDeck, Context, Line } from './tiles.js';
 
 const html = htm.bind(h);
@@ -101,13 +102,14 @@ export function CharacterContext({ state, onTrigger }) {
 }
 
 /** Tiles under the character: equipment, then the view reset. One action per tap. */
-export function CharacterDeck({ state, onTrigger, onViewReset }) {
+export function CharacterDeck({ state, connection, onTrigger, onViewReset }) {
   if (!state.snapshot?.pilot) return null;
   const tiles = Object.fromEntries(A.characterControls(state.actions).map((c) => [c.id, html`
     <${Tile} key=${c.id} label="Équipement" value=${c.label} enabled=${!!c.action} title=${c.action ?? 'Action non proposée par le jeu'}
              onPress=${() => onTrigger(c.action)} />`]));
+  Object.assign(tiles, shortcutTiles(connection, state.nav));
   tiles.view = html`<${Tile} key="view" label="Vue" value="Réinitialiser" enabled=${!!onViewReset} onPress=${onViewReset} />`;
-  return html`<${ArrangedDeck} deck="foot" layout=${state.layout} tiles=${tiles} />`;
+  return html`<${ArrangedDeck} deck="foot" layout=${state.layout} tiles=${tiles} shortcuts=${state.nav?.shortcuts} />`;
 }
 
 const LIST_OPEN = 'staros.characterActionsOpen';

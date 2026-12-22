@@ -928,11 +928,28 @@ div.sm-note { padding: 0; display: flex; pointer-events: auto; }
 /* Game shortcuts (settings): a button showing the combination, and its editor */
 .keycombo { min-width: 96px; padding: 8px 12px; font-weight: 700; white-space: nowrap; justify-content: center; }
 .keycombo.empty { color: var(--muted); }
-.key-modal { max-width: 460px; display: flex; flex-direction: column; gap: 12px; }
-.key-mods { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.key-mods .mode { min-height: 48px; }
+.key-modal { max-width: 520px; display: flex; flex-direction: column; gap: 12px; }
+.key-mods { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.key-mods .mode { min-width: 0; min-height: 44px; padding: 2px; font-size: 13px; letter-spacing: 0; justify-content: center; }
 .key-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; }
 .key-main input.key.wide { width: 160px; font-size: 18px; padding: 10px; }
+.key-main small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.key-picker { display: flex; flex-direction: column; gap: 10px; }
+.key-modal .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; grid-template-columns: none; gap: 6px; }
+.key-modal .segmented .mode { min-width: 0; min-height: 44px; padding: 4px 6px; font-size: 13px; letter-spacing: 0.02em; }
+.key-modal .modal-head { margin: 0; }
+.key-pad { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 6px; align-content: start; min-height: 194px; }
+.key-pad .mode { min-width: 0; min-height: 44px; padding: 2px; font-size: 13px; letter-spacing: 0; justify-content: center; }
+.key-preview.bad { font-size: 14px; color: var(--amber); letter-spacing: 0; }
+.sc-modal { max-width: 560px; }
+.sc-name, .sc-choices > div { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.sc-name input { width: 100%; min-height: 46px; padding: 0 12px; font-size: 16px; color: var(--text); border: 1px solid var(--line); background: rgba(0, 0, 0, 0.35); }
+.sc-name input:focus { outline: none; border-color: var(--accent); }
+.sc-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.sc-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 60px; padding: 0; border: 0; background: none; color: var(--text); font-size: 15px; text-align: left; }
+.sc-row small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.sc-row b { flex: none; font-size: 14px; color: var(--accent); }
+.mode.danger { color: #ff6b7a; margin-right: auto; }
 .key-preview { text-align: center; font-size: 22px; font-weight: 700; color: var(--accent); padding: 10px;
   border: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 6%, transparent); letter-spacing: 0.04em; }
 .pw-mode { margin-left: 8px; padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); color: var(--accent); letter-spacing: 0.1em; }

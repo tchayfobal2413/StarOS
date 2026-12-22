@@ -46,7 +46,9 @@ L'engrenage en haut de l'écran ouvre les réglages en pleine largeur, en vue va
 
 **Tuiles affichées** : chacun choisit les tuiles du bas de l'écran pour la page Vol, à pied et les presets de la page Énergie. Chaque tuile se masque ou s'affiche, et se déplace avec ↑ ↓ ; les tuiles restantes s'agrandissent pour remplir la rangée (6 au plus par rangée). Le réglage est gardé sur le PC (`staros-layout.json`), le même pour tous les iPad et tous les vaisseaux ; une action qu'un vaisseau ne propose pas reste grisée. *Rétablir l'ordre par défaut* remet la rangée d'origine. Ce n'est que de l'affichage : rien n'est envoyé au jeu.
 
-Chaque raccourci se change d'un appui : une fenêtre propose les touches à maintenir (Alt, Ctrl, Maj, gauche ou droite) puis la touche (F1–F24, lettre, chiffre, pavé numérique), comme dans Options › Contrôles du jeu. Avec un clavier branché sur l'iPad, appuyer sur la touche la saisit.
+Chaque raccourci se change d'un appui : une fenêtre propose les touches à maintenir (Alt, Ctrl, Maj, gauche ou droite) puis la touche (F1–F24, lettre, chiffre, pavé numérique), comme dans Options › Contrôles du jeu. Les touches absentes du clavier de l'iPad (F1–F12, flèches, Inser, Suppr, pavé numérique…) se choisissent dans une grille. Avec un clavier branché, appuyer sur la touche la saisit.
+
+**Mes raccourcis** (dans *Touches du jeu*, ou *Ajouter un raccourci clavier* dans *Affichage*) : jusqu'à 24 raccourcis à toi, chacun avec un nom, ses touches (3 au plus), un appui court ou long (1 s) et les rangées où il s'affiche (Vol, À pied). Ce sont ensuite des tuiles comme les autres, à masquer ou à déplacer. Un appui sur la tuile presse les touches une seule fois, si Star Citizen est au premier plan. Les clics de souris ne sont pas possibles, et les raccourcis qui quittent le jeu (Alt+F4, Alt+Tab, Ctrl+Échap…) sont refusés. Ils sont gardés sur le PC avec les réglages de navigation (`staros-nav.json`).
 
 ## Bouton « Réinit. vue »
 
