@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
-import { CatalogStatus, KINDS, PlaceSearch, isFolder, routable, useCatalog } from './explorer.js';
+import { CatalogStatus, KINDS, PlaceSearch, ago, isFolder, routable, useCatalog } from './explorer.js';
 import { focus, useFocus } from './navfocus.js';
 import { FavoritesBar, SetupWizard, cancelRoute, favoriteTools, routeReady, useWizard } from './nav.js';
 import { forgetTrip, useTrip } from './trip.js';
@@ -59,10 +59,22 @@ export function StarMapView({ state, connection }) {
     [catalog, nav?.destinations],
   );
 
+  // The player's ships, at the last place known. The one flown is where the player is.
+  const { ships, flown: aboard } = state.fleet ?? {};
+  const parked = useMemo(() => {
+    const places = new Map();
+    for (const ship of ships ?? []) {
+      const at = ship.id !== aboard?.id && ship.seen?.place.length ? catalog?.locate(ship.seen.place) : null;
+      if (at) places.set(at.id, [...(places.get(at.id) ?? []), ship]);
+    }
+    return places;
+  }, [catalog, ships, aboard?.id]);
+  const fleet = useMemo(() => new Set(parked.keys()), [parked]);
+
   useEffect(() => map.current?.setCatalog(catalog), [catalog]);
   useEffect(() => {
-    map.current?.update({ view, selected: picked, here, dest, favorites, paused, trip, watching });
-  }, [catalog, view, picked, here, dest, favorites, paused, trip?.from, trip?.to, trip?.view, trip?.phase, watching]);
+    map.current?.update({ view, selected: picked, here, dest, favorites, fleet, paused, trip, watching });
+  }, [catalog, view, picked, here, dest, favorites, fleet, paused, trip?.from, trip?.to, trip?.view, trip?.phase, watching]);
   // The ship flown, drawn on its route: loaded once there is a trip to show.
   const vehicle = state.snapshot?.vehicle;
   const flown = trip && vehicle ? `${vehicle.name}|${vehicle.className}` : null;
@@ -139,7 +151,7 @@ export function StarMapView({ state, connection }) {
       <div class="sm-bottom">
         <div class="sm-above">
           ${chosen && !place ? html`<${FavoriteCard} favorite=${chosen} canRoute=${canRoute} onRoute=${route} onClose=${() => setPick(null)} />`
-            : node && html`<${PlaceCard} catalog=${catalog} node=${node} tools=${tools} canRoute=${canRoute} onRoute=${route} here=${node.id === here} dest=${node.id === dest} world=${!picked}
+            : node && html`<${PlaceCard} catalog=${catalog} node=${node} tools=${tools} canRoute=${canRoute} onRoute=${route} here=${node.id === here} dest=${node.id === dest} ships=${parked.get(node.id)} world=${!picked}
                                        onForget=${node.mine && (() => { forgetPlace(connection, node); focus.select(null); })} />`}
           <div class="sm-notes">
             ${nav?.running && html`<p class="sm-note running">Macro en cours : ne touche ni la souris ni le clavier du PC.</p>`}
@@ -168,7 +180,7 @@ export function StarMapView({ state, connection }) {
 }
 
 /** The place picked: where it is, and what can be done with it. */
-function PlaceCard({ catalog, node, tools, canRoute, onRoute, here, dest, world, onForget }) {
+function PlaceCard({ catalog, node, tools, canRoute, onRoute, here, dest, ships, world, onForget }) {
   const via = routable(node) ? tools.via(node) : null;
   const [asking, setAsking] = useState(null); // the place whose removal waits for a second tap
   const kind = KINDS[node.kind] ?? KINDS.poi;
@@ -185,10 +197,11 @@ function PlaceCard({ catalog, node, tools, canRoute, onRoute, here, dest, world,
         </div>
         ${!world && html`<button class="close" aria-label="Fermer" onClick=${() => focus.select(null)}>✕</button>`}
       </div>
-      ${(here || dest || node.alias) && html`
+      ${(here || dest || ships || node.alias) && html`
         <div class="sm-badges">
           ${here && html`<span class="badge here">Vous êtes ici</span>`}
           ${dest && html`<span class="badge dest">Destination quantum</span>`}
+          ${ships?.map((s) => html`<span class="badge fleet" key=${s.id}>${s.nickname || s.name} · ${ago(s.seen.at / 1000)}</span>`)}
           ${node.alias && html`<span class="badge">${node.alias}</span>`}
         </div>`}
       ${via && html`

@@ -80,6 +80,16 @@ Le bouton *Hathor* en bas de l'écran ouvre le suivi d'un site laser Hathor (Rup
 
 Le site s'affiche en 3D sur tout l'écran, le suivi flottant à droite par-dessus : la lune, les trois plateformes d'alignement, le bunker et la plateforme laser en orbite. Touche un élément pour t'en approcher et *‹* pour revenir à la vue d'ensemble ; un doigt tourne, deux doigts zooment et déplacent, *⌖* recentre, *❚❚* fige le mouvement. Les antennes s'orientent quand tu coches une étape, et le tir ouvre la caverne. Toucher la scène ne coche rien et n'envoie rien au jeu. Modèles originaux faits d'après des images publiques ; distances raccourcies. Sans WebGL, l'ancien dessin 2D s'affiche.
 
+La page s'ouvre sans attendre : le site 3D est construit une seule fois, puis gardé (et préparé d'avance, en arrière-plan, si tu as déjà utilisé Hathor sur cet appareil). Quand tu coches une étape, la caméra va voir l'élément s'activer quelques secondes, puis revient à la vue d'avant ; pose un doigt sur la scène pour y rester.
+
+## Hangar
+
+Le bouton *Hangar* en bas de l'écran réunit tes vaisseaux et tes blueprints.
+
+**Vaisseaux** : quand tu prends les commandes d'un vaisseau que StarOS ne connaît pas, il te demande s'il est à toi. *Ajouter* le met dans ton hangar, *Pas à moi* évite que la question revienne (✕ la repousse à plus tard). Pour chaque vaisseau à toi, StarOS retient le dernier lieu, la coque, les carburants et s'il était posé, au moment où tu quittes les commandes ; la Star Map marque ces lieux « Vaisseau ». Ce sont les **dernières informations vues** : le jeu ne dit pas si le vaisseau a été détruit, rangé ou déplacé depuis (*Déplacer* corrige le lieu à la main). Deux exemplaires du même modèle ne peuvent pas être distingués. Tout reste sur le PC, dans `staros-fleet.json`.
+
+**Blueprints** : StarOS lit le journal texte du jeu (`Game.log` et les anciens journaux de `logbackups`, en lecture seule) pour y trouver les notifications de blueprints reçus. Aucun fichier d'assets n'est ouvert. Un blueprint reçu avant le plus ancien journal conservé n'y est pas : coche-le à la main. La liste complète, avec les matériaux et la durée, vient de l'[API du Star Citizen Wiki](https://api.star-citizen.wiki/) (données communautaires) et est gardée dans `staros-blueprints-list.json` ; sans elle, seuls les blueprints reçus sont affichés. Rien de ce que tu possèdes n'est envoyé. Tes blueprints sont dans `staros-blueprints.json`, séparés pour LIVE et PTU.
+
 ## Modèles 3D
 
 **Effets des moteurs** : des jets sortent des tuyères quand les moteurs sont alimentés. Ils s'allongent et s'éclaircissent avec la vitesse, réagissent aux accélérations, à la postcombustion et au saut quantique, et suivent les moteurs qui pivotent en VTOL ; les propulseurs ventraux ne s'allument qu'en VTOL. Moteurs coupés, plus de jets. Ils prennent la couleur des moteurs de chaque vaisseau. StarOS trouve seul les tuyères : les surfaces d'un matériau nommé comme « EngineGlow », tournées vers l'arrière ou vers le bas (`web/exhaust.js`).

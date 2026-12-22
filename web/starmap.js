@@ -562,7 +562,7 @@ export class StarMap {
 
   /**
    * view: node shown (null: universe); selected: place picked; here: where the player is;
-   * dest: the quantum destination; favorites: Set of starred ids; paused: orbits stopped;
+   * dest: the quantum destination; favorites: Set of starred ids; fleet: Set of the places where the player left ships; paused: orbits stopped;
    * trip: the trip of trip.js; watching: the camera frames it.
    */
   update(state) {
@@ -1427,12 +1427,14 @@ export class StarMap {
     const dest = rep(s.trip?.to ?? s.dest);
     this.route(trip ? rep(trip.from) : here, dest, !!trip, traveling);
     this.marks = { here, dest };
+    const fleet = new Set([...(s.fleet ?? [])].map(rep));
     for (const item of this.items) {
       const flags = [
         item.id === s.selected && 'sel',
         item.id === here && 'here',
         item.id === dest && 'dest',
         item.node && s.favorites?.has(item.id) && 'fav',
+        fleet.has(item.id) && 'fleet',
       ].filter(Boolean).join(' ');
       if (flags !== item.flags) {
         item.el.className = `sm-mark k-${item.kind}${item.ghost ? ' ghost' : ''} ${flags}`;

@@ -64,7 +64,7 @@ export function SettingsPage({ connection, state, onClose }) {
 }
 
 /** A block of settings: a title, what it is for, its rows. */
-function Card({ title, note, wide = false, children }) {
+export function Card({ title, note, wide = false, children }) {
   return html`
     <section class="set-card ${wide ? 'wide' : ''}">
       <h2>${title}</h2>

@@ -140,19 +140,26 @@ pub fn find_game_folder(configured: &str) -> Option<PathBuf> {
         .find(|path| is_root(path))
 }
 
-/// The passphrase of the channel that ran last (each channel has its own), read from the game's
-/// saved settings. Read-only: the bridge never changes game files.
-pub fn read_game_passphrase(root: &Path) -> Option<String> {
+/// The channels installed (LIVE, PTU…) and their folders, the one that ran last first.
+pub fn channel_folders(root: &Path) -> Vec<(String, PathBuf)> {
     let last_run = |dir: &Path| {
         std::fs::metadata(dir.join("Game.log"))
             .and_then(|m| m.modified())
             .unwrap_or(std::time::SystemTime::UNIX_EPOCH)
     };
-    let channel = CHANNELS
+    let mut found: Vec<_> = CHANNELS
         .iter()
-        .map(|c| root.join(c))
-        .filter(|dir| is_channel(dir))
-        .max_by_key(|dir| last_run(dir))?;
+        .map(|c| ((*c).to_owned(), root.join(c)))
+        .filter(|(_, dir)| is_channel(dir))
+        .collect();
+    found.sort_by_key(|(_, dir)| std::cmp::Reverse(last_run(dir)));
+    found
+}
+
+/// The passphrase of the channel that ran last (each channel has its own), read from the game's
+/// saved settings. Read-only: the bridge never changes game files.
+pub fn read_game_passphrase(root: &Path) -> Option<String> {
+    let (_, channel) = channel_folders(root).into_iter().next()?;
     let xml = std::fs::read_to_string(channel.join(PROFILE)).ok()?;
     passphrase_from_attributes(&xml)
 }
