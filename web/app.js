@@ -137,7 +137,7 @@ function useSweep(screen) {
   }, [screen]);
 }
 
-/** Bottom bar: the pages, then Hathor, the settings and the anti-AFK, with a sliding marker; the SCM / NAV selector. */
+/** Bottom bar: the pages, then Hathor, the anti-AFK and the settings, with a sliding marker; the SCM / NAV selector. */
 function TabBar({ state, screen, onPage, vehicle, actions, onFoot, onHathor, onSettings }) {
   const pages = onFoot ? FOOT_PAGES : PAGES;
   const tabs = useRef(null);
@@ -162,8 +162,8 @@ function TabBar({ state, screen, onPage, vehicle, actions, onFoot, onHathor, onS
           </button>`)}
         <i class="tab-split"></i>
         <${HathorTab} hathor=${state.hathor} open=${screen === 'hathor'} onToggle=${onHathor} />
-        <button class=${screen === 'settings' ? 'on' : ''} aria-pressed=${screen === 'settings'} onClick=${onSettings}><span>Réglages</span></button>
         <${AfkTab} afk=${state.nav?.afk} mapKey=${state.nav?.settings?.openKey ?? 'F2'} />
+        <button class=${screen === 'settings' ? 'on' : ''} aria-pressed=${screen === 'settings'} onClick=${onSettings}><span>Réglages</span></button>
         <span class="tab-marker"></span>
       </nav>
       ${vehicle && html`<${ModeSwitch} vehicle=${vehicle} actions=${actions} />`}
