@@ -4,15 +4,23 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { BUNKER, EMITTER, FEED, JOINT, MOON, OLP_AT, PAFS, PIT, bunker, deposit, dropNumbers, grainTexture, ground, groundGeometry, paf, platform, stones } from './hathor-models.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { BUNKER, EMITTER, FEED, JOINT, LIVERY, MOON, OLP_AT, PAFS, PIT, bunker, deposit, dropNumbers, grainTexture, ground, groundGeometry, paf, platform, stones } from './hathor-models.js';
 
 const { PI, abs, atan2, cos, exp, hypot, max, min, sin } = Math;
 const clamp = (v, a, b) => min(b, max(a, v));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 
-/** Seconds: the emitter charges, the beam is down from HIT to CUT, then the dust settles. */
-const HIT = 1.15, CUT = 5.6;
+/** Seconds: the emitter charges until HIT, the beam is down until CUT, the site calms down until SHOT. One minute, as in the game. */
+export const HIT = 6, CUT = 56, SHOT = 60;
+/** Seconds a dish takes: it turns, then rises, then opens its petals (one alignment blade each). */
+const ALIGN = 9, REST = 4;
+/** Where the camera goes during the shot when it is left alone: [second, place, from, distance]. */
+const FILM = [
+  [0, [0, 53, 0], [0.62, 0.05, 0.78], 27], [5.2, [0, 27, 0], [0.8, 0.02, 0.6], 92], [13, [0, 3, 0], [0.5, 0.3, 0.82], 36], [23, [-30, 13, 4], [-0.55, 0.12, 0.83], 46],
+  [32, [0, 62, 0], [-0.4, 0.55, 0.74], 58], [41, [0, 34, 0], [-0.82, 0.12, 0.55], 128], [51, [0, 2, 0], [0.2, 0.5, 0.84], 34],
+];
 
 // Two moons carry these sites. Colors after public pictures of each.
 const DAYMAR = {
@@ -38,9 +46,30 @@ const BEAM_VERTEX = `
     gl_Position = projectionMatrix * vec4(at + side * position.x * 2.0 * width, 1.0);
   }`;
 const BEAM_FRAGMENT = `
-  uniform vec3 color; uniform float power, time, core;
+  uniform vec3 color; uniform float power, time, core, wisp;
   varying vec2 p; varying float len;
+  float hash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
+  float soft(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
+  float cloud(vec2 q) { return soft(q) * 0.55 + soft(q * 2.1 + 3.7) * 0.3 + soft(q * 4.3 + 9.1) * 0.15; }
   void main() {
+    if (wisp > 0.5) { // light in the air over a dish: a blue smoke that streams up and thins out
+      float y = p.y * len, sway = (cloud(vec2(y * 0.16 - time * 0.7, 2.0)) - 0.5) * 0.9 * min(1.0, y * 0.12), d = abs(p.x - sway);
+      float smoke = smoothstep(0.25, 0.8, cloud(vec2(p.x * 1.6 + 5.0, y * 0.42 - time * 2.1))) * pow(max(0.0, 1.0 - d), 1.8);
+      float thread = exp(-d * d * 60.0) * (0.35 + 0.65 * cloud(vec2(y * 0.8 - time * 5.0, 7.0)));
+      float fade = exp(-y * 0.018) * smoothstep(0.0, 0.01, p.y) * smoothstep(1.0, 0.9, p.y);
+      gl_FragColor = vec4((color * smoke * 0.95 + mix(color, vec3(1.0), 0.45) * thread * 0.8) * power * fade, 1.0);
+      return;
+    }
+    if (core > 0.0) { // the laser: a white heart that boils, a sheath of fire, knots of energy that fall
+      float y = p.y * len, wob = (cloud(vec2(y * 0.5 - time * 7.0, 1.0)) - 0.5) * 0.05, d = abs(p.x + wob);
+      float knot = pow(0.5 + 0.5 * sin(y * 0.55 + time * 9.0), 8.0), boil = cloud(vec2(p.x * 5.0, y * 0.35 + time * 6.0));
+      float w = core * (0.85 + 0.35 * knot + 0.3 * (boil - 0.5));
+      float hot = smoothstep(w, w * 0.4, d), sheath = pow(max(0.0, 1.0 - d / (core * 3.6)), 1.6) * (0.55 + 0.7 * boil), haze = pow(1.0 - min(1.0, d), 3.0) * 0.3;
+      float twist = smoothstep(0.07, 0.0, abs(p.x - core * 1.9 * sin(y * 0.7 + time * 8.0))) + smoothstep(0.07, 0.0, abs(p.x + core * 1.9 * sin(y * 0.7 + time * 8.0)));
+      float ends = smoothstep(0.0, 0.01, p.y) * smoothstep(1.0, 0.985, p.y);
+      gl_FragColor = vec4((color * (haze + sheath + twist * 0.35 * (0.5 + boil)) + mix(color, vec3(1.0, 0.96, 0.88), 0.85) * hot * 1.6) * power * ends, 1.0);
+      return;
+    }
     float d = abs(p.x), y = p.y * len;
     float flow = 0.75 + 0.25 * sin(y * 1.7 - time * 9.0) * sin(y * 0.43 - time * 4.0);
     float glow = pow(1.0 - d, 3.0) * 0.5 * flow, hot = smoothstep(core, core * 0.35, d);
@@ -49,10 +78,10 @@ const BEAM_FRAGMENT = `
   }`;
 
 /** A bar of light between two points, always facing the viewer. */
-function beamMesh(color, width, core) {
-  const g = new THREE.PlaneGeometry(1, 1, 1, 24).translate(0, 0.5, 0);
+function beamMesh(color, width, core, wisp = 0) {
+  const g = new THREE.PlaneGeometry(1, 1, 1, 48).translate(0, 0.5, 0);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { a: { value: new THREE.Vector3() }, b: { value: new THREE.Vector3() }, width: { value: width }, core: { value: core }, end: { value: 1 }, power: { value: 0 }, time: { value: 0 }, color: { value: new THREE.Color(color) } },
+    uniforms: { a: { value: new THREE.Vector3() }, b: { value: new THREE.Vector3() }, width: { value: width }, core: { value: core }, wisp: { value: wisp }, end: { value: 1 }, power: { value: 0 }, time: { value: 0 }, color: { value: new THREE.Color(color) } },
     vertexShader: BEAM_VERTEX, fragmentShader: BEAM_FRAGMENT, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
   }));
   mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 5;
@@ -74,38 +103,46 @@ function glowTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-/** Dust and debris thrown up by the shot: everything moves in the shader, from the time since the shot. */
+/** Dust and debris the beam throws up for as long as it is down: everything moves in the shader, from the time since the hit. */
 function plume() {
-  const n = 420, seed = new Float32Array(n * 4);
+  const n = 1100, seed = new Float32Array(n * 4);
   for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   g.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
   const points = new THREE.Points(g, new THREE.ShaderMaterial({
-    uniforms: { t: { value: 0 }, scale: { value: 400 }, dust: { value: new THREE.Color() }, power: { value: 1 } },
+    uniforms: { t: { value: 0 }, hold: { value: CUT - HIT }, scale: { value: 400 }, dust: { value: new THREE.Color() } },
     vertexShader: `
-      attribute vec4 seed; uniform float t, scale; varying float alpha, hot;
+      attribute vec4 seed; uniform float t, scale, hold; varying float alpha, hot;
       void main() {
-        float born = seed.w * seed.w * 3.6, age = max(0.0, t - born), a = seed.x * 6.2832;
+        bool stone = seed.z > 0.72; float life = stone ? 3.4 + seed.x : 11.0 + seed.x * 3.0;
+        // Each grain is thrown again and again until the beam stops; the first wave leaves all at once.
+        float first = seed.w * (stone ? life : 7.0) * seed.w, k = floor(max(0.0, t - first) / life), born = first + k * life, age = t - born;
+        float grown = 0.45 + 0.55 * smoothstep(0.0, 22.0, t), a = (seed.x + k * 0.37) * 6.2832;
         vec3 p; float size;
-        if (seed.z > 0.8) { // debris: thrown, then falls
-          float v = 5.0 + seed.y * 11.0; age = max(0.0, t - seed.w * 0.6);
-          p = vec3(cos(a) * v * 0.55 * age, v * 1.3 * age - 3.4 * age * age, sin(a) * v * 0.55 * age);
-          size = 0.22 + seed.w * 0.3; hot = 1.0; alpha = p.y > -1.0 && age > 0.0 ? 1.0 - smoothstep(2.0, 4.5, age) : 0.0;
-        } else {
-          float r = (2.0 + seed.y * 9.0) * (1.0 - exp(-age * 0.8)) + age * 0.5;
-          p = vec3(cos(a) * r, (0.6 + seed.z * 7.0) * (1.0 - exp(-age * 0.55)) * (1.4 - seed.y), sin(a) * r);
-          size = 2.0 + age * 1.5; hot = exp(-age * 1.8) * (1.0 - seed.y);
-          alpha = smoothstep(0.0, 0.4, age) * (1.0 - smoothstep(3.0, 8.5, t - born * 0.3)) * 0.26;
+        if (age < 0.0 || born > hold) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; alpha = hot = 0.0; return; }
+        if (stone) { // debris: thrown, then falls
+          float v = 6.0 + seed.y * 13.0;
+          p = vec3(cos(a) * v * 0.5 * age, v * 1.35 * age - 4.2 * age * age, sin(a) * v * 0.5 * age);
+          size = 0.16 + seed.w * 0.3; hot = 1.0; alpha = p.y > -4.0 ? 1.0 - smoothstep(1.6, life, age) : 0.0;
+        } else if (seed.y > 0.62) { // column that climbs along the beam
+          float r = 1.6 + age * (0.35 + seed.z * 0.55);
+          p = vec3(cos(a + age * 0.5) * r, age * (1.2 + seed.y * 1.9) * grown, sin(a + age * 0.5) * r);
+          size = 2.6 + age * 0.85; hot = exp(-age * 0.55); alpha = smoothstep(0.0, 0.8, age) * (1.0 - smoothstep(life * 0.45, life, age)) * 0.2;
+        } else { // skirt that rolls outward
+          float r = (3.0 + seed.y * 17.0 * grown) * (1.0 - exp(-age * 0.55)) + age * 0.5;
+          p = vec3(cos(a) * r, (0.4 + seed.z * 5.5) * (1.0 - exp(-age * 0.4)), sin(a) * r);
+          size = 2.2 + age * 0.95; hot = exp(-age * 1.8) * (1.0 - seed.y); alpha = smoothstep(0.0, 0.5, age) * (1.0 - smoothstep(life * 0.4, life, age)) * 0.24;
         }
         vec4 at = modelViewMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * at; gl_PointSize = min(size * scale / -at.z, 260.0);
+        gl_Position = projectionMatrix * at; gl_PointSize = min(size * scale / -at.z, 300.0);
+        alpha *= smoothstep(3.0, 14.0, -at.z); // no wall of dust in front of the eye
       }`,
     fragmentShader: `
       uniform vec3 dust; varying float alpha, hot;
       void main() {
         float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0 || alpha <= 0.0) discard;
-        gl_FragColor = vec4(mix(dust, vec3(1.0, 0.62, 0.25), hot), alpha * (1.0 - d) * (1.0 - d * 0.4) * (1.0 + hot));
+        gl_FragColor = vec4(mix(dust, vec3(1.0, 0.62, 0.25), hot), min(1.0, alpha * (1.0 - d) * (1.0 - d * 0.4) * (1.0 + hot)));
       }`,
     transparent: true, depthWrite: false,
   }));
@@ -231,6 +268,7 @@ export class HathorSite {
     c.minDistance = 5; c.maxDistance = 170; c.maxPolarAngle = PI * 0.97;
     c.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.state = null; this.moon = null; this.shot = null; this.view = null; this.tween = null;
+    this.film = -1; this.shake = 0; this.spin = 0;
     this.time = 0; this.open = 0; this.charge = 0; this.busy = 0; this.slow = 0; this.count = 0; this.touched = 0;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.v = new THREE.Vector3(); this.w = new THREE.Vector3();
@@ -335,6 +373,12 @@ export class HathorSite {
     };
     const lamp = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), spaceLamp = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false });
     const concrete = wear(1, true), metal = wear(1.3, true), hull = wear(0.8, false);
+    // Something to reflect: metal without it looks like card.
+    const maker = new THREE.PMREMGenerator(this.renderer), room = new RoomEnvironment();
+    this.mirror = maker.fromScene(room, 0.05); maker.dispose(); room.dispose();
+    metal.envMap = hull.envMap = this.mirror.texture; metal.envMapIntensity = 0.35; hull.envMapIntensity = 0.5;
+    metal.metalness = 0.35; metal.roughness = 0.62; hull.metalness = 0.5; hull.roughness = 0.5;
+    this.hull = hull; this.spaceLamp = spaceLamp;
     this.concrete = concrete;
     const glow = (this.glow = glowTexture());
     this.pafs = PAFS.map(([x, z, yaw, tilt], i) => {
@@ -344,7 +388,7 @@ export class HathorSite {
       scene.add(model.root);
       const dx = OLP_AT.x - x, dz = OLP_AT.z - z, dy = OLP_AT.y + 1 - (y + JOINT);
       let aim = atan2(dx, dz); while (aim - yaw > PI) aim -= PI * 2; while (aim - yaw < -PI) aim += PI * 2;
-      const beam = beamMesh('#5fb4ff', 0.75, 0.13), tip = glowSprite(glow, '#7cc4ff', 5);
+      const beam = beamMesh('#4f9dff', 1.7, 0, 1), tip = glowSprite(glow, '#7cc4ff', 5);
       beam.material.uniforms.b.value.set(OLP_AT.x, OLP_AT.y + 1.4, OLP_AT.z);
       scene.add(beam, tip);
       return { ...model, yaw, tilt, aim, lean: atan2(hypot(dx, dz), dy), value: 0, want: 0, beam, tip, x, y, z };
@@ -353,20 +397,22 @@ export class HathorSite {
     this.bunker = bunker(concrete, lamp, (u, v) => ground(bx + u * cos(face) + v * sin(face), bz - u * sin(face) + v * cos(face)) - by);
     this.bunker.root.position.set(bx, by, bz); this.bunker.root.rotation.y = face;
     this.beacon = glowSprite(glow, '#ff5030', 3); this.beacon.position.set(bx, by + 2.4, bz);
-    this.olp = platform(hull, spaceLamp);
-    this.olp.root.position.copy(OLP_AT); this.olp.root.rotation.y = 0.5;
-    this.olp.signal.fog = false;
-    scene.add(this.bunker.root, this.beacon, this.olp.root);
+    this.station = new THREE.Group(); this.station.position.copy(OLP_AT); this.station.rotation.y = 0.5;
+    scene.add(this.bunker.root, this.beacon, this.station);
 
     // The laser.
     this.muzzle = new THREE.Vector3(OLP_AT.x, OLP_AT.y - EMITTER, OLP_AT.z);
-    this.laser = beamMesh('#ff8a2e', 5, 0.14);
+    this.laser = beamMesh('#ff7a24', 5, 0.14);
+    // Rings of light that slide down the beam.
+    this.hoops = new THREE.InstancedMesh(new THREE.TorusGeometry(1, 0.05, 6, 40).rotateX(PI / 2), new THREE.MeshBasicMaterial({ color: '#ffb066', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }), 9);
+    this.hoops.frustumCulled = false; this.hoops.visible = false; this.hoops.renderOrder = 5;
+    this.hoopAt = new THREE.Matrix4();
     this.laser.material.uniforms.a.value.copy(this.muzzle); this.laser.material.uniforms.b.value.set(0, ground(0, 0), 0);
     this.flare = glowSprite(glow, '#ffa552', 10); this.flare.position.copy(this.muzzle);
     this.burst = glowSprite(glow, '#ffb060', 40); this.burst.position.set(0, 1, 0); this.burst.material.depthTest = false; // no hard cut where it meets the ground
     this.plume = plume(); this.plume.position.y = ground(0, 0);
     this.drift = drift();
-    scene.add(this.laser, this.flare, this.burst, this.plume, this.drift);
+    scene.add(this.laser, this.hoops, this.flare, this.burst, this.plume, this.drift);
 
     // Places that can be visited.
     const near = (x, y, z, from, distance, size) => ({ x, y, z, from, distance, size });
@@ -376,7 +422,7 @@ export class HathorSite {
         return { id: `paf${i + 1}`, name: `PAF-${'I'.repeat(i + 1)}`, at: new THREE.Vector3(p.x, p.y + 22.5, p.z), object: p.root,
           view: near(p.x, p.y + 10, p.z, from, 37, 9) };
       }),
-      { id: 'olp', name: 'OLP', at: new THREE.Vector3(0, OLP_AT.y + 9, 0), object: this.olp.root, view: near(0, OLP_AT.y - 1, 0, [0.62, 0.36, 0.7], 56, 16) },
+      { id: 'olp', name: 'OLP', at: new THREE.Vector3(0, OLP_AT.y + 9, 0), object: this.station, view: near(0, OLP_AT.y - 1, 0, [0.62, 0.36, 0.7], 56, 16) },
       { id: 'bunker', name: 'Bunker', at: new THREE.Vector3(bx, by + 6.6, bz), object: this.bunker.root, view: near(bx, by + 1.4, bz, [sin(face + 0.55), 0.3, cos(face + 0.55)], 13.5, 4) },
       { id: 'field', name: 'Impact', at: new THREE.Vector3(0, 4.5, 0), object: this.cave, view: near(0, -1.5, 0, [0.55, 0.62, 0.72], 27, 8) },
     ];
@@ -406,17 +452,27 @@ export class HathorSite {
     display(this.plume.material.uniforms.dust.value, moon.horizon); display(this.drift.material.uniforms.dust.value, moon.horizon);
   }
 
+  /** The platform wears the colors of its site. */
+  dress(site) {
+    const name = Object.keys(LIVERY).find((n) => (site ?? '').toLowerCase().includes(n)) ?? 'lamina';
+    if (name === this.livery) return;
+    this.livery = name;
+    if (this.olp) { this.station.remove(this.olp.root); this.olp.root.traverse((o) => o.geometry?.dispose()); this.olp.signal.dispose(); this.olp.heat.dispose(); }
+    this.olp = platform(this.hull, this.spaceLamp, LIVERY[name]);
+    this.station.add(this.olp.root);
+  }
+
   // MARK: State
 
   /** `shot`: seconds since the shot, or null. Places move to their new state; at first they are simply there. */
   update({ steps, shot, done, respawned, site, paused, selected, notes }) {
     const first = !this.state;
-    this.paint(moonOf(site));
+    this.paint(moonOf(site)); this.dress(site);
     this.paused = paused;
     this.state = { steps, done, respawned };
     const now = performance.now();
-    if (shot === null) this.shot = null;
-    else if (this.shot === null || abs((now - this.shot) / 1000 - shot) > 0.6) this.shot = now - shot * 1000;
+    if (shot === null) { this.shot = null; if (this.film >= 0) this.cut(); }
+    else if (this.shot === null || abs((now - this.shot) / 1000 - shot) > 0.6) { if (!first && shot < 3 && this.shot === null && !this.still && !paused) { this.film = 0; this.touched = 0; } this.shot = now - shot * 1000; }
     this.pafs.forEach((p, i) => { p.want = steps[i] ? 1 : 0; if (first) p.value = p.want; });
     for (const item of this.items) {
       const note = notes[item.id];
@@ -428,15 +484,16 @@ export class HathorSite {
   }
 
   elapsed() { return this.shot === null ? null : (performance.now() - this.shot) / 1000; }
-  wantOpen() { const t = this.elapsed(); return t === null || this.state.done ? 0 : smooth(HIT + 0.4, CUT, t); }
+  wantOpen() { const t = this.elapsed(); return t === null || this.state.done ? 0 : smooth(HIT + 3, CUT - 8, t); }
 
   /** Dishes at their current angles. */
   pose() {
     for (const p of this.pafs) {
-      const turn = ease(clamp(p.value * 1.5, 0, 1)), bloom = ease(clamp(p.value * 2 - 0.7, 0, 1)), angle = p.tilt + (p.lean - p.tilt) * turn;
+      // Three moves with a rest between them, one for each blade put in the console.
+      const [turn, rise, bloom] = [0, 0.34, 0.68].map((from) => ease(clamp((p.value - from) / 0.29, 0, 1))), angle = p.tilt + (p.lean - p.tilt) * rise;
       const yaw = (p.fork.rotation.y = p.yaw + (p.aim - p.yaw) * turn);
       p.head.rotation.x = angle;
-      for (const leaf of p.petals) leaf.rotation.x = -1.12 * (1 - bloom);
+      for (const leaf of p.petals) { leaf.rotation.x = -1.14 * (1 - bloom); leaf.children[0].morphTargetInfluences[0] = 1 - bloom; }
       const s = sin(angle) * FEED, a = p.beam.material.uniforms.a.value.set(p.x + s * sin(yaw), p.y + JOINT + cos(angle) * FEED, p.z + s * cos(yaw));
       p.tip.position.copy(a);
       p.signal.color.set('#ff3b2f').lerp(this.lit ??= new THREE.Color('#58ff9a'), bloom);
@@ -457,13 +514,26 @@ export class HathorSite {
     this.controls.update();
   }
   go(id, at) {
-    this.view = id;
+    this.view = id; this.film = -1;
     const place = this.items.find((i) => i.id === id)?.view ?? HOME;
     this.reticle.classList.remove('on');
     if (at || this.still) this.place(place); else this.fly(place);
     this.touched = performance.now();
   }
-  recenter() { this.go(this.view, false); }
+  recenter() { this.film = -1; this.go(this.view, false); }
+
+  /** Follows the shot for a minute, one framing after the other, until the player takes over. */
+  direct(t) {
+    if (this.film < 0) return;
+    if (t === null || t > SHOT + 2) { this.cut(); this.go('field', false); this.handlers.select('field'); return; }
+    const next = FILM[this.film];
+    if (!next || t < next[0]) return;
+    while (FILM[this.film + 1] && t >= FILM[this.film + 1][0]) this.film++;
+    const [, [x, y, z], from, distance] = FILM[this.film++];
+    this.reticle.classList.remove('on');
+    this.fly({ x, y, z, from, distance });
+  }
+  cut() { this.film = -1; if (this.tween) { this.tween = null; this.controls.enabled = true; } }
 
   /** Turns round, slides and zooms at once; high in between when it goes from one place on the ground to another. */
   fly(place) {
@@ -501,10 +571,10 @@ export class HathorSite {
     this.fingers = 0;
     this.off = new AbortController();
     const on = (target, type, fn) => target.addEventListener(type, fn, { signal: this.off.signal });
-    on(el, 'pointerdown', (e) => { this.fingers++; this.touched = performance.now(); this.down = this.fingers === 1 ? { x: e.clientX, y: e.clientY } : null; });
+    on(el, 'pointerdown', (e) => { this.fingers++; if (this.film >= 0) this.cut(); this.touched = performance.now(); this.down = this.fingers === 1 ? { x: e.clientX, y: e.clientY } : null; });
     on(window, 'pointerup', (e) => { this.fingers = max(0, this.fingers - 1); this.touched = performance.now(); if (e.target === el) this.tap(e); this.down = null; });
     on(window, 'pointercancel', () => { this.fingers = max(0, this.fingers - 1); this.down = null; });
-    on(el, 'wheel', () => { this.touched = performance.now(); });
+    on(el, 'wheel', () => { if (this.film >= 0) this.cut(); this.touched = performance.now(); });
     on(el, 'webglcontextrestored', () => { this.renderer.shadowMap.needsUpdate = true; });
     this.watch = new ResizeObserver(() => this.resize());
     this.watch.observe(this.host);
@@ -556,14 +626,20 @@ export class HathorSite {
     if (this.tween) this.travel(now);
     else {
       this.controls.autoRotate = !this.paused && !this.still && !this.fingers && now - this.touched > 5000;
-      this.controls.autoRotateSpeed = this.view ? 0.35 : 0.22;
+      this.controls.autoRotateSpeed = this.film >= 0 ? 0.9 : this.view ? 0.35 : 0.22;
       this.controls.update(dt);
     }
+    this.direct(this.elapsed());
     this.keepIn();
     this.animate(dt);
     this.air();
     this.mark();
+    // The ground shakes under the eye, not the camera's own place.
+    const k = this.shake * 0.5 / (1 + this.camera.position.distanceTo(this.burst.position) * 0.035), q = this.time * 31, c = this.camera.position;
+    const dx = k * sin(q * 1.7) * sin(q * 0.31), dy = k * sin(q * 1.3 + 2) * sin(q * 0.43 + 1), dz = k * sin(q * 1.1 + 4) * 0.6;
+    c.x += dx; c.y += dy; c.z += dz;
     this.renderer.render(this.scene, this.camera);
+    c.x -= dx; c.y -= dy; c.z -= dz;
   }
 
   /** Less sharp rather than jerky. */
@@ -580,10 +656,10 @@ export class HathorSite {
     const { steps, done, respawned } = this.state, time = this.time, t = this.elapsed();
     let moved = false;
     for (const p of this.pafs) {
-      if (p.value !== p.want) { p.value = this.still ? p.want : p.want > p.value ? min(p.want, p.value + dt / 3.2) : max(p.want, p.value - dt / 2.4); moved = true; }
-      const lit = smooth(0.85, 1, p.value) * (done ? 0 : 1), u = p.beam.material.uniforms;
+      if (p.value !== p.want) { p.value = this.still ? p.want : p.want > p.value ? min(p.want, p.value + dt / ALIGN) : max(p.want, p.value - dt / REST); moved = true; }
+      const lit = smooth(0.94, 1, p.value) * (done ? 0 : 1), u = p.beam.material.uniforms;
       p.beam.visible = p.tip.visible = lit > 0;
-      u.end.value = max(0.02, lit); u.time.value = time; u.power.value = lit * (0.62 + 0.1 * sin(time * 2 + p.x));
+      u.end.value = max(0.02, lit); u.time.value = time; u.power.value = lit * (1.1 + 0.15 * sin(time * 2 + p.x)) * (1 + 0.9 * this.charge);
       p.tip.material.opacity = lit * 0.8;
     }
     if (moved) this.pose();
@@ -595,21 +671,35 @@ export class HathorSite {
     this.cave.visible = open > 0.02; this.cave.position.y = -(1 - open) * 4;
     // Platform and laser.
     this.power += clamp((steps[3] ? 1 : 0) - this.power, -dt, dt * 0.7);
-    const ready = steps[4] && t === null, shooting = t !== null && t < 12 && !this.still && !done;
-    const load = shooting ? smooth(0, HIT, t) * (1 - smooth(CUT, CUT + 0.8, t)) : ready ? 0.22 + 0.1 * sin(time * 3) : 0;
-    const beam = shooting ? smooth(HIT - 0.3, HIT, t) * (1 - smooth(CUT - 0.25, CUT + 0.2, t)) : 0;
-    this.olp.signal.color.set('#3a2412').lerp(this.amber ??= new THREE.Color('#ffb04a'), done ? 0.1 : this.power * (0.8 + 0.2 * sin(time * 2.4)));
-    this.flare.visible = load > 0; this.flare.material.opacity = min(1, load * 1.3); this.flare.scale.setScalar(4 + load * 13 + (beam ? sin(time * 40) * 0.6 : 0));
+    const ready = steps[4] && t === null, live = t !== null && !done, shooting = live && t < SHOT && !this.still;
+    // The charge climbs in surges, the beam comes down thin, then opens; it thins out before it stops.
+    const load = shooting ? smooth(0, HIT, t) * (1 - smooth(CUT, SHOT, t)) : ready ? 0.22 + 0.1 * sin(time * 3) : 0;
+    const beam = shooting ? smooth(HIT - 0.12, HIT, t) * (1 - smooth(CUT - 1, CUT + 0.3, t)) : 0;
+    const width = beam * (0.3 + 0.7 * smooth(HIT + 0.4, HIT + 4, t ?? 0)) * (1 - 0.55 * smooth(CUT - 5, CUT, t ?? 0));
+    this.charge = load;
+    this.olp.signal.color.set('#3a2412').lerp(this.amber ??= new THREE.Color('#ffb04a'), done ? 0.1 : this.power * (0.8 + 0.2 * sin(time * (2.4 + load * 9))));
+    this.olp.heat.color.set('#1c1210').lerp(this.ember ??= new THREE.Color('#ff7a2a'), min(1, load * (0.75 + 0.25 * sin(time * 22)))).multiplyScalar(1 + load * 1.4);
+    if (!this.paused && !this.still) this.olp.wheel.rotation.y += dt * (0.02 + 0.05 * this.power + 0.3 * load);
+    const surge = load * (beam ? 1 : 0.7 + 0.3 * sin(t === null ? 0 : t * t * 3.2));
+    this.flare.visible = load > 0; this.flare.material.opacity = min(1, surge * 1.2); this.flare.scale.setScalar(3 + surge * 11 + (beam ? sin(time * 40) * 0.6 : 0));
     const u = this.laser.material.uniforms;
-    this.laser.visible = beam > 0; u.power.value = beam * (1.15 + 0.12 * sin(time * 37)); u.time.value = time * 3; u.end.value = shooting ? max(0.02, smooth(HIT - 0.3, HIT, t)) : 1; u.width.value = 3.4 + beam * 1.6;
-    // Impact: light, waves, dust, then embers that cool down.
-    const hit = shooting ? max(0, t - HIT) : 0, flash = hit > 0 ? exp(-hit * 2.2) : 0, warm = t !== null && !done ? open * (0.3 + 0.9 * exp(-max(0, t - CUT) / 25)) : 0;
-    const floor = ground(0, 0) - 8.5 * open; u.b.value.y = floor - 0.5; this.burst.position.y = floor + 1.2;
-    this.burst.visible = beam > 0.01 || flash > 0.01; this.burst.material.opacity = min(1, flash * 0.9 + beam * 0.6); this.burst.scale.setScalar(12 + flash * 26 + beam * 8);
-    g.wave.value = hit > 0 && hit < 4 ? hit * 24 : -1;
-    g.heat.value = max(warm, beam * 0.7);
-    this.fire.intensity = beam * 130 + flash * 260 + warm * 90; this.fire.position.y = beam > 0 ? 5 : 1.2;
-    this.plume.visible = hit > 0 && t < 11; this.plume.material.uniforms.t.value = hit;
+    this.laser.visible = beam > 0; u.power.value = beam * (1 + 0.1 * sin(time * 37)); u.time.value = time; u.end.value = shooting ? max(0.02, smooth(HIT - 0.12, HIT + 0.18, t)) : 1; u.width.value = 1 + width * 6.5;
+    const floor = ground(0, 0) - 8.5 * open; u.b.value.y = floor - 0.5; this.burst.position.y = floor + 1.2; this.plume.position.y = floor + 0.4;
+    this.hoops.visible = width > 0.05; this.hoops.material.opacity = beam * 0.5;
+    if (this.hoops.visible) for (let i = 0; i < 9; i++) {
+      const f = (time * 0.42 + i / 9) % 1, size = (0.9 + width * 1.5) * (0.8 + f * 0.7) * smooth(0, 0.06, f);
+      this.hoops.setMatrixAt(i, this.hoopAt.makeScale(size, 1, size).setPosition(this.muzzle.x, this.muzzle.y + (floor - this.muzzle.y) * f * f, this.muzzle.z));
+    }
+    this.hoops.instanceMatrix.needsUpdate = this.hoops.visible;
+    // Impact: the flash, then waves for as long as it digs, and embers that cool down.
+    const hit = live && t < SHOT + 16 && !this.still ? max(0, t - HIT) : 0, flash = hit > 0 ? exp(-hit * 1.6) : 0, warm = live ? open * (0.3 + 0.9 * exp(-max(0, t - CUT) / 25)) : 0;
+    this.shake = beam * (0.35 + 0.65 * width) + flash * 1.6;
+    this.burst.visible = beam > 0.01 || flash > 0.01; this.burst.material.opacity = min(1, flash * 0.9 + beam * (0.5 + 0.08 * sin(time * 27))); this.burst.scale.setScalar(9 + flash * 34 + width * 11);
+    const pulse = hit % 5.5;
+    g.wave.value = hit > 0 && (hit < 4 || beam > 0.5) && pulse < 4 ? pulse * 22 : -1;
+    g.heat.value = max(warm, beam * (0.45 + 0.45 * width));
+    this.fire.intensity = beam * (70 + 90 * width + 14 * sin(time * 31)) + flash * 320 + warm * 90; this.fire.position.y = beam > 0 ? 5 : 1.2;
+    this.plume.visible = hit > 0; this.plume.material.uniforms.t.value = hit;
     this.crystals.material.emissiveIntensity = (respawned ? 0.42 : 0.24) + 0.14 * sin(time * 1.6) * (respawned ? 1 : 0.5) + beam;
     // Bunker: red lamp, green door light once the card is in.
     const on = steps[4], blink = on ? 1 : 0.35 + 0.65 * max(0, sin(time * 3));
@@ -662,7 +752,7 @@ export class HathorSite {
       if (o.isInstancedMesh) o.dispose();
       for (const m of [o.material].flat()) if (m) m.dispose();
     });
-    this.grain.dispose(); this.glow.dispose(); dropNumbers(); this.sun.shadow.dispose();
+    this.grain.dispose(); this.mirror.dispose(); this.glow.dispose(); dropNumbers(); this.sun.shadow.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss();
     this.renderer.domElement.remove(); this.layer.remove();
   }

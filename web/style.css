@@ -739,24 +739,24 @@ div.sm-note { padding: 0; display: flex; pointer-events: auto; }
 /* The shot: every step is timed from --d (minus the seconds already elapsed) */
 .hx-shot * { animation-fill-mode: both; animation-timing-function: ease-out; }
 .hx-shot-charge { transform-box: fill-box; transform-origin: center;
-  animation: hx-s-charge 1.2s var(--d) ease-in both, hx-s-fade 1.5s calc(var(--d) + 5.8s) forwards; }
+  animation: hx-s-charge 6s var(--d) ease-in both, hx-s-fade 1.5s calc(var(--d) + 56s) forwards; }
 @keyframes hx-s-charge { from { transform: scale(0.2); opacity: 0; } 80% { transform: scale(1.6); opacity: 1; } to { transform: scale(1.2); opacity: 1; } }
 .hx-shot-core, .hx-shot-glow { transform-box: fill-box; transform-origin: top;
-  animation: hx-s-beam 0.35s calc(var(--d) + 0.85s) cubic-bezier(0.6, 0, 1, 1) both, hx-s-fade 1.6s calc(var(--d) + 5.6s) forwards; }
+  animation: hx-s-beam 0.35s calc(var(--d) + 5.7s) cubic-bezier(0.6, 0, 1, 1) both, hx-s-fade 1.6s calc(var(--d) + 56s) forwards; }
 .hx-shot-glow { fill: rgba(255, 120, 50, 0.7); }
 @keyframes hx-s-beam { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 .hx-shot-flash { transform-box: fill-box; transform-origin: center;
-  animation: hx-s-flash 0.9s calc(var(--d) + 1.15s) both, hx-s-fade 1.6s calc(var(--d) + 5.6s) forwards; }
+  animation: hx-s-flash 0.9s calc(var(--d) + 6s) both, hx-s-fade 1.6s calc(var(--d) + 56s) forwards; }
 @keyframes hx-s-flash { from { transform: scale(0.2); opacity: 0; } 25% { transform: scale(1.6); opacity: 1; } to { transform: scale(1); opacity: 0.9; } }
 .hx-shot-wave { fill: none; stroke: #ffc48a; stroke-width: 3; transform-box: fill-box; transform-origin: center;
-  animation: hx-s-wave 1.6s calc(var(--d) + 1.2s) both; }
-.hx-shot-wave.two { animation-delay: calc(var(--d) + 1.7s); }
+  animation: hx-s-wave 4s calc(var(--d) + 6s) 12 both; }
+.hx-shot-wave.two { animation-delay: calc(var(--d) + 8s); }
 @keyframes hx-s-wave { from { transform: scale(1); opacity: 0.95; } to { transform: scale(5, 3); opacity: 0; } }
-.hx-shot-debris { fill: #ffb46b; animation-name: hx-s-debris; animation-duration: 1.3s; animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1); }
+.hx-shot-debris { fill: #ffb46b; animation-name: hx-s-debris; animation-duration: 2s; animation-iteration-count: 25; animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1); }
 @keyframes hx-s-debris { from { transform: translate(0, 0); opacity: 0; } 5% { opacity: 1; } 55% { transform: translate(calc(var(--x) * 0.7), var(--h)); opacity: 1; }
   to { transform: translate(var(--x), 6px); opacity: 0; } }
 .hx-shot-dust { fill: rgba(150, 110, 90, 0.55); transform-box: fill-box; transform-origin: bottom;
-  animation: hx-s-dust 4.5s calc(var(--d) + 1.3s) both; }
+  animation: hx-s-dust 9s calc(var(--d) + 6.2s) 6 both; }
 @keyframes hx-s-dust { from { transform: scale(0.2, 0.1); opacity: 0; } 20% { opacity: 0.9; } to { transform: scale(2.2, 2.6); opacity: 0; } }
 @keyframes hx-s-fade { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .hx-shot { display: none; } .hx-dish { transition: none; } }
@@ -1371,3 +1371,66 @@ main.floating .hx-place { max-width: calc(100% - var(--panel) - 150px); }
 @media (max-width: 900px) {
   .fav-bar .tile-bar > div { left: 0; right: 0; }
 }
+
+/* The Hathor guide (hathor-wiki.js) */
+.hw { --accent: var(--amber); display: flex; flex-direction: column; background: #0b0a0a; padding: 16px 0 0 22px; }
+main.floating > .hw { padding-right: calc(var(--panel) + 16px); }
+.hw h2, .hw h3, .hw p { margin: 0; }
+.hw-top { display: flex; align-items: center; gap: 12px; }
+.hw-top h2 { font-size: 24px; font-weight: 600; }
+.hw-top .sm-btn { font-size: 26px; line-height: 1; }
+.hw-tabs { display: flex; flex-wrap: wrap; gap: 2px 20px; margin-top: 8px; border-bottom: 1px solid rgba(255, 176, 0, 0.2); }
+.hw-tabs button { min-height: 44px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: #b5a898; font: inherit; cursor: pointer; }
+.hw-tabs button.on { color: var(--amber); border-color: var(--amber); }
+.hw-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px 6px 28px 0; line-height: 1.45; color: #ece4da; }
+.hw-lead { color: #b5a898; max-width: 68ch; margin-bottom: 14px !important; }
+.hw-body small, .hw-body em { font-style: normal; color: #b5a898; }
+.hw h3 { font-size: 17px; font-weight: 600; }
+.hw-group { margin: 20px 0 8px !important; color: var(--amber); }
+.hw-group:first-child { margin-top: 0 !important; }
+.hw-phases, .hw-phases ul, .hw-open { list-style: none; margin: 0; padding: 0; }
+.hw-phases > li { padding-bottom: 18px; }
+.hw-phases header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.hw-phases header > b { width: 34px; height: 34px; flex: none; display: grid; place-items: center; background: var(--amber); color: #1a0d04; font-size: 17px; }
+.hw-phases ul { margin-left: 16px; padding-left: 29px; border-left: 2px solid rgba(255, 176, 0, 0.25); }
+.hw-phases ul li { display: flex; justify-content: space-between; gap: 14px; padding: 6px 0; }
+.hw-trust { flex: none; font-size: 12px; min-width: 50px; text-align: right; }
+.hw-body .hw-trust.wiki { color: var(--green); }
+.hw-body .hw-trust.joueurs { color: var(--orange); }
+.hw-tip { padding: 12px 14px; background: rgba(255, 176, 0, 0.09); max-width: 80ch; }
+.hw-ores { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.hw-ores article { display: flex; flex-direction: column; gap: 8px; padding: 14px; background: linear-gradient(160deg, color-mix(in srgb, var(--gem) 17%, #131011), #131011 60%); }
+.hw-ores header { display: flex; align-items: center; gap: 10px; }
+.hw-ores header > div { flex: 1; min-width: 0; }
+.hw-ores small { display: block; font-size: 12px; }
+.hw-ores strong { text-align: right; font-size: 19px; font-variant-numeric: tabular-nums; }
+.hw-ores strong small { font-weight: 400; }
+.hw-gem { width: 34px; height: 38px; flex: none; }
+.hw-bar { display: grid; grid-template-columns: 82px 1fr 42px; align-items: center; gap: 8px; font-size: 13px; }
+.hw-bar i { height: 5px; background: rgba(255, 255, 255, 0.1); }
+.hw-bar i b { display: block; height: 100%; background: var(--gem); }
+.hw-bar em { text-align: right; }
+.hw-ores dl { display: grid; grid-template-columns: 58px 1fr; gap: 3px 8px; margin: 0; font-size: 13px; }
+.hw-body dt { color: #b5a898; }
+.hw-body dd { margin: 0; }
+.hw-table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+.hw-table th { text-align: left; font-weight: 600; }
+.hw-table thead th { font-size: 12px; font-weight: 400; color: #b5a898; padding: 4px 6px; }
+.hw-table tbody tr { border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.hw-table tbody > tr > * { padding: 8px 6px; vertical-align: top; }
+.hw-table th:first-child { width: 27%; }
+.hw-table th:nth-child(n + 2):nth-child(-n + 5) { width: 10.5%; text-align: right; }
+.hw-table td.n, .hw-table td.z { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--amber); }
+.hw-table td.z { color: #5d544c; }
+.hw-table td.x, .hw-table thead th:last-child { color: #b5a898; padding-left: 18px; }
+.hw-sites { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.hw-sites article { padding: 16px; background: radial-gradient(circle at 100% 0, var(--moon), transparent 62%) #131011; }
+.hw-sites .daymar { --moon: rgba(190, 110, 70, 0.5); } .hw-sites .aberdeen { --moon: rgba(200, 165, 50, 0.45); }
+.hw-sites h3 { font-size: 21px; margin-bottom: 6px; } .hw-sites span { display: block; margin-top: 10px; font-size: 12px; color: #b5a898; }
+.hw-list { display: grid; grid-template-columns: minmax(130px, 210px) 1fr; margin: 0; }
+.hw-list > * { padding: 9px 12px 9px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.hw-body .hw-list dt { color: #ece4da; font-weight: 600; }
+.hw-body a { color: var(--amber); }
+.hw-open li { padding: 5px 0; max-width: 80ch; }
+.hx-guide { width: 100%; }
+@media (orientation: portrait) { .hw-table thead th { font-size: 10px; padding: 4px 2px; } .hw-table tbody > tr > * { padding: 8px 2px; } .hw-table td.x, .hw-table thead th:last-child { padding-left: 8px; } }
