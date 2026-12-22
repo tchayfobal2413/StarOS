@@ -1,0 +1,12 @@
+{
+  "ramp": [
+    { "node": "Ramp", "axis": "x", "angle": 50 },
+    { "node": "RampPlatform", "axis": "x", "angle": -50 }
+  ],
+  "gear": [
+    { "nodes": ["Gear_RF", "Gear_LF", "Gear_RB", "Gear_LB"], "axis": "x", "angle": 90 },
+    { "nodes": ["NacelleTopL", "NacelleBottomR"], "axis": "z", "angle": 60 },
+    { "nodes": ["NacelleTopR", "NacelleBottomL"], "axis": "z", "angle": -60 },
+    { "nodes": ["EnginePodRF", "EnginePodLF", "EnginePodRB", "EnginePodLB"], "axis": "x", "angle": -90 }
+  ]
+}

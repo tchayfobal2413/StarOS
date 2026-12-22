@@ -1,4 +1,12 @@
 {
   "ramp": { "node": "Ramp", "axis": "y", "angle": -100 },
-  "gear": { "nodes": ["Gear_RF", "Gear_LF", "Gear_RB", "Gear_LB"], "axis": "x", "angle": 90 }
+  "gear": [
+    { "nodes": ["Gear_RF", "Gear_LF", "Gear_RB", "Gear_LB"], "axis": "x", "angle": 90 },
+    { "node": "WingUpperL", "axis": "y", "angle": 28 },
+    { "node": "WingUpperR", "axis": "y", "angle": -28 },
+    { "node": "WingLowerL", "axis": "y", "angle": 24 },
+    { "node": "WingLowerR", "axis": "y", "angle": -24 },
+    { "node": "GunL", "axis": "y", "angle": -24 },
+    { "node": "GunR", "axis": "y", "angle": 24 }
+  ]
 }

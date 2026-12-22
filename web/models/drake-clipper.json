@@ -1,5 +1,5 @@
 {
-  "ramp": { "node": "Ramp", "axis": "x", "angle": 17 },
+  "ramp": { "node": "Ramp", "axis": "x", "angle": 38 },
   "gear": [
     { "nodes": ["Gear_RF", "Gear_LF", "Gear_RB", "Gear_LB"], "axis": "x", "angle": 90 },
     { "node": "WingR", "axis": "z", "angle": 90 },
