@@ -33,13 +33,13 @@ const join = (mods, key) => {
   return k ? [...MODIFIERS.map(([id]) => id).filter((id) => mods.includes(id)), k].join('+') : '';
 };
 
-/** A setting row showing the shortcut; a tap opens the editor. */
-export function KeyField({ label, hint, value, optional = false, onSave }) {
+/** A setting row showing the shortcut; a tap opens the editor. `bare`: the shortcut alone. */
+export function KeyField({ label, hint, value, optional = false, bare = false, onSave }) {
   const [open, setOpen] = useState(false);
   return html`
-    <div class="row setting">
-      <span>${label}${hint && html`<small>${hint}</small>`}</span>
-      <button class="mode keycombo ${value ? '' : 'empty'}" onClick=${() => setOpen(true)}>${keyLabel(value)}</button>
+    <div class=${bare ? '' : 'row setting'}>
+      ${!bare && html`<span>${label}${hint && html`<small>${hint}</small>`}</span>`}
+      <button class="mode keycombo ${value ? '' : 'empty'}" aria-label=${bare ? `${label} : ${keyLabel(value)}` : undefined} onClick=${() => setOpen(true)}>${keyLabel(value)}</button>
       ${open && html`<${KeyEditor} label=${label} value=${value} optional=${optional}
                        onClose=${() => setOpen(false)} onSave=${(v) => { setOpen(false); if (v !== (value ?? '')) onSave(v); }} />`}
     </div>`;
