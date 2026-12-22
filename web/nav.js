@@ -10,6 +10,7 @@ import { Icon } from './icons.js';
 import { viewResetAction } from './actions.js';
 import { KINDS, compact, isFolder } from './explorer.js';
 import { plotted } from './trip.js';
+import { onward } from './onward.js';
 import { keyLabel } from './keys.js';
 const html = htm.bind(h);
 
@@ -43,8 +44,10 @@ export function viewReset(connection, nav, actions) {
 /** The macro can plot a route now: on the PC, set up, and not already busy. */
 export const routeReady = (nav) => !!nav && nav.driver !== 'unavailable' && POINTS.every((id) => nav.calibrated[id]) && !nav.running;
 
+const bare = (name) => compact(name.replace(/ \([^)]*\)$/, ''));
+
 /** Favorites (kept on the PC) seen from the catalog: is a place starred, star it, plot a route to it. */
-export function favoriteTools(connection, nav, catalog) {
+export function favoriteTools(connection, nav, catalog, here = null) {
   const favorites = nav?.destinations ?? [];
   // Favorites added by hand (before the catalog) match by name, so they aren't added twice.
   const matches = (d, node) => d.node === node.id || (!d.node && [node.name, node.alias].some((n) => n && compact(n) === compact(d.name)));
@@ -56,17 +59,35 @@ export function favoriteTools(connection, nav, catalog) {
       : favorites.filter((d) => !matches(d, node));
     connection.request('navSave', { destinations: list }, added ? `${node.name} ajouté aux favoris` : `${node.name} retiré des favoris`);
   };
-  /** Plots the route in the game, and shows the trip on the map. */
-  const goPlace = (node) => plotted(node, connection.request('navGoPlace', { node: node.id }, `Route vers ${node.name} envoyée`));
+  const via = (node) => (catalog && node ? catalog.via(here, node) : null);
+  /**
+   * Plots the route in the game, and shows the trip on the map. The game has no route to another system:
+   * the one sent leads to the jump point, and the place itself is kept for once through it (onward.js).
+   */
+  const goPlace = async (node) => {
+    const gate = via(node)?.gate;
+    if (!gate) {
+      const direct = connection.request('navGoPlace', { node: node.id }, `Route vers ${node.name} envoyée`);
+      plotted(node, direct);
+      if ((await direct)?.outcome === 'ok') onward.clear();
+      return;
+    }
+    const sent = connection.request('navGoPlace', { node: gate.id }, `Route vers ${gate.name} envoyée, pour ${node.name}`);
+    plotted(gate, sent);
+    if ((await sent)?.outcome === 'ok') onward.set({ to: node.id, from: catalog.systemOf(here).id });
+  };
   /** The same for a favorite: the text typed in the game is its own, which the player may have changed. */
   const goFavorite = (d) => {
     const node = placeOf(d);
-    if (d.folder && node) return goPlace(node);
+    // Its name is the catalog's: that one knows how the game spells it.
+    const plain = node && (d.query ? d.query === node.search : [node.name, ...(node.names ?? [])].some((n) => bare(n) === bare(d.name)));
+    if (node && (d.folder || plain || via(node)?.gate)) return goPlace(node);
+    onward.clear();
     return plotted(node, connection.request('navGo', { destination: d.id }, `Route vers ${d.name} envoyée`));
   };
   /** The place of the catalog a favorite stands for; one typed by hand is looked up by its name. */
   const placeOf = (d) => (catalog ? catalog.byId.get(d.node) ?? catalog.find(d.name) ?? catalog.find(d.query) : null);
-  return { favorites, isFavorite, toggleFavorite, goPlace, goFavorite, placeOf };
+  return { favorites, isFavorite, toggleFavorite, goPlace, goFavorite, placeOf, via };
 }
 
 /** The setup wizard, opened once by itself on a device where the macro was never set up. */

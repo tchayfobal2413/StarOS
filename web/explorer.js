@@ -97,6 +97,28 @@ export function indexCatalog(raw) {
     const same = node && [node.name, node.alias, ...(node.names ?? [])].some((n) => compact(n) === key);
     return { node, sure: !!node && (same || !WORLDS.has(node.kind)) };
   };
+  const systemOf = (id) => (id ? path(id)[0] ?? null : null);
+  /**
+   * The way to a place in another system: { system, gate }, the first jump point to take from where the
+   * player is (null when none is known). Null: same system, or it isn't known where the player is.
+   */
+  const via = (here, node) => {
+    const from = systemOf(here), system = systemOf(node?.id);
+    if (!from || !system || from.kind !== 'system' || from.id === system.id) return null;
+    const systems = new Map(raw.nodes.filter((n) => n.kind === 'system').map((n) => [compact(n.name), n]));
+    const seen = new Set([from.id]);
+    for (let queue = [[from, null]]; queue.length;) {
+      const [at, first] = queue.shift();
+      for (const gate of children.get(at.id) ?? []) {
+        const next = gate.gateway ? systems.get(compact(gate.gateway)) : null;
+        if (!next || seen.has(next.id)) continue;
+        if (next.id === system.id) return { system, gate: first ?? gate };
+        seen.add(next.id);
+        queue.push([next, first ?? gate]);
+      }
+    }
+    return { system, gate: null };
+  };
   /** The most precise place of the player's location (["Stanton", "Hurston", "Lorville"]). */
   const locate = (names) => {
     let found = null;
@@ -108,7 +130,7 @@ export function indexCatalog(raw) {
     }
     return found;
   };
-  return { ...raw, byId, children, below, path, search, find, target, locate };
+  return { ...raw, byId, children, below, path, search, find, target, locate, systemOf, via };
 }
 
 // One download per version, shared by the map and the explorer.
@@ -170,7 +192,8 @@ function RouteButton({ node, canRoute, onRoute }) {
 /** One result: a tap shows it on the map; its route and its star are at hand. */
 function Result({ catalog, node, tools, canRoute, onShow }) {
   const kind = KINDS[node.kind] ?? KINDS.poi;
-  const where = [kind.label, ...catalog.path(node.id).slice(0, -1).map((p) => p.name)].join(' · ');
+  const gate = routable(node) ? tools.via(node)?.gate : null;
+  const where = [kind.label, ...catalog.path(node.id).slice(0, -1).map((p) => p.name), gate && `via ${gate.name}`].filter(Boolean).join(' · ');
   return html`
     <div class="cat-row ${isFolder(catalog, node) ? 'folder' : ''}">
       <button class="cat-main" onClick=${() => onShow(node)}>

@@ -993,7 +993,7 @@ export class StarMap {
       lane.computeLineDistances();
       this.world.add(lane);
       this.flows.push(lane.material);
-      this.add(gate, { pos: (v) => v.copy(p), kind: 'gateway', label: `Portail ${gate.gateway}`, sub: 'Point de saut', radius: 2.4, pick: portal });
+      this.add(gate, { pos: (v) => v.copy(p), kind: 'gateway', label: gate.name, sub: `Portail vers ${gate.gateway}`, radius: 2.4, pick: portal });
     }
 
     // Asteroid belts named in the catalog (Aaron Halo, between Crusader and ArcCorp).

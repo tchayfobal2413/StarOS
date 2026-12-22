@@ -75,7 +75,16 @@ pub struct Node {
 impl Node {
     /// What the macro types in the game's Star Map to find this place.
     pub fn query(&self) -> &str {
-        if self.search.is_empty() { &self.name } else { &self.search }
+        if self.search.is_empty() { bare(&self.name) } else { &self.search }
+    }
+}
+
+/// "Stanton Gateway (Nyx)" → "Stanton Gateway": UEX tells apart places of the same name that way, but the
+/// game's search finds nothing with it.
+pub fn bare(name: &str) -> &str {
+    match name.rfind(" (") {
+        Some(i) if i > 0 && name.ends_with(')') => name[..i].trim_end(),
+        _ => name,
     }
 }
 
@@ -338,6 +347,10 @@ impl Catalog {
 
 /// UEX lags behind the game: adds the places known to be missing, and tidies up those it has.
 fn complete(catalog: &mut Catalog) {
+    // Named as in the game: the system it is in already tells which one.
+    for gate in catalog.nodes.iter_mut().filter(|n| !n.gateway.is_empty()) {
+        gate.name = bare(&gate.name).to_owned();
+    }
     for (site, moon) in HATHOR_SITES {
         let Some(parent) = catalog.nodes.iter().find(|n| n.kind == "moon" && n.name == moon).map(|n| n.id.clone()) else { continue };
         for (part, kind) in [("PAF-I", "outpost"), ("PAF-II", "outpost"), ("PAF-III", "outpost"), ("OLP", "station")] {
@@ -775,7 +788,11 @@ mod tests {
         // Linked to a place known under another name.
         assert_eq!(store.edit(Edit::PlaceLink { id: 1, game: "g3".into(), name: "Port Everus".into(), node: "st4".into() }).outcome, "ok");
         let everus = store.find("st4").unwrap();
-        assert_eq!((everus.game.as_str(), everus.names), ("g3", vec!["Port Everus".to_owned()]));
+        // The game's name is the one shown and typed; the old one still finds it.
+        assert_eq!((everus.game.as_str(), everus.name.as_str(), everus.query()), ("g3", "Port Everus", "Port Everus"));
+        assert_eq!(everus.names, vec!["Everus Harbor".to_owned()]);
+        assert_eq!(bare("Stanton Gateway (Nyx)"), "Stanton Gateway");
+        assert_eq!(bare("(Nyx)"), "(Nyx)");
         assert_eq!(store.edit(Edit::PlaceIgnore { id: 1, game: "g4".into(), name: "Épave".into() }).outcome, "ok");
         // Kept after a restart and a download, and the catalog's file stays as downloaded.
         assert!(!std::fs::read_to_string(&path).unwrap().contains("Comptoir"));

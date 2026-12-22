@@ -12,6 +12,7 @@ import { FavoritesBar, SetupWizard, favoriteTools, routeReady, useWizard } from 
 import { forgetTrip, useTrip } from './trip.js';
 import { modelFor } from './models.js';
 import { forgetPlace } from './discover.js';
+import { onward, useOnward } from './onward.js';
 import { openMap, viewFor } from './starmap.js';
 import { lookOf } from './worlds.js';
 
@@ -30,9 +31,9 @@ export function StarMapView({ state, connection }) {
   const { path, selected, trip: watching } = at;
   const [pick, setPick] = useState(null); // the favorite tapped: { id, at }, at: what the map showed then
   const trip = useTrip();
+  const next = useOnward();
   const [paused, setPaused] = useState(() => localStorage.getItem(PAUSE_KEY) === '1');
   const nav = state.nav;
-  const tools = favoriteTools(connection, nav, catalog);
   const wizard = useWizard(nav);
 
   useEffect(() => {
@@ -51,6 +52,7 @@ export function StarMapView({ state, connection }) {
   const here = useMemo(() => catalog?.locate(location)?.id ?? null, [catalog, location?.join('|')]);
   const quantum = state.snapshot?.vehicle?.quantum;
   const destination = quantum?.destination ?? null;
+  const tools = favoriteTools(connection, nav, catalog, here);
   const dest = useMemo(() => catalog?.target(quantum).node?.id ?? null, [catalog, destination, quantum?.destinationId]);
   const favorites = useMemo(
     () => new Set(catalog ? catalog.nodes.filter(tools.isFavorite).map((n) => n.id) : []),
@@ -104,6 +106,7 @@ export function StarMapView({ state, connection }) {
     else tools.goPlace(node);
     if (chosen && !place) setPick(null);
   };
+  const then = catalog?.byId.get(next?.to) ?? null; // the place beyond the jump point
   const canRoute = !!nav && nav.driver !== 'unavailable' && !nav.running;
 
   return html`
@@ -146,6 +149,11 @@ export function StarMapView({ state, connection }) {
                 ${trip.phase === 'planned' && html`<button class="x" aria-label="Effacer le trajet de la carte" onClick=${forgetTrip}>✕</button>`}
               </div>`
               : destination && html`<p class="sm-note dest">Destination quantum <b>${destination}</b></p>`}
+            ${then && html`
+              <div class="sm-note dest">
+                <button onClick=${() => show(then)}>Ensuite <b>${then.name}</b></button>
+                <button class="x" aria-label="Oublier la suite du trajet" onClick=${onward.clear}>✕</button>
+              </div>`}
             ${wizard.missing && html`<button class="sm-note setup" onClick=${wizard.show}>Navigation à configurer <b>Configurer ›</b></button>`}
           </div>
         </div>
@@ -157,6 +165,7 @@ export function StarMapView({ state, connection }) {
 
 /** The place picked: where it is, and what can be done with it. */
 function PlaceCard({ catalog, node, tools, canRoute, onRoute, here, dest, world, onForget }) {
+  const via = routable(node) ? tools.via(node) : null;
   const [asking, setAsking] = useState(null); // the place whose removal waits for a second tap
   const kind = KINDS[node.kind] ?? KINDS.poi;
   const where = catalog.path(node.id).slice(0, -1).reverse().map((n) => n.name).join(' · ');
@@ -178,10 +187,14 @@ function PlaceCard({ catalog, node, tools, canRoute, onRoute, here, dest, world,
           ${dest && html`<span class="badge dest">Destination quantum</span>`}
           ${node.alias && html`<span class="badge">${node.alias}</span>`}
         </div>`}
+      ${via && html`
+        <p class="sm-via">Dans le système <b>${via.system.name}</b> : ${via.gate
+          ? html`passe d'abord par <b>${via.gate.name}</b>${via.gate.gateway !== via.system.name && html` (vers ${via.gate.gateway})`}.`
+          : "aucun portail connu depuis ton système."}</p>`}
       <div class="sm-card-actions">
         ${routable(node) && html`
           <button class="mode on" disabled=${!canRoute} onClick=${onRoute}>
-            <${Icon} name="route" /> Tracer la route
+            <${Icon} name="route" /> ${via?.gate ? 'Route vers le portail' : 'Tracer la route'}
           </button>`}
         ${folder && !world && html`<button class="mode" onClick=${() => focus.open(node.id)}>Ouvrir · ${catalog.below.get(node.id)}</button>`}
         <button class="mode star ${favorite ? 'on-star' : ''}" aria-pressed=${favorite} onClick=${() => tools.toggleFavorite(node)}>
