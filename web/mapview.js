@@ -10,6 +10,7 @@ import { KINDS, isFolder, routable, useCatalog } from './explorer.js';
 import { focus, useFocus } from './navfocus.js';
 import { favoriteTools, routeReady } from './nav.js';
 import { StarMap, viewFor } from './starmap.js';
+import { lookOf } from './worlds.js';
 
 const html = htm.bind(h);
 const BODIES = new Set(['system', 'planet', 'moon']);
@@ -58,6 +59,7 @@ export function StarMapView({ state, connection }) {
   };
 
   const viewNode = view ? catalog.byId.get(view) : null;
+  const about = viewNode && viewNode.kind !== 'system' ? lookOf(viewNode).about : null;
   const trail = viewNode ? catalog.path(viewNode.id) : [];
   const up = () => focus.open(viewNode?.parent ?? null);
   const node = picked ? catalog?.byId.get(picked) : null;
@@ -70,6 +72,7 @@ export function StarMapView({ state, connection }) {
         <div class="sm-title">
           <small>${viewNode ? trail.slice(0, -1).map((n) => n.name).join(' › ') || 'Univers' : 'Star Map'}</small>
           <b>${viewNode ? viewNode.name : 'Univers connu'}</b>
+          ${about && html`<p>${about}</p>`}
         </div>
       </div>
       <div class="sm-tools">

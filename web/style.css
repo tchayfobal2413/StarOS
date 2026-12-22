@@ -574,6 +574,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border: 1px sol
 .sm-mark.k-planet .sm-dot::before, .sm-mark.k-moon .sm-dot::before, .sm-mark.k-system .sm-dot::before, .sm-mark.k-star .sm-dot::before { display: none; }
 .sm-mark.k-planet, .sm-mark.k-system { margin-left: 10px; }
 .sm-mark.k-star { display: none; }
+.sm-mark.close .sm-dot { visibility: hidden; }
 .sm-mark.k-city .sm-dot::before { border-radius: 50%; transform: none; border-color: var(--yellow); background: rgba(255, 204, 77, 0.35); width: 8px; height: 8px; }
 .sm-mark.k-outpost .sm-dot::before { transform: none; border-color: var(--green); background: rgba(61, 220, 132, 0.25); width: 6px; height: 6px; }
 .sm-mark.k-poi .sm-dot::before { border-radius: 50%; transform: none; border-color: #9fb0c6; background: none; width: 5px; height: 5px; }
@@ -603,6 +604,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border: 1px sol
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
 .sm-title small { display: block; font-size: 10px; letter-spacing: 0.14em; color: var(--muted); font-weight: 700; text-transform: uppercase; }
 .sm-title b { font-size: 19px; letter-spacing: 0.06em; text-transform: uppercase; }
+.sm-title p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
 .sm-tools { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 8px; }
 .sm-btn { pointer-events: auto; width: 44px; min-height: 44px; display: grid; place-items: center; font-size: 18px; color: var(--text);
   background: rgba(7, 9, 13, 0.62); border: 1px solid var(--line); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
