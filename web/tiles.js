@@ -40,19 +40,24 @@ export const DECK_TILES = {
   ],
   power: [['weapons', 'Preset Attaque'], ['thrusters', 'Preset Fuite'], ['shields', 'Preset Défense'], ['even', 'Preset Équilibré']],
 };
+/** The rows that can also show the player's own shortcuts (shortcuts.js). */
+export const SHORTCUT_DECKS = [['ship', 'Vol'], ['foot', 'À pied']];
 export const DECK_NAMES = [['ship', 'Vol'], ['foot', 'À pied'], ['power', 'Énergie · presets']];
 
 /**
  * A row's tiles in the player's order, `{id, name, shown}`: the saved ones it still knows, then
- * the others (tiles added since) at the end, shown.
+ * the others (tiles added since) at the end, shown. The player's `shortcuts` follow, hidden until
+ * they choose where to show them; they carry their `keys`.
  */
-export function arrange(deck, layout) {
-  const known = new Map(DECK_TILES[deck].map(([id, name]) => [id, name]));
+export function arrange(deck, layout, shortcuts = []) {
+  const own = SHORTCUT_DECKS.some(([id]) => id === deck) ? shortcuts ?? [] : [];
+  const keys = new Map(own.map((s) => [s.id, s.key]));
+  const known = new Map([...DECK_TILES[deck], ...own.map((s) => [s.id, s.name])]);
   const saved = (layout?.[deck] ?? []).filter((t) => known.has(t.id));
   const ids = new Set(saved.map((t) => t.id));
   return [
-    ...saved.map((t) => ({ id: t.id, name: known.get(t.id), shown: t.shown !== false })),
-    ...DECK_TILES[deck].filter(([id]) => !ids.has(id)).map(([id, name]) => ({ id, name, shown: true })),
+    ...saved.map((t) => ({ id: t.id, name: known.get(t.id), shown: t.shown !== false, keys: keys.get(t.id) })),
+    ...[...known].filter(([id]) => !ids.has(id)).map(([id, name]) => ({ id, name, shown: !keys.has(id), keys: keys.get(id) })),
   ];
 }
 
@@ -60,8 +65,8 @@ export function arrange(deck, layout) {
  * A row of tiles as the player arranged it: `tiles` maps each id to its tile. At most 6 a row,
  * spread evenly over the rows; the tiles of a shorter last row grow to fill it.
  */
-export function ArrangedDeck({ deck, layout, tiles }) {
-  const shown = arrange(deck, layout).filter((t) => t.shown && tiles[t.id]);
+export function ArrangedDeck({ deck, layout, tiles, shortcuts }) {
+  const shown = arrange(deck, layout, shortcuts).filter((t) => t.shown && tiles[t.id]);
   if (!shown.length) return null;
   const rows = Math.ceil(shown.length / 6);
   return html`<${Deck} columns=${Math.ceil(shown.length / rows)}>${shown.map((t) => tiles[t.id])}<//>`;

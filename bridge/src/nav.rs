@@ -12,7 +12,10 @@
 //! The same inputs give the view reset button: the game offers no action for it, so the bridge
 //! presses the player's shortcut (F4 + numpad * by default), once per tap.
 //!
-//! The list and the settings are kept in `staros-nav.json` next to the executable.
+//! The player can also add their own shortcuts (a name and keys): each is a tile that presses its keys
+//! once per tap, short or held a second. Keyboard only, so never the mouse buttons.
+//!
+//! The lists and the settings are kept in `staros-nav.json` next to the executable.
 
 use std::{
     path::PathBuf,
@@ -32,6 +35,9 @@ pub const NAV_FILE: &str = "staros-nav.json";
 const MAX_DESTINATIONS: usize = 48;
 const MAX_NAME: usize = 48;
 const MAX_QUERY: usize = 64;
+const MAX_SHORTCUTS: usize = 24;
+/// How long a « long » shortcut holds its key: the game's holds need a little under a second.
+const LONG_PRESS_MS: u64 = 1000;
 /// Star Citizen's default view reset: hold F4, tap numpad *.
 pub const DEFAULT_VIEW_KEY: &str = "F4+*";
 
@@ -58,6 +64,20 @@ impl Destination {
     pub fn search_text(&self) -> &str {
         if self.query.trim().is_empty() { self.name.trim() } else { self.query.trim() }
     }
+}
+
+/// A shortcut the player added: a tile of the app that presses these keys.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Shortcut {
+    /// Also the id of its tile (see layout.rs); chosen by the web app.
+    pub id: String,
+    pub name: String,
+    /// Keys joined by "+", as in the other settings ("LALT+F5").
+    pub key: String,
+    /// Held for a second instead of tapped.
+    #[serde(default)]
+    pub long: bool,
 }
 
 /// A point in the game window, as fractions of its client area (0..1).
@@ -112,6 +132,7 @@ impl Default for MacroSettings {
 #[serde(default, rename_all = "camelCase")]
 pub struct NavFile {
     pub destinations: Vec<Destination>,
+    pub shortcuts: Vec<Shortcut>,
     #[serde(rename = "macro")]
     pub settings: MacroSettings,
 }
@@ -141,6 +162,7 @@ impl Default for NavFile {
                     folder: false,
                 })
                 .collect(),
+            shortcuts: Vec::new(),
             settings: MacroSettings::default(),
         }
     }
@@ -221,7 +243,37 @@ pub fn validate(list: Vec<DestinationIn>) -> Result<Vec<Destination>, String> {
     Ok(out)
 }
 
+/// Checks the player's shortcuts from the web app.
+pub fn validate_shortcuts(list: Vec<Shortcut>) -> Result<Vec<Shortcut>, String> {
+    if list.len() > MAX_SHORTCUTS {
+        return Err(format!("{MAX_SHORTCUTS} raccourcis au maximum"));
+    }
+    let mut taken = std::collections::HashSet::new();
+    list.into_iter()
+        .map(|item| {
+            if !is_id(&item.id) || !taken.insert(item.id.clone()) {
+                return Err("Identifiant de raccourci invalide".to_owned());
+            }
+            let name = clean(&item.name, MAX_NAME)?;
+            if name.is_empty() {
+                return Err("Donne un nom au raccourci".into());
+            }
+            let keys = chord(&item.key).ok_or_else(|| format!("Raccourci inconnu : « {} »", item.key))?;
+            if leaves_the_game(&keys) {
+                return Err(format!("« {} » est réservé à Windows : il fermerait ou quitterait le jeu", item.key));
+            }
+            Ok(Shortcut { name, key: normalize_chord(&item.key), ..item })
+        })
+        .collect()
+}
+
 // MARK: - Keys
+
+/// Added to a character to stand for the key that bears it ("," or "ù"): which key that is depends on
+/// the game's keyboard layout, known only when pressing.
+const CHARACTER: u16 = 0x1000;
+/// The numpad's Enter: same virtual key as the main one, told apart by the "extended" flag.
+const NUM_ENTER: u16 = 0x010D;
 
 /// A Windows virtual-key code for a key name such as "F2", "M" or "5".
 pub fn virtual_key(name: &str) -> Option<u16> {
@@ -234,6 +286,17 @@ pub fn virtual_key(name: &str) -> Option<u16> {
         "ENTER" => Some(0x0D),
         "ESC" | "ESCAPE" => Some(0x1B),
         "SPACE" => Some(0x20),
+        "BACKSPACE" => Some(0x08),
+        "PGUP" => Some(0x21),
+        "PGDN" => Some(0x22),
+        "END" => Some(0x23),
+        "HOME" => Some(0x24),
+        "LEFT" => Some(0x25),
+        "UP" => Some(0x26),
+        "RIGHT" => Some(0x27),
+        "DOWN" => Some(0x28),
+        "INS" => Some(0x2D),
+        "DEL" => Some(0x2E),
         // Modifiers, left and right ("ALT" alone is the left one, as in the game's "Alt Gauche").
         "LALT" | "ALT" => Some(0xA4),
         "RALT" | "ALTGR" => Some(0xA5),
@@ -243,6 +306,8 @@ pub fn virtual_key(name: &str) -> Option<u16> {
         "RSHIFT" => Some(0xA1),
         // Numpad keys. "*" alone is the numpad's: the main keyboard has none on most layouts.
         "*" | "NUM*" | "MULTIPLY" => Some(0x6A),
+        "NUMPLUS" => Some(0x6B), // "+" separates the keys
+        "NUMENTER" => Some(NUM_ENTER),
         "NUM-" | "SUBTRACT" => Some(0x6D),
         "NUM." | "DECIMAL" => Some(0x6E),
         "NUM/" | "DIVIDE" => Some(0x6F),
@@ -253,6 +318,9 @@ pub fn virtual_key(name: &str) -> Option<u16> {
             let mut chars = name.chars();
             match (chars.next(), chars.next()) {
                 (Some(c), None) if c.is_ascii_alphanumeric() => Some(c as u16),
+                (Some(c), None) if !c.is_control() && !c.is_whitespace() && (c as u32) < u32::from(CHARACTER) => {
+                    Some(CHARACTER + c as u16)
+                }
                 _ => None,
             }
         }
@@ -284,6 +352,12 @@ pub fn chord(name: &str) -> Option<Vec<u16>> {
     Some(mods)
 }
 
+/// Whether Windows takes these keys for itself and closes or leaves the game: Alt+F4, Alt+Tab, Ctrl+Esc…
+fn leaves_the_game(keys: &[u16]) -> bool {
+    let has = |list: &[u16]| keys.iter().any(|k| list.contains(k));
+    (has(&[0xA4, 0xA5]) && has(&[0x73, 0x09, 0x1B, 0x20])) || (has(&[0xA2, 0xA3]) && has(&[0x1B]))
+}
+
 /// The step that presses a shortcut, or None if it isn't one.
 pub fn chord_step(name: &str) -> Option<Step> {
     chord(name).map(Step::Chord)
@@ -313,6 +387,8 @@ pub fn normalize_chord(name: &str) -> String {
 pub enum Step {
     /// Holds every key but the last, taps the last, then lets go (F4 + *).
     Chord(Vec<u16>),
+    /// The same, the last key held this long (ms).
+    Hold(Vec<u16>, u64),
     Click(Point),
     /// Ctrl+A, so the new search replaces any old text.
     SelectAll,
@@ -464,6 +540,7 @@ impl Nav {
             "type": "nav",
             "data": {
                 "destinations": data.destinations,
+                "shortcuts": data.shortcuts,
                 "settings": {
                     "openKey": data.settings.open_key,
                     "routeKey": data.settings.route_key,
@@ -495,6 +572,13 @@ impl Nav {
 
     pub fn save_destinations(&self, list: Vec<DestinationIn>) -> TriggerReply {
         match validate(list).and_then(|list| self.change(|d| d.destinations = list)) {
+            Ok(()) => TriggerReply::new("ok", ""),
+            Err(message) => TriggerReply::new("notAllowed", message),
+        }
+    }
+
+    pub fn save_shortcuts(&self, list: Vec<Shortcut>) -> TriggerReply {
+        match validate_shortcuts(list).and_then(|list| self.change(|d| d.shortcuts = list)) {
             Ok(()) => TriggerReply::new("ok", ""),
             Err(message) => TriggerReply::new("notAllowed", message),
         }
@@ -597,27 +681,38 @@ impl Nav {
 
     /// Presses the view reset shortcut in the game, once.
     pub async fn view_reset(self: &Arc<Self>) -> TriggerReply {
-        let (keys, title, shortcut) = {
-            let data = self.data.lock().unwrap();
-            let s = &data.settings;
-            match chord(&s.view_key) {
-                Some(keys) => (keys, s.window_title.clone(), s.view_key.clone()),
-                None => return TriggerReply::new("notAllowed", format!("Raccourci inconnu : « {} »", s.view_key)),
-            }
+        let key = self.data.lock().unwrap().settings.view_key.clone();
+        self.press_once(&key, false, "Vue réinitialisée").await
+    }
+
+    /// Presses one of the player's own shortcuts, once.
+    pub async fn shortcut(self: &Arc<Self>, id: &str) -> TriggerReply {
+        let found = self.data.lock().unwrap().shortcuts.iter().find(|s| s.id == id).cloned();
+        match found {
+            Some(s) => self.press_once(&s.key, s.long, "").await,
+            None => TriggerReply::new("notAllowed", "Raccourci supprimé"),
+        }
+    }
+
+    /// Presses a shortcut in the game, once; `done` is what to tell the player.
+    async fn press_once(self: &Arc<Self>, shortcut: &str, long: bool, done: &str) -> TriggerReply {
+        let title = self.data.lock().unwrap().settings.window_title.clone();
+        let Some(keys) = chord(shortcut) else {
+            return TriggerReply::new("notAllowed", format!("Raccourci inconnu : « {shortcut} »"));
         };
         if self.running.swap(true, Ordering::SeqCst) {
             return TriggerReply::new("rateLimited", "Une macro est déjà en cours");
         }
         let driver = self.driver;
-        let steps = [Step::Chord(keys)];
+        let steps = [if long { Step::Hold(keys, LONG_PRESS_MS) } else { Step::Chord(keys) }];
         let result = tokio::task::spawn_blocking(move || driver.run(&steps, &title))
             .await
             .unwrap_or_else(|e| Err(e.to_string()));
         self.running.store(false, Ordering::SeqCst);
         match result {
             Ok(()) => {
-                tracing::info!(%shortcut, "vue réinitialisée");
-                TriggerReply::new("ok", "Vue réinitialisée")
+                tracing::info!(shortcut, long, "raccourci pressé");
+                TriggerReply::new("ok", done)
             }
             Err(message) => TriggerReply::new("failed", message),
         }
@@ -748,7 +843,7 @@ mod system {
         },
     };
 
-    use super::{Point, Step};
+    use super::{Point, Step, CHARACTER, NUM_ENTER};
 
     /// The foreground window, if its title starts with `title`.
     fn game_window(title: &str) -> Result<HWND, String> {
@@ -820,23 +915,40 @@ mod system {
         unsafe { GetKeyboardLayout(GetWindowThreadProcessId(hwnd, std::ptr::null_mut())) }
     }
 
+    /// Finds the key bearing a character on the game's keyboard; the others stay as they are.
+    fn resolve(key: u16, layout: HKL) -> Result<u16, String> {
+        if key < CHARACTER {
+            return Ok(key);
+        }
+        let c = char::from_u32(u32::from(key - CHARACTER)).unwrap_or('?');
+        match unsafe { VkKeyScanExW(key - CHARACTER, layout) } {
+            -1 => Err(format!("La touche « {c} » n'existe pas sur le clavier utilisé par le jeu")),
+            found => Ok((found & 0xFF) as u16),
+        }
+    }
+
     /// Scan code of a virtual key in the game's keyboard layout (AZERTY included).
     fn scan(vk: u16, layout: HKL) -> u16 {
+        let vk = if vk == NUM_ENTER { 0x0D } else { vk };
         unsafe { MapVirtualKeyExW(u32::from(vk), MAPVK_VK_TO_VSC, layout) as u16 }
     }
 
     /// Games read scan codes, so keys go as physical presses with a short hold.
-    /// A key by its scan code; right Alt/Ctrl and the numpad's / are "extended" keys, which share
-    /// their scan code with the left (or main keyboard) one.
+    /// A key by its scan code; right Alt/Ctrl, the arrows and the keys above them, the numpad's / and Enter
+    /// are "extended" keys, which share their scan code with another one.
     fn key_event(vk: u16, up: bool, layout: HKL) -> INPUT {
         let mut input = key_input(scan(vk, layout), false, up);
-        if matches!(vk, 0xA3 | 0xA5 | 0x6F) {
+        if matches!(vk, 0xA3 | 0xA5 | 0x6F | 0x21..=0x28 | 0x2D | 0x2E | NUM_ENTER) {
             unsafe { input.Anonymous.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY };
         }
         input
     }
 
     fn press(vk: u16, modifiers: &[u16], layout: HKL) -> Result<(), String> {
+        hold(vk, modifiers, 40, layout)
+    }
+
+    fn hold(vk: u16, modifiers: &[u16], ms: u64, layout: HKL) -> Result<(), String> {
         for m in modifiers {
             send(&[key_event(*m, false, layout)])?;
         }
@@ -845,7 +957,7 @@ mod system {
             sleep(Duration::from_millis(30));
         }
         send(&[key_event(vk, false, layout)])?;
-        sleep(Duration::from_millis(40));
+        sleep(Duration::from_millis(ms));
         send(&[key_event(vk, true, layout)])?;
         for m in modifiers.iter().rev() {
             send(&[key_event(*m, true, layout)])?;
@@ -926,16 +1038,20 @@ mod system {
         send(&[mouse_input(MOUSEEVENTF_LEFTUP)])
     }
 
+    fn chord(keys: &[u16], ms: u64, layout: HKL) -> Result<(), String> {
+        let keys = keys.iter().map(|&k| resolve(k, layout)).collect::<Result<Vec<_>, _>>()?;
+        let (last, held) = keys.split_last().ok_or("Raccourci vide")?;
+        hold(*last, held, ms, layout)
+    }
+
     pub fn run(steps: &[Step], title: &str) -> Result<(), String> {
         for step in steps {
             // Stop at once if the player switched to another window.
             let hwnd = game_window(title).map_err(|e| format!("Macro interrompue : {e}"))?;
             let layout = game_layout(hwnd);
             match step {
-                Step::Chord(keys) => {
-                    let (last, held) = keys.split_last().ok_or("Raccourci vide")?;
-                    press(*last, held, layout)?
-                }
+                Step::Chord(keys) => chord(keys, 40, layout)?,
+                Step::Hold(keys, ms) => chord(keys, *ms, layout)?,
                 Step::Click(p) => click(hwnd, *p)?,
                 Step::SelectAll => press(u16::from(b'A'), &[VK_CONTROL], layout)?,
                 Step::Type(text) => type_text(text, layout)?,
@@ -1018,6 +1134,29 @@ mod tests {
         assert!(validate(vec![input(None, &"x".repeat(80))]).is_err());
         assert!(validate((0..60).map(|i| input(None, &format!("D{i}"))).collect()).is_err());
         assert!(validate(vec![input(Some("../x"), "A")]).unwrap()[0].id.starts_with('d'));
+    }
+
+    #[tokio::test]
+    async fn the_players_shortcuts() {
+        let key = |id: &str, name: &str, key: &str| Shortcut { id: id.into(), name: name.into(), key: key.into(), long: false };
+        let ok = validate_shortcuts(vec![key("k1", " Scan ", "tab"), key("k2", "Freins", "x + lalt"), key("k3", "Virgule", ",")]).unwrap();
+        assert_eq!(ok.iter().map(|s| s.key.as_str()).collect::<Vec<_>>(), ["TAB", "LALT+X", ","]);
+        assert_eq!(ok[0].name, "Scan");
+        for bad in ["", "LALT", "nope", "F4+LALT", "ALT+TAB", "CTRL+ESC", "A+B+C+D"] {
+            assert!(validate_shortcuts(vec![key("k1", "X", bad)]).is_err(), "{bad}");
+        }
+        assert!(validate_shortcuts(vec![key("k1", " ", "A")]).is_err(), "no name");
+        assert!(validate_shortcuts(vec![key("k1", "A", "A"), key("k1", "B", "B")]).is_err(), "same id");
+        assert!(validate_shortcuts((0..30).map(|i| key(&format!("k{i}"), "X", "A")).collect()).is_err());
+
+        let path = std::env::temp_dir().join(format!("staros-shortcuts-{}.json", std::process::id()));
+        std::fs::remove_file(&path).ok();
+        let nav = Nav::load(path.clone(), Driver::Simulated);
+        assert_eq!(nav.save_shortcuts(ok.clone()).outcome, "ok");
+        assert_eq!(nav.shortcut("k2").await.outcome, "ok");
+        assert_eq!(nav.shortcut("k9").await.outcome, "notAllowed");
+        assert_eq!(Nav::load(path.clone(), Driver::Simulated).data.lock().unwrap().shortcuts, ok, "kept between runs");
+        std::fs::remove_file(path).ok();
     }
 
     #[test]

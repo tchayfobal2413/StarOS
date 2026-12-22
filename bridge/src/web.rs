@@ -14,6 +14,8 @@
 //!   {"type":"navSave","id":n,"destinations":[{id?,name,query}]},
 //!   {"type":"navSettings","id":n,"openKey":"F2","routeKey":"R","closeAfter":bool,"slowness":1.0,"viewKey"?:"F4+*"},
 //!   {"type":"viewReset","id":n} (presses the view reset shortcut in the game),
+//!   {"type":"shortcutsSave","id":n,"shortcuts":[{id,name,key,long}]} (the player's own shortcuts),
+//!   {"type":"shortcut","id":n,"shortcut":"k1"} (presses one, once),
 //!   {"type":"navCalibrate","id":n,"point":"search"|"result"},
 //!   {"type":"navGoPlace","id":n,"node":"st4"} (a catalog place), {"type":"catalogRefresh","id":n};
 //!   Anti-AFK: {"type":"afkStart","id":n,"minutes":30}, {"type":"afkStop","id":n};
@@ -58,7 +60,7 @@ use crate::{
     layout::{Layout, Layouts},
     power::{Model as PowerModel, Power, Settings as PowerSettings},
     hub::{Command, Hub, TriggerReply},
-    nav::{DestinationIn, Nav},
+    nav::{DestinationIn, Nav, Shortcut},
 };
 
 #[derive(Embed)]
@@ -232,6 +234,8 @@ enum Incoming {
         view_key: Option<String>,
     },
     ViewReset { id: u64 },
+    ShortcutsSave { id: u64, shortcuts: Vec<Shortcut> },
+    Shortcut { id: u64, shortcut: String },
     NavCalibrate { id: u64, point: String },
     NavGoPlace { id: u64, node: String },
     CatalogRefresh { id: u64 },
@@ -461,6 +465,8 @@ async fn handle(
                     }
                     Incoming::NavCalibrate { id, point } => (id, nav.calibrate(&point).await),
                     Incoming::ViewReset { id } => (id, nav.view_reset().await),
+                    Incoming::ShortcutsSave { id, shortcuts } => (id, nav.save_shortcuts(shortcuts)),
+                    Incoming::Shortcut { id, shortcut } => (id, nav.shortcut(&shortcut).await),
                     Incoming::NavGoPlace { id, node } => match catalog.find(&node) {
                         Some(place) => (id, nav.go_to(&place.name, place.query()).await),
                         None => (id, TriggerReply::new("notAllowed", "Lieu absent du catalogue")),

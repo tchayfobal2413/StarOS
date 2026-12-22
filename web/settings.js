@@ -8,8 +8,9 @@ import htm from 'htm';
 import { Icon } from './icons.js';
 import { SPEEDS, POINTS, FavoritesSettings, SetupWizard } from './nav.js';
 import { POWER_SYSTEMS, MODELS, ShipLayout, Stepper, savePower } from './power.js';
-import { KeyField } from './keys.js';
-import { DECK_NAMES, arrange } from './tiles.js';
+import { KeyField, keyLabel } from './keys.js';
+import { ShortcutEditor, ShortcutList } from './shortcuts.js';
+import { DECK_NAMES, SHORTCUT_DECKS, arrange } from './tiles.js';
 import { autoNav } from './trip.js';
 
 const html = htm.bind(h);
@@ -29,7 +30,7 @@ const SECTIONS = [
   ['display', 'Affichage', 'ship', () => 'Tuiles et leur ordre'],
   ['nav', 'Navigation', 'nav', ({ nav }) => (nav.driver === 'unavailable' ? 'Indisponible ici' : ready(nav) ? 'Prête' : 'À configurer')],
   ['power', 'Énergie', 'power', ({ power }) => { const n = Object.keys(power?.settings?.ships ?? {}).length; return n ? `${n} vaisseau${n > 1 ? 'x' : ''}` : 'Aucun vaisseau configuré'; }],
-  ['keys', 'Touches du jeu', 'gimbal', () => 'Raccourcis pressés sur le PC'],
+  ['keys', 'Touches du jeu', 'gimbal', ({ nav }) => { const n = nav.shortcuts?.length ?? 0; return n ? `${n} raccourci${n > 1 ? 's' : ''} à toi` : 'Raccourcis pressés sur le PC'; }],
   ['afk', 'Anti-AFK', 'person', ({ nav }) => (nav.afk?.until ? 'Actif' : 'Arrêté')],
   ['about', 'À propos', 'view', ({ app }) => (app?.update ? `Version ${app.update} disponible` : `Version ${app?.version ?? '—'}`)],
 ];
@@ -114,7 +115,8 @@ function NavSettings({ connection, state: { nav } }) {
     ${wizard && html`<${SetupWizard} nav=${nav} connection=${connection} onClose=${() => setWizard(false)} />`}`;
 }
 
-function KeySettings({ connection, state: { nav, power } }) {
+function KeySettings({ connection, state }) {
+  const { nav, power } = state;
   const s = nav.settings, p = power?.settings ?? null;
   const setPower = powerSaver(connection, p);
   const setKey = (list, i) => (v) => { const keys = [...p[list]]; keys[i] = v; setPower({ [list]: keys }); };
@@ -137,6 +139,9 @@ function KeySettings({ connection, state: { nav, power } }) {
           </div>
           <${KeyField} label="Réinitialiser" value=${p.resetKey} onSave=${(v) => setPower({ resetKey: v })} />
         <//>`}
+      <${Card} wide title="Mes raccourcis" note="N'importe quel raccourci clavier du jeu, en tuile sur la page Vol, à pied, ou les deux. Un appui sur la tuile = un appui sur les touches.">
+        <${ShortcutList} connection=${connection} state=${state} />
+      <//>
     </div>`;
 }
 
@@ -165,9 +170,11 @@ function About({ state: { app } }) {
  * Which tiles each row shows, and in what order. Saved on the PC (same for every iPad and every
  * ship); hiding a tile only changes the screen, it never presses a key.
  */
-function TileSettings({ connection, state: { layout } }) {
+function TileSettings({ connection, state: { layout, nav } }) {
   const [deck, setDeck] = useState('ship');
-  const tiles = arrange(deck, layout);
+  const [adding, setAdding] = useState(false);
+  const tiles = arrange(deck, layout, nav.shortcuts);
+  const canAdd = SHORTCUT_DECKS.some(([id]) => id === deck);
   const save = (list) => connection.request('layoutSave',
     { layout: { [deck]: list.map(({ id, shown }) => ({ id, shown })) } }, 'Tuiles enregistrées');
   const move = (i, by) => {
@@ -193,13 +200,15 @@ function TileSettings({ connection, state: { layout } }) {
           <li key=${t.id} class="set-item ${t.shown ? '' : 'hidden'}">
             <button class="mode" aria-label=${`Monter ${t.name}`} disabled=${i === 0} onClick=${() => move(i, -1)}>↑</button>
             <button class="mode" aria-label=${`Descendre ${t.name}`} disabled=${i === tiles.length - 1} onClick=${() => move(i, 1)}>↓</button>
-            <${Switch} label=${t.name} on=${t.shown} disabled=${t.shown && visible.length === 1} onChange=${() => toggle(i)} />
+            <${Switch} label=${t.name} hint=${t.keys && `Raccourci : ${keyLabel(t.keys)}`} on=${t.shown} disabled=${t.shown && visible.length === 1} onChange=${() => toggle(i)} />
           </li>`)}
       </ol>
+      ${canAdd && html`<button class="mode" onClick=${() => setAdding(true)}>Ajouter un raccourci clavier</button>`}
       <button class="mode" disabled=${!layout?.[deck]} onClick=${() => connection.request('layoutSave', { layout: { [deck]: [] } }, 'Tuiles par défaut')}>
         Rétablir l'ordre par défaut
       </button>
-    <//>`;
+    <//>
+    ${adding && html`<${ShortcutEditor} shortcut=${{}} deck=${deck} connection=${connection} nav=${nav} layout=${layout} onClose=${() => setAdding(false)} />`}`;
 }
 
 /** How the power estimate follows the keys: base level, pause, defaults and each configured ship. */

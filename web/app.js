@@ -20,6 +20,7 @@ import { HathorView, HathorPanel, HathorButton, HathorAlert, useHathorAlert } fr
 import { PowerView, PowerContext, PowerDeck, PowerShipSetup } from './power.js';
 import { SettingsPage } from './settings.js';
 import { sweep, wave, centerOf, useTween, installTapFx } from './fx.js';
+import { shortcutTiles } from './shortcuts.js';
 import { Tile, ArrangedDeck, Context, Line, Segments } from './tiles.js';
 
 const html = htm.bind(h);
@@ -79,9 +80,9 @@ function App() {
     : page === 'power' ? html`<${PowerView} key="power" connection=${connection} power=${state.power} nav=${state.nav} />`
     : html`<${Viewport} key="ship" state=${state} vehicle=${vehicle} />`;
   const deck = hathorOpen || settingsOpen ? null
-    : person ? html`<${CharacterDeck} key="foot" state=${state} onTrigger=${trigger} onViewReset=${reset} />`
+    : person ? html`<${CharacterDeck} key="foot" state=${state} connection=${connection} onTrigger=${trigger} onViewReset=${reset} />`
     : page === 'power' ? html`<${PowerDeck} key="power" connection=${connection} power=${state.power} nav=${state.nav} layout=${state.layout} />`
-    : page === 'ship' ? html`<${ShipDeck} key="ship" vehicle=${vehicle} actions=${actions} layout=${state.layout} onViewReset=${reset} />`
+    : page === 'ship' ? html`<${ShipDeck} key="ship" vehicle=${vehicle} actions=${actions} layout=${state.layout} nav=${state.nav} onViewReset=${reset} />`
     : null;
   // Right: the context column. Each gets its own key, so it opens scrolled to the top.
   const right = settingsOpen ? null // they take the whole width
@@ -188,7 +189,7 @@ function Percent({ value }) {
 }
 
 /** Tiles of the Vol page: power, then the ship's controls. One action per tap. */
-function ShipDeck({ vehicle: v, actions, layout, onViewReset }) {
+function ShipDeck({ vehicle: v, actions, layout, nav, onViewReset }) {
   const power = v?.power;
   const master = power ? power.powerplants : null;
   const masterAction = master == null ? null : A.masterAction(!master, actions);
@@ -208,6 +209,7 @@ function ShipDeck({ vehicle: v, actions, layout, onViewReset }) {
                      onPress=${() => connection.trigger(A.resolve(g, !on, actions))} />`];
   }));
   const tiles = {
+    ...shortcutTiles(connection, nav),
     master: html`<${Tile} key="master" label="Alimentation" value=${master ? 'Tout éteindre' : 'Allumer'} on=${!!master}
       primary=${master === false && !!masterAction} enabled=${!!masterAction} onPress=${() => connection.trigger(masterAction)} />`,
     ...groups,
@@ -225,7 +227,7 @@ function ShipDeck({ vehicle: v, actions, layout, onViewReset }) {
     lights: html`<${Tile} key="lights" label=${lights ? 'Lumières allumées' : 'Lumières éteintes'} value=${lights ? 'Éteindre' : 'Allumer'} on=${!!lights}
       enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />`,
   };
-  return html`<${ArrangedDeck} deck="ship" layout=${layout} tiles=${tiles} />`;
+  return html`<${ArrangedDeck} deck="ship" layout=${layout} tiles=${tiles} shortcuts=${nav?.shortcuts} />`;
 }
 
 function CodeScreen() {
