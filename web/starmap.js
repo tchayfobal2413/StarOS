@@ -794,6 +794,7 @@ export class StarMap {
   add(node, { pos, kind = node.kind, label = node.name, sub = '', radius = 0, surface = null, pick = null, action = 'select', ghost = false, orbits = false, spin = null }) {
     const el = document.createElement('button');
     el.className = `sm-mark k-${kind}${ghost ? ' ghost' : ''}`;
+    if (node?.detail === 'Hathor') el.dataset.hathor = '';
     el.innerHTML = '<i class="sm-dot"></i><span class="lbl"><b></b><small></small></span>';
     el.querySelector('b').textContent = label;
     el.querySelector('small').textContent = sub;

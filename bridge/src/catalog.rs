@@ -213,6 +213,34 @@ pub fn build(lists: &HashMap<&str, Vec<Value>>, updated_at: u64) -> Catalog {
     Catalog { source: "UEX".into(), updated_at, nodes }
 }
 
+// MARK: - Hathor sites
+
+/// The Hathor laser sites (since Alpha 4.1): site, moon. Each has an orbital laser platform (OLP) and three
+/// alignment facilities (PAF) on the ground. From https://starcitizen.tools/Hathor_Group.
+const HATHOR_SITES: [(&str, &str); 4] = [("Attritus", "Daymar"), ("Lamina", "Daymar"), ("Ruptura", "Aberdeen"), ("Vivere", "Aberdeen")];
+
+fn words(name: &str) -> HashSet<String> {
+    name.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(Into::into).collect()
+}
+
+/// UEX doesn't list every Hathor site: adds those missing, and puts the others under their moon.
+fn complete(catalog: &mut Catalog) {
+    for (site, moon) in HATHOR_SITES {
+        let Some(parent) = catalog.nodes.iter().find(|n| n.kind == "moon" && n.name == moon).map(|n| n.id.clone()) else { continue };
+        for (part, kind) in [("PAF-I", "outpost"), ("PAF-II", "outpost"), ("PAF-III", "outpost"), ("OLP", "station")] {
+            let name = format!("{site} {part}");
+            let wanted = words(&name);
+            let index = catalog.nodes.iter().position(|n| wanted.is_subset(&words(&n.name))).unwrap_or_else(|| {
+                let id = format!("hx-{}", name.to_lowercase().replace(' ', "-"));
+                catalog.nodes.push(Node { id, name, ..Node::default() });
+                catalog.nodes.len() - 1
+            });
+            let node = &mut catalog.nodes[index];
+            (node.kind, node.parent, node.detail) = (kind.into(), Some(parent.clone()), "Hathor".into());
+        }
+    }
+}
+
 // MARK: - Download
 
 async fn fetch_list(client: &reqwest::Client, base: &str, endpoint: &str) -> Result<Vec<Value>, String> {
@@ -283,10 +311,11 @@ pub struct Store {
 impl Store {
     /// Loads the copy saved by an earlier run, if any.
     pub fn load(path: PathBuf) -> Arc<Self> {
-        let catalog: Catalog = std::fs::read_to_string(&path)
+        let mut catalog: Catalog = std::fs::read_to_string(&path)
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
+        complete(&mut catalog); // saved by an earlier version
         let store = Arc::new(Self {
             path,
             json: RwLock::new(Arc::from(serde_json::to_string(&catalog).unwrap_or_default())),
@@ -333,7 +362,8 @@ impl Store {
         self.status.send_replace(Arc::from(message.to_string()));
     }
 
-    fn set(&self, catalog: Catalog) {
+    fn set(&self, mut catalog: Catalog) {
+        complete(&mut catalog);
         let json = serde_json::to_string(&catalog).unwrap_or_default();
         if let Err(error) = std::fs::write(&self.path, &json) {
             tracing::warn!(%error, "impossible d'enregistrer {}", self.path.display());
@@ -443,6 +473,23 @@ mod tests {
         let gate = catalog.find("st11").unwrap();
         assert_eq!((gate.gateway.as_str(), gate.detail.as_str(), gate.parent.as_deref()), ("Pyro", "Portail", Some("s68")));
         assert_eq!(catalog.updated_at, 42);
+    }
+
+    #[test]
+    fn hathor_sites_are_on_their_moon() {
+        let mut lists = sample();
+        // One that UEX has, under the planet instead of the moon, and written its own way.
+        lists.get_mut("poi").unwrap().push(place(50, "PAF-II Ruptura", 68, 116, 0));
+        let mut catalog = build(&lists, 1);
+        complete(&mut catalog);
+        let sites = |c: &Catalog| c.nodes.iter().filter(|n| n.detail == "Hathor").map(|n| (n.id.clone(), n.parent.clone(), n.kind.clone())).collect::<Vec<_>>();
+        let found = sites(&catalog);
+        assert_eq!(found.len(), 8, "Aberdeen's two sites; Daymar isn't in this catalog");
+        assert!(found.iter().all(|(_, parent, _)| parent.as_deref() == Some("m1")));
+        assert!(found.contains(&("i50".into(), Some("m1".into()), "outpost".into())), "not twice");
+        assert!(found.contains(&("hx-ruptura-olp".into(), Some("m1".into()), "station".into())));
+        complete(&mut catalog);
+        assert_eq!(sites(&catalog), found, "same again");
     }
 
     #[test]

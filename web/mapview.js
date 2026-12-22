@@ -76,7 +76,8 @@ export function StarMapView({ state, connection }) {
   const about = viewNode && viewNode.kind !== 'system' ? lookOf(viewNode).about : null;
   const trail = viewNode ? catalog.path(viewNode.id) : [];
   const up = () => focus.open(viewNode?.parent ?? null);
-  const node = picked ? catalog?.byId.get(picked) : null;
+  // Inside a planet or a moon with nothing picked, the card is about that world: a route can go there too.
+  const node = picked ? catalog?.byId.get(picked) : !watching && viewNode && viewNode.kind !== 'system' ? viewNode : null;
   const show = (n) => {
     const already = n.id === picked || (!selected && n.id === path);
     if (already && !watching) map.current?.recenter(); // the view may have been moved away since
@@ -109,7 +110,7 @@ export function StarMapView({ state, connection }) {
       </div>
       <div class="sm-bottom">
         <div class="sm-above">
-          ${node && html`<${PlaceCard} catalog=${catalog} node=${node} tools=${tools} nav=${nav} here=${node.id === here} dest=${node.id === dest} />`}
+          ${node && html`<${PlaceCard} catalog=${catalog} node=${node} tools=${tools} nav=${nav} here=${node.id === here} dest=${node.id === dest} world=${!picked} />`}
           <div class="sm-notes">
             ${nav?.running && html`<p class="sm-note running">Macro en cours : ne touche ni la souris ni le clavier du PC.</p>`}
             ${nav?.driver === 'unavailable' && html`<p class="sm-note">Tracer une route demande que le relais tourne sur le PC Windows du jeu.</p>`}
@@ -131,7 +132,7 @@ export function StarMapView({ state, connection }) {
 }
 
 /** The place picked: where it is, and what can be done with it. */
-function PlaceCard({ catalog, node, tools, nav, here, dest }) {
+function PlaceCard({ catalog, node, tools, nav, here, dest, world }) {
   const kind = KINDS[node.kind] ?? KINDS.poi;
   const where = catalog.path(node.id).slice(0, -1).reverse().map((n) => n.name).join(' · ');
   const favorite = tools.isFavorite(node);
@@ -144,7 +145,7 @@ function PlaceCard({ catalog, node, tools, nav, here, dest }) {
           <b>${node.name}</b>
           <small>${[node.detail || kind.label, node.lagrange && `Point de Lagrange L${node.lagrange}`, where].filter(Boolean).join(' · ')}</small>
         </div>
-        <button class="close" aria-label="Fermer" onClick=${() => focus.select(null)}>✕</button>
+        ${!world && html`<button class="close" aria-label="Fermer" onClick=${() => focus.select(null)}>✕</button>`}
       </div>
       ${(here || dest || node.alias) && html`
         <div class="sm-badges">
@@ -157,7 +158,7 @@ function PlaceCard({ catalog, node, tools, nav, here, dest }) {
           <button class="mode on" disabled=${!routeReady(nav)} onClick=${() => tools.goPlace(node)}>
             <${Icon} name="route" /> Tracer la route
           </button>`}
-        ${folder && html`<button class="mode" onClick=${() => focus.open(node.id)}>Ouvrir · ${catalog.below.get(node.id)}</button>`}
+        ${folder && !world && html`<button class="mode" onClick=${() => focus.open(node.id)}>Ouvrir · ${catalog.below.get(node.id)}</button>`}
         <button class="mode star ${favorite ? 'on-star' : ''}" aria-pressed=${favorite} onClick=${() => tools.toggleFavorite(node)}>
           <${Icon} name=${favorite ? 'star-on' : 'star'} /> ${favorite ? 'Favori' : 'Ajouter'}
         </button>

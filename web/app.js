@@ -61,9 +61,11 @@ function App() {
   const openPage = (id) => { setSettingsOpen(false); showHathor(false); choose(id); };
   // A jump starts: the map follows it (trip.js); this device may also open the Nav page by itself.
   useTripTracking(state, useCatalog(state.catalog), () => { if (autoNav.get() && !settingsOpen) openPage('nav'); });
+  // On foot the pages are the character and the Star Map.
+  const person = onFoot && page !== 'nav';
   const tone = hathorOpen ? 'hx' : onFoot ? 'foot' : vehicle?.masterMode === 'scm' ? 'scm' : 'nav';
   useTone(tone);
-  const screen = hathorOpen ? 'hathor' : settingsOpen ? 'settings' : onFoot ? 'foot' : page;
+  const screen = hathorOpen ? 'hathor' : settingsOpen ? 'settings' : person ? 'foot' : page;
   useSweep(screen);
   if (state.link === 'needCode') return html`<${CodeScreen} />`;
   const actions = state.actions;
@@ -72,12 +74,12 @@ function App() {
   // Left: the big view of the screen. Below it, the screen's action tiles.
   const left = settingsOpen ? html`<${SettingsPage} key="settings" connection=${connection} state=${state} onClose=${toggleSettings} />`
     : hathorOpen ? html`<${HathorView} key="hathor" hathor=${state.hathor} />`
-    : onFoot ? html`<${CharacterViewport} key="foot" state=${state} />`
+    : person ? html`<${CharacterViewport} key="foot" state=${state} />`
     : page === 'nav' ? html`<${StarMapView} key="nav" state=${state} connection=${connection} />`
     : page === 'power' ? html`<${PowerView} key="power" connection=${connection} power=${state.power} nav=${state.nav} />`
     : html`<${Viewport} key="ship" state=${state} vehicle=${vehicle} />`;
   const deck = hathorOpen || settingsOpen ? null
-    : onFoot ? html`<${CharacterDeck} key="foot" state=${state} onTrigger=${trigger} onViewReset=${reset} />`
+    : person ? html`<${CharacterDeck} key="foot" state=${state} onTrigger=${trigger} onViewReset=${reset} />`
     : page === 'power' ? html`<${PowerDeck} key="power" connection=${connection} power=${state.power} nav=${state.nav} layout=${state.layout} />`
     : page === 'ship' ? html`<${ShipDeck} key="ship" vehicle=${vehicle} actions=${actions} layout=${state.layout} onViewReset=${reset} />`
     : null;
@@ -87,7 +89,7 @@ function App() {
       <${Context} key="hathor">
         <${HathorPanel} hathor=${state.hathor} connection=${connection} onClose=${toggleHathor} />
       <//>`
-    : onFoot ? html`<${CharacterContext} key="foot" state=${state} onTrigger=${trigger} />`
+    : person ? html`<${CharacterContext} key="foot" state=${state} onTrigger=${trigger} />`
     : page === 'power' ? html`<${PowerContext} key="power" connection=${connection} power=${state.power} nav=${state.nav} />`
     : page === 'nav' ? null // the map takes the whole width
     : html`<${ShipContext} key="ship" state=${state} vehicle=${vehicle} onPower=${() => choose('power')} />`;
@@ -110,6 +112,7 @@ function App() {
 const PAGE_KEY = 'staros.page';
 const HATHOR_KEY = 'staros.hathorOpen';
 const PAGES = [['ship', 'Vol', 'ship'], ['power', 'Énergie', 'power'], ['nav', 'Nav', 'nav']];
+const FOOT_PAGES = [['foot', 'Personnage'], ['nav', 'Nav']];
 
 /** The colour of the whole app follows the master mode; a ring spreads from the selector when it changes. */
 function useTone(tone) {
@@ -135,7 +138,8 @@ function useSweep(screen) {
 
 /** Bottom bar: the pages with a sliding marker, the ship's state in words, and the SCM / NAV selector. */
 function TabBar({ screen, onPage, vehicle, actions, onFoot }) {
-  const index = PAGES.findIndex(([id]) => id === screen);
+  const pages = onFoot ? FOOT_PAGES : PAGES;
+  const index = pages.findIndex(([id]) => id === screen);
   const v = vehicle;
   const facts = v ? [
     v.gear === 'deployed' || v.gear === 'deploying' ? 'Train sorti' : 'Train rentré',
@@ -143,20 +147,14 @@ function TabBar({ screen, onPage, vehicle, actions, onFoot }) {
   ].filter(Boolean) : [];
   return html`
     <footer class="tabbar">
-      ${onFoot ? html`
-        <nav class="tabs" role="tablist" style="--i: 0">
-          <button role="tab" aria-selected="true" class="on"><span>Personnage</span></button>
-          <span class="tab-marker"></span>
-        </nav>
-        <p class="tab-facts">Monte aux commandes d'un vaisseau pour passer en vue Vol</p>` : html`
-        <nav class="tabs" role="tablist" style=${`--i: ${index}`}>
-          ${PAGES.map(([id, label]) => html`
-            <button role="tab" aria-selected=${screen === id} class=${screen === id ? 'on' : ''} onClick=${() => onPage(id)}>
-              <span>${label}</span>
-            </button>`)}
-          <span class="tab-marker" hidden=${index < 0}></span>
-        </nav>
-        <p class="tab-facts">${facts.map((f) => html`<span>${f}</span>`)}</p>`}
+      <nav class="tabs ${onFoot ? 'two' : ''}" role="tablist" style=${`--i: ${index}`}>
+        ${pages.map(([id, label]) => html`
+          <button key=${id} role="tab" aria-selected=${screen === id} class=${screen === id ? 'on' : ''} onClick=${() => onPage(id === 'foot' ? 'ship' : id)}>
+            <span>${label}</span>
+          </button>`)}
+        <span class="tab-marker" hidden=${index < 0}></span>
+      </nav>
+      <p class="tab-facts">${onFoot ? "Monte aux commandes d'un vaisseau pour passer en vue Vol" : facts.map((f) => html`<span>${f}</span>`)}</p>
       ${vehicle && html`<${ModeSwitch} vehicle=${vehicle} actions=${actions} />`}
     </footer>`;
 }

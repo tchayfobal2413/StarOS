@@ -740,7 +740,7 @@ mod system {
                 INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
                 KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC,
                 MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT, VK_CAPITAL, VK_CONTROL, VK_MENU,
-                VK_SHIFT,
+                VK_SHIFT, VK_SUBTRACT,
             },
             WindowsAndMessaging::{
                 GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, SetCursorPos,
@@ -854,6 +854,11 @@ mod system {
     }
 
     fn type_char(c: char, layout: HKL) -> Result<(), String> {
+        // The numpad's minus is a dash on every keyboard, whatever Shift, Caps Lock or the layout: the main
+        // one is the 6 key on AZERTY, and came out as « 6 ».
+        if c == '-' {
+            return press(VK_SUBTRACT, &[], layout);
+        }
         let mut units = [0u16; 2];
         let encoded = c.encode_utf16(&mut units);
         if encoded.len() == 1 {
@@ -881,10 +886,16 @@ mod system {
         Ok(())
     }
 
+    /// Whether Caps Lock is on now. Windows keeps a copy of the keys for each thread, refreshed only by
+    /// window messages, which these worker threads never get: a new thread starts with the current state.
+    fn caps_lock() -> bool {
+        std::thread::spawn(|| unsafe { GetKeyState(i32::from(VK_CAPITAL)) } & 1 != 0).join().unwrap_or(false)
+    }
+
     /// Types the text with Caps Lock off, then puts it back as it was. With Caps Lock on, an AZERTY
     /// keyboard gives the digit row: "HDMS-Anderson" would come out as "HDMS6Anderson".
     fn type_text(text: &str, layout: HKL) -> Result<(), String> {
-        let caps = unsafe { GetKeyState(i32::from(VK_CAPITAL)) } & 1 != 0;
+        let caps = caps_lock();
         if caps {
             press(VK_CAPITAL, &[], layout)?;
             sleep(Duration::from_millis(40));

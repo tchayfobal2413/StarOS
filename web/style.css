@@ -559,6 +559,8 @@ kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border: 1px sol
 .sm-mark.close .sm-dot { visibility: hidden; }
 .sm-mark.k-city .sm-dot::before { border-radius: 50%; transform: none; border-color: var(--yellow); background: rgba(255, 204, 77, 0.35); width: 8px; height: 8px; }
 .sm-mark.k-outpost .sm-dot::before { transform: none; border-color: var(--green); background: rgba(61, 220, 132, 0.25); width: 6px; height: 6px; }
+.sm-mark[data-hathor] .sm-dot::before { transform: rotate(45deg); border-color: var(--amber); background: color-mix(in srgb, var(--amber) 35%, transparent); width: 8px; height: 8px; }
+.sm-mark[data-hathor] .lbl b { color: #ffd9a0; }
 .sm-mark.k-poi .sm-dot::before { border-radius: 50%; transform: none; border-color: #9fb0c6; background: none; width: 5px; height: 5px; }
 .sm-mark.k-poi .lbl b { font-size: 11px; font-weight: 500; color: #c9d3e0; }
 .sm-mark.k-gateway .sm-dot::before { border-radius: 50%; transform: none; width: 9px; height: 9px; background: none; border-width: 2px; }
@@ -1079,6 +1081,9 @@ aside.context { width: 380px; }
 .tabs button { justify-content: flex-start; font-weight: 400; color: #3f6a73; }
 .tab-facts { margin: 0 0 0 auto; display: flex; gap: 28px; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); }
 .modesw { margin-left: 8px; }
+
+.tabs.two { grid-template-columns: repeat(2, 150px); }
+.tabs.two .tab-marker { width: 150px; }
 
 /* Health in large over the character, vitals under it. */
 .vitals { display: flex; flex-direction: column; gap: 14px; width: min(320px, 60%); margin: 18px 0 6px; }
