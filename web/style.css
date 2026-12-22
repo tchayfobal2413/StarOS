@@ -635,6 +635,7 @@ div.sm-note { padding: 0; display: flex; pointer-events: auto; }
 .fav-tile span { min-width: 0; overflow-wrap: anywhere; }
 .fav-tile:active { background: color-mix(in srgb, var(--accent) 20%, #08121c); }
 .fav-tile:disabled { opacity: 0.4; }
+.fav-tile.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, #08121c); box-shadow: inset 0 2px 0 var(--accent); }
 .fav-tile.on { border-color: var(--purple); background: rgba(60, 40, 95, 0.88); }
 .fav-tile.on svg.icon { color: var(--purple); }
 .fav-empty { margin: 0; min-height: 40px; font-size: 13px; color: var(--muted); }
@@ -961,7 +962,7 @@ div.sm-note { padding: 0; display: flex; pointer-events: auto; }
   border-top: 1px solid var(--line);
   background: rgba(4, 8, 12, 0.85);
 }
-.tabs { position: relative; display: grid; grid-template-columns: repeat(3, 128px); align-self: stretch; }
+.tabs { position: relative; align-self: stretch; }
 .tabs button {
   all: unset; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px;
   font-size: 13px; font-weight: 500; letter-spacing: 0.22em; text-transform: uppercase; color: #46717b;
@@ -971,8 +972,7 @@ div.sm-note { padding: 0; display: flex; pointer-events: auto; }
 .tabs button.on { color: #effcff; }
 .tabs button.on svg.icon { color: var(--mode); filter: drop-shadow(0 0 6px var(--mode)); }
 .tab-marker {
-  position: absolute; top: -1px; left: 0; width: 128px; height: 2px; background: var(--mode); box-shadow: 0 0 12px var(--mode);
-  transform: translateX(calc(var(--i, 0) * 100%)); transition: transform 0.45s cubic-bezier(.5, 0, .2, 1);
+  position: absolute; top: -1px; left: 0; height: 2px; background: var(--mode); box-shadow: 0 0 12px var(--mode);
 }
 .tabbar > .tone-tag { margin-right: auto; }
 .modesw {
@@ -992,8 +992,6 @@ div.sm-note { padding: 0; display: flex; pointer-events: auto; }
 .modesw.scm span:first-of-type, .modesw.nav span:last-of-type { color: #041016; font-weight: 700; }
 .modesw:active:not(:disabled) { transform: scale(0.97); }
 @media (max-width: 820px) {
-  .tabs { grid-template-columns: repeat(3, 92px); }
-  .tab-marker { width: 92px; }
   .tabs button { letter-spacing: 0.12em; gap: 6px; }
   .modesw { min-width: 130px; }
 }
@@ -1093,13 +1091,16 @@ aside.context { width: 380px; }
 .tabbar { border-top: 0; background: none; padding: 0 32px env(safe-area-inset-bottom); min-height: 70px; }
 .tabbar::before { content: ''; position: absolute; left: 32px; right: 32px; height: 1px; margin-top: -70px; background: var(--line); }
 .tabbar { position: relative; }
-.tabs { grid-template-columns: repeat(3, 120px); }
-.tab-marker { width: 120px; }
-.tabs button { justify-content: flex-start; font-weight: 400; color: #3f6a73; }
-.tab-facts { margin: 0 0 0 auto; display: flex; gap: 28px; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); }
-
-.tabs.two { grid-template-columns: repeat(2, 150px); }
-.tabs.two .tab-marker { width: 150px; }
+.tabs { display: flex; flex: 0 1 auto; min-width: 0; gap: 34px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab-marker { top: 0; width: var(--w, 0); transform: translateX(var(--x, 0)); transition: transform 0.45s cubic-bezier(.5, 0, .2, 1), width 0.45s cubic-bezier(.5, 0, .2, 1); }
+.tabs button { flex: none; justify-content: flex-start; font-weight: 400; color: #4f818c; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tabs button.green { color: var(--green); }
+.tabs button.orange { color: var(--orange); }
+.tabs button.purple { color: var(--purple); }
+.tab-split { flex: none; align-self: center; width: 1px; height: 18px; background: var(--line); }
+.afk-back { position: fixed; inset: 0; z-index: 59; }
+.portal .afk-menu { position: fixed; top: auto; right: auto; bottom: calc(78px + env(safe-area-inset-bottom)); width: 320px; }
 
 /* Health in large over the character, vitals under it. */
 .vitals { display: flex; flex-direction: column; gap: 14px; width: min(320px, 60%); margin: 18px 0 6px; }
@@ -1115,11 +1116,13 @@ aside.context { width: 380px; }
 
 @media (max-width: 900px) {
   .deck { --cols: 3 !important; padding: 4px 16px 12px; }
-  .tab-facts { display: none; }
   .app > header { padding: 14px 16px 8px; }
   .app > header .title { flex-direction: column; gap: 2px; }
   .panels { padding: 12px 16px 20px; }
-  .tabbar { padding: 0 16px env(safe-area-inset-bottom); }
+  .tabbar { gap: 16px; padding: 0 16px env(safe-area-inset-bottom); }
+  .tabs { gap: 20px; }
+  .tabs button { letter-spacing: 0.1em; font-size: 12px; }
+  .modesw { flex: none; min-width: 124px; }
   .tabbar::before { left: 16px; right: 16px; }
 }
 
