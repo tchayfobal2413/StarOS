@@ -39,7 +39,14 @@ export function buildAuroraMk2(THREE) {
 
   const root = new THREE.Group();
   root.name = 'RSIAuroraMkII';
-  const { soup, shell, skin, loft, prism, slab, box, lathe, cylinder, bar, group } = detailKit(THREE, root);
+  const kit = detailKit(THREE, root);
+  const { soup, shell, skin, loft, prism, slab, box, cylinder, bar, group } = kit;
+  /** Lathe whose surface always faces outward, whichever way the profile is listed. */
+  const lathe = (profile, ...rest) => {
+    let sum = 0;
+    for (let i = 1; i < profile.length; i++) sum += (profile[i][0] + profile[i - 1][0]) * (profile[i][1] - profile[i - 1][1]);
+    return kit.lathe(sum < 0 ? [...profile].reverse() : profile, ...rest);
+  };
   const both = (fn) => { fn(1); fn(-1); };
   const side = (s) => (s > 0 ? 'L' : 'R');
   const flip = (points, s) => points.map(([z, x]) => [x * s, z]);
