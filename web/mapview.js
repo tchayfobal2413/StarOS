@@ -9,7 +9,7 @@ import { Icon } from './icons.js';
 import { KINDS, isFolder, routable, useCatalog } from './explorer.js';
 import { focus, useFocus } from './navfocus.js';
 import { favoriteTools, routeReady } from './nav.js';
-import { StarMap, viewFor } from './starmap.js';
+import { openMap, viewFor } from './starmap.js';
 import { lookOf } from './worlds.js';
 
 const html = htm.bind(h);
@@ -28,11 +28,11 @@ export function StarMapView({ state, connection }) {
   const tools = favoriteTools(connection, nav, catalog);
 
   useEffect(() => {
-    map.current = new StarMap(container.current, {
+    map.current = openMap(container.current, {
       open: (id) => focus.open(id),
       select: (id) => focus.select(id ? latest.current?.byId.get(id) : null),
     });
-    return () => map.current.dispose();
+    return () => map.current.detach();
   }, []);
 
   const pathNode = catalog && path ? catalog.byId.get(path) : null;

@@ -272,6 +272,7 @@ export class Painter {
   constructor(renderer) {
     this.renderer = renderer;
     this.kept = new Map();
+    this.queue = [];
     this.scale = 1; // of the textures: less for a weak GPU
     this.camera = new THREE.Camera();
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
@@ -282,12 +283,7 @@ export class Painter {
     this.passes = new Map();
   }
 
-  paint(size, fragmentShader, uniforms) {
-    const width = Math.round(size * this.scale);
-    const target = new THREE.WebGLRenderTarget(width, width / 2, {
-      depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
-      wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, anisotropy: 4,
-    });
+  material(fragmentShader, uniforms) {
     let material = this.passes.get(fragmentShader);
     if (material) {
       for (const [name, { value }] of Object.entries(uniforms)) material.uniforms[name].value = value;
@@ -295,67 +291,144 @@ export class Painter {
       material = new THREE.ShaderMaterial({ vertexShader: QUAD, fragmentShader, uniforms: { ...uniforms }, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
       this.passes.set(fragmentShader, material);
     }
-    this.quad.material = material;
+    return material;
+  }
+
+  /** Compiles the shaders ahead, without blocking when the browser can. */
+  warm() {
+    const jobs = [this.worldJob({ id: 'warm', name: 'warm' }, { colors: ['#000000', '#ffffff'] }, 16), this.skyJob('universe', 16)];
+    const quads = new THREE.Scene();
+    for (const job of jobs) for (const pass of job.passes) quads.add(new THREE.Mesh(this.quad.geometry, this.material(pass, job.uniforms)));
+    // Compiled for a texture, not for the screen: the colors are not written the same way.
+    const target = new THREE.WebGLRenderTarget(4, 4), previous = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(target);
+    const done = this.renderer.compileAsync(quads, this.camera);
+    this.renderer.setRenderTarget(previous);
+    return done.finally(() => target.dispose());
+  }
+
+  worldJob(node, look, width, spots = []) {
+    const pal = Array.from({ length: 5 }, (_, i) => {
+      const f = (i / 4) * (look.colors.length - 1), k = Math.min(look.colors.length - 2, Math.floor(f));
+      return lin(look.colors[k]).lerp(lin(look.colors[k + 1]), f - k);
+    });
+    const v = (value) => ({ value });
+    return { width, passes: [COLOR_PASS, RELIEF_PASS], uniforms: {
+      seed: v(hash(node.name)), pal: v(pal), freq: v(look.freq ?? 1.8), stretch: v(look.stretch ?? 1), warp: v(look.warp ?? 0.8),
+      contrast: v(look.contrast ?? 1.2), rough: v(look.rough ?? 0.8), craters: v(look.craters ?? 0), gas: v(look.gas ? 1 : 0),
+      seaColor: v(lin(look.sea?.[0] ?? '#000000')), seaLevel: v(look.sea?.[1] ?? -9),
+      accentColor: v(lin(look.accent?.[0] ?? '#000000')), accent: v(look.accent?.[1] ?? 0), cap: v(look.cap ?? 9),
+      cloudCover: v(look.clouds?.[1] ?? 0), cloudStretch: v(look.clouds?.[2] ?? 1), city: v(look.city ?? 0),
+      lava: v(look.lava ? new THREE.Vector3(1, 1, 1) : new THREE.Vector3()), texel: v((Math.PI * 2) / (width * this.scale)),
+      spots: v(Array.from({ length: 4 }, (_, i) => (spots[i] ? new THREE.Vector4(...spots[i][0].toArray(), spots[i][1]) : new THREE.Vector4()))),
+    } };
+  }
+
+  skyJob(name, width) {
+    const look = SKIES[name] ?? SKIES.universe;
+    return { width, passes: [SKY_PASS], uniforms: {
+      seed: { value: hash(`sky${name}`) }, low: { value: lin(look.colors[0]) }, high: { value: lin(look.colors[1]) }, amount: { value: look.amount },
+    } };
+  }
+
+  /** Draws the next rows of a job; true once its textures are complete. */
+  draw(job, rows) {
+    const width = Math.max(8, Math.round(job.width * this.scale)), height = width / 2;
+    job.targets ??= [];
+    job.row ??= 0;
+    const pass = job.passes[job.targets.length - (job.row ? 1 : 0)];
+    if (!job.row) {
+      job.targets.push(new THREE.WebGLRenderTarget(width, height, {
+        depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
+        wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, anisotropy: 4,
+      }));
+    }
+    const target = job.targets.at(-1), count = Math.min(rows, height - job.row);
+    target.scissorTest = true;
+    target.scissor.set(0, job.row, width, count);
+    job.row += count;
+    target.texture.generateMipmaps = job.row >= height; // once, with the last rows
+    this.quad.material = this.material(pass, job.uniforms);
     const previous = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(target);
     this.renderer.render(this.scene, this.camera);
     this.renderer.setRenderTarget(previous);
-    return target;
+    if (job.row < height) return false;
+    job.row = 0;
+    return job.targets.length === job.passes.length;
   }
 
-  /** {color, relief} of a world. `spots`: [Vector3 on the unit sphere, size] of its cities. */
-  world(node, look, width, spots = []) {
-    const id = `${node.id}:${width}`;
+  /** Puts finished textures on what shows them, in place of the smaller ones. */
+  finishJob(job) {
+    const { made } = job, old = made.targets;
+    made.targets = job.targets;
+    made.width = job.width;
+    made.colorMap.value = job.targets[0].texture;
+    if (job.targets[1]) made.reliefMap.value = job.targets[1].texture;
+    for (const target of old) target.dispose();
+  }
+
+  /**
+   * Textures of this size for `id`. A tiny version is there at once; the real one is painted by step(), a few
+   * rows per frame, so that nothing stutters. `first`: before the others.
+   */
+  request(id, width, first, job) {
     let made = this.kept.get(id);
     if (made) {
       this.kept.delete(id); // back to the end: the last one used
     } else {
-      const pal = Array.from({ length: 5 }, (_, i) => {
-        const f = (i / 4) * (look.colors.length - 1), k = Math.min(look.colors.length - 2, Math.floor(f));
-        return lin(look.colors[k]).lerp(lin(look.colors[k + 1]), f - k);
-      });
-      const v = (value) => ({ value });
-      const uniforms = {
-        seed: v(hash(node.name)), pal: v(pal), freq: v(look.freq ?? 1.8), stretch: v(look.stretch ?? 1), warp: v(look.warp ?? 0.8),
-        contrast: v(look.contrast ?? 1.2), rough: v(look.rough ?? 0.8), craters: v(look.craters ?? 0), gas: v(look.gas ? 1 : 0),
-        seaColor: v(lin(look.sea?.[0] ?? '#000000')), seaLevel: v(look.sea?.[1] ?? -9),
-        accentColor: v(lin(look.accent?.[0] ?? '#000000')), accent: v(look.accent?.[1] ?? 0), cap: v(look.cap ?? 9),
-        cloudCover: v(look.clouds?.[1] ?? 0), cloudStretch: v(look.clouds?.[2] ?? 1), city: v(look.city ?? 0),
-        lava: v(look.lava ? new THREE.Vector3(1, 1, 1) : new THREE.Vector3()), texel: v((Math.PI * 2) / (width * this.scale)),
-        spots: v(Array.from({ length: 4 }, (_, i) => (spots[i] ? new THREE.Vector4(...spots[i][0].toArray(), spots[i][1]) : new THREE.Vector4()))),
-      };
-      made = { color: this.paint(width, COLOR_PASS, uniforms), relief: this.paint(width, RELIEF_PASS, uniforms) };
+      made = { id, colorMap: { value: null }, reliefMap: { value: null }, width: 0, targets: [] };
+      const small = { ...job(Math.min(width, 128)), made };
+      while (!this.draw(small, 1e6));
+      this.finishJob(small);
     }
     this.kept.set(id, made);
+    let waiting = this.queue.find((j) => j.made === made && j.width >= width);
+    if (made.width < width && !waiting) this.queue.push((waiting = { ...job(width), made }));
+    if (waiting && first) this.queue.unshift(...this.queue.splice(this.queue.indexOf(waiting), 1));
     return made;
   }
 
-  sky(name) {
-    const id = `sky:${name}`;
-    if (!this.kept.has(id)) {
-      const look = SKIES[name] ?? SKIES.universe;
-      this.kept.set(id, { color: this.paint(2048, SKY_PASS, {
-        seed: { value: hash(`sky${name}`) }, low: { value: lin(look.colors[0]) }, high: { value: lin(look.colors[1]) }, amount: { value: look.amount },
-      }) });
+  /** Paints for a moment: `units` of 131,000 pixels (a large world is 32). */
+  step(units) {
+    while (units > 0 && this.queue.length) {
+      const job = this.queue[0], width = Math.max(8, Math.round(job.width * this.scale));
+      const rows = Math.max(1, Math.min(Math.floor((units * 131072) / width), width / 2));
+      units -= (rows * width) / 131072;
+      if (!this.draw(job, rows)) continue;
+      this.queue.shift();
+      this.finishJob(job);
     }
-    return this.kept.get(id).color.texture;
+  }
+
+  /** {colorMap, reliefMap} of a world, uniforms to share. `spots`: [Vector3 on the unit sphere, size] of its cities. */
+  world(node, look, width, spots = [], first = false) {
+    return this.request(node.id, width, first, (w) => this.worldJob(node, look, w, spots));
+  }
+
+  sky(name) {
+    return this.request(`sky:${name}`, 2048, false, (w) => this.skyJob(name, w)).colorMap;
   }
 
   /** Frees the oldest large textures; call it when none is on screen. */
   trim(most = 3) {
-    const large = [...this.kept.keys()].filter((id) => /:(2048|1024)$/.test(id));
-    for (const id of large.slice(0, Math.max(0, large.length - most))) this.drop(id);
+    const large = [...this.kept.values()].filter((made) => made.width >= 1024 && !made.id.startsWith('sky:'));
+    for (const made of large.slice(0, Math.max(0, large.length - most))) this.drop(made);
   }
 
-  drop(id) {
-    const { color, relief } = this.kept.get(id);
-    color.dispose();
-    relief?.dispose();
-    this.kept.delete(id);
+  drop(made) {
+    for (const job of this.queue.filter((j) => j.made === made)) for (const target of job.targets ?? []) target.dispose();
+    this.queue = this.queue.filter((j) => j.made !== made);
+    for (const target of made.targets) target.dispose();
+    this.kept.delete(made.id);
+  }
+
+  clear() {
+    for (const made of [...this.kept.values()]) this.drop(made);
   }
 
   dispose() {
-    for (const id of [...this.kept.keys()]) this.drop(id);
+    this.clear();
     for (const material of this.passes.values()) material.dispose();
     this.quad.geometry.dispose();
   }
@@ -382,9 +455,10 @@ export function lump(look, p) {
 
 /**
  * Globe of a world. `sun`: a Vector3, the place of its star. `fill`: light from the camera side, so a world seen
- * from its night side still shows. Set `material.uniforms.drift` to move the clouds.
+ * from its night side still shows. `holo`: strength of the hologram lines over it; `form`: {value}, how much of it is
+ * projected so far (0 to 1). Set `material.uniforms.drift` to move the clouds.
  */
-export function globe(radius, look, painted, sun, { fill = 0, segments = 96 } = {}) {
+export function globe(radius, look, painted, sun, { fill = 0, segments = 96, holo = 0.4, form = { value: 1 } } = {}) {
   const geometry = new THREE.SphereGeometry(radius, segments, Math.round(segments * 0.7));
   if (look.lumpy) {
     const at = geometry.attributes.position, p = new THREE.Vector3(), n = new THREE.Vector3();
@@ -397,7 +471,7 @@ export function globe(radius, look, painted, sun, { fill = 0, segments = 96 } = 
   }
   const material = new THREE.ShaderMaterial({
     uniforms: {
-      colorMap: { value: painted.color.texture }, reliefMap: { value: painted.relief.texture }, sun: { value: sun },
+      colorMap: painted.colorMap, reliefMap: painted.reliefMap, holo: { value: holo }, form, sun: { value: sun },
       cloudColor: { value: lin(look.clouds?.[0] ?? '#ffffff') }, atmo: { value: lin(look.atmo ?? '#000000') },
       lightColor: { value: lin(look.lava ?? '#ffb765') }, haze: { value: look.haze ?? 0 }, bump: { value: look.bump ?? 0.7 },
       fill: { value: fill }, drift: { value: 0 }, air: { value: look.atmo ? 1 : 0 },
@@ -417,7 +491,7 @@ export function globe(radius, look, painted, sun, { fill = 0, segments = 96 } = 
     fragmentShader: `
       uniform sampler2D colorMap, reliefMap;
       uniform vec3 sun, cloudColor, atmo, lightColor;
-      uniform float haze, bump, fill, drift, air;
+      uniform float haze, bump, fill, drift, air, holo, form;
       varying vec2 vUv;
       varying vec3 vNormalW, vEast, vWorld;
       void main() {
@@ -448,6 +522,16 @@ export function globe(radius, look, painted, sun, { fill = 0, segments = 96 } = 
         color = mix(color, atmo * (max(up, 0.0) * 1.0 + 0.08 * day), veil * smoothstep(-0.2, 0.3, up));
         color += lightColor * relief.b * (1.0 - smoothstep(-0.15, 0.12, up)) * (1.0 - cloud * 0.75) * 1.7;
         color = 1.0 - exp(-color * 1.3);
+        // Hologram: a bright thin edge, meridians and parallels, and the sweep that projects the world.
+        vec2 at = vUv * vec2(24.0, 12.0), line = 1.0 - smoothstep(0.0, 1.3, abs(fract(at - 0.5) - 0.5) / max(fwidth(at), 1e-5));
+        float grid = max(line.x * smoothstep(0.02, 0.1, min(vUv.y, 1.0 - vUv.y)), line.y);
+        vec3 beam = mix(vec3(0.32, 0.68, 1.0), clamp(atmo * 1.4, 0.0, 1.0), air * 0.4);
+        color += beam * holo * (grid * (0.05 + 0.09 * (1.0 - day)) + 0.75 * smoothstep(0.72, 1.0, rim) * smoothstep(0.72, 1.0, rim));
+        float ahead2 = vUv.y - form * 1.1 + 0.05;
+        if (form < 1.0) {
+          vec3 frame = beam * (0.03 + grid * 0.4 + 0.5 * pow(rim, 3.0));
+          color = mix(color, frame, step(0.0, ahead2)) + beam * 1.6 * exp(-abs(ahead2) * 45.0);
+        }
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -537,7 +621,7 @@ export function sunMesh(radius, look, seed) {
         float spots = smoothstep(0.22, 0.42, fbm(vP * 2.4 + 9.0, 3)) * storm;
         float edge = pow(max(dot(normalize(vN), normalize(vV)), 0.0), 0.45);
         float heat = 0.95 + n * (0.7 + storm) - cells * 0.35 - spots * 0.8;
-        vec3 c = mix(color * color * 0.7, mix(color, vec3(1.0), 0.55), clamp(heat * edge, 0.0, 1.0)) * (0.55 + 0.75 * clamp(heat, 0.0, 1.5));
+        vec3 c = mix(color * color * 0.8, mix(color, vec3(1.0), 0.8), clamp(heat * edge, 0.0, 1.0)) * (0.55 + 0.75 * clamp(heat, 0.0, 1.5));
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -573,7 +657,7 @@ export function skyDome() {
       uniform sampler2D map; varying vec2 vUv;
       void main() {
         vec3 c = texture2D(map, vUv).rgb;
-        gl_FragColor = vec4(c * c * 0.62 + vec3(0.0009, 0.0016, 0.0032), 1.0);
+        gl_FragColor = vec4(c * c * 0.3 + vec3(0.0006, 0.0013, 0.0028), 1.0);
         #include <colorspace_fragment>
       }`,
     side: THREE.BackSide, depthWrite: false, depthTest: false,
