@@ -4,6 +4,7 @@
 import { bake, rounded, smooth } from '../asgard/detail.js';
 import { around, globe, folds, bodyKit } from './shapes.js';
 import { loadSkeleton } from './skeleton.js';
+import { buildHead, faceUV, eyeUV, paintFace, paintEye } from './head.js';
 
 // MARK: - Materials
 
@@ -73,6 +74,7 @@ function materials(THREE) {
     return m;
   };
   const cloth = (name, color) => make(name, color, 0.92, 0, { map: clothMap, normalMap: clothNormal, normalScale: new THREE.Vector2(0.55, 0.55) });
+  const paint = (size, draw) => { const t = texture(canvas(size, draw), true); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.flipY = false; return t; };
   const plate = (name, color, roughness, metalness) => make(name, color, roughness, metalness, { map: plateMap });
   return {
     navy: cloth('Cloth', 0x3b434a),
@@ -88,6 +90,9 @@ function materials(THREE) {
     white: make('Lamp', 0xe8f6ff, 0.4, 0, { emissive: 0xbfe6ff, emissiveIntensity: 1.1 }),
     yellow: make('MarkYellow', 0xb9a52c, 0.7, 0),
     red: make('MarkRed', 0x6e2f30, 0.7, 0),
+    torch: make('Torch', 0x9fb0ba, 0.2, 0.1, { emissive: 0xdcefff, emissiveIntensity: 0.12 }),
+    skin: make('Skin', 0xffffff, 0.62, 0, { map: paint(512, (g, s) => paintFace(g, s, random)) }),
+    eye: make('Eye', 0xffffff, 0.18, 0, { map: paint(128, paintEye) }),
   };
 }
 
@@ -145,7 +150,7 @@ export async function buildAntium(THREE) {
   sleeve(torso, 8.45, 14.9, M.suit, { parent: trunk, sides: 40 });
   sleeve(torso, 14.7, 15.5, M.dark, { parent: trunk, sides: 32, h: 0.04 });
   const neck = part('NeckRing', chain([['Head', 99, 0], ['Neck', 16.1, 0.3], ['Spine2', 15.6, 0.3]]));
-  sleeve(around([{ y: 15.1, z: 0.05, rx: 0.95, f: 0.95, b: 0.95 }, { y: 15.8, z: 0.15, rx: 0.78, f: 0.78, b: 0.78 }, { y: 16.9, z: 0.3, rx: 0.78, f: 0.8, b: 0.85 }], { fold: (a, y) => 0.03 * Math.sin(y * 24) }), 15.1, 16.9, M.dark, { parent: neck, step: 0.06, sides: 32 });
+  sleeve(around([{ y: 15.1, z: 0.05, rx: 0.95, f: 0.95, b: 0.95 }, { y: 15.8, z: 0.15, rx: 0.78, f: 0.78, b: 0.78 }, { y: 16.2, z: 0.2, rx: 0.74, f: 0.74, b: 0.78 }], { fold: (a, y) => 0.03 * Math.sin(y * 24) }), 15.1, 16.12, M.dark, { parent: neck, step: 0.06, sides: 32 });
 
   // Belly plate and its frame, spine plate behind.
   const belly = part('Belly', chain([['Spine1', 99, 0], ['Spine', 11.8, 0.6]]));
@@ -250,6 +255,16 @@ export async function buildAntium(THREE) {
     for (const [y, r] of [[12.95, 0.06], [12.78, 0.1], [12.56, 0.1], [12.34, 0.1], [12.17, 0.06]]) {
       tube(Array.from({ length: 6 }, (_, i) => torso.at(s * (62 + i * 11), y + i * 0.05, 0.08)), r, r < 0.08 ? M.steel : M.dark, { parent: belly, sides: 8, step: 0.2, wrinkle: 0 });
     }
+  }
+
+  // Torch on the left of the chest, lit from the app.
+  {
+    const torch = group('', 1.65, 14.1, 0, chest);
+    cylinder(0.2, 0.62, 0, 0, 2.2, M.dark, 'z', { parent: torch, segments: 20 });
+    for (const z of [2.0, 2.16, 2.32]) cylinder(0.225, 0.06, 0, 0, z, M.steel, 'z', { parent: torch, segments: 20 });
+    lathe([[0.15, 2.5], [0.2, 2.62], [0.24, 2.6], [0.24, 2.44], [0.19, 2.4]].reverse(), 0, 0, 0, M.armour, 'z', { parent: torch, segments: 24, crease: 30 });
+    cylinder(0.17, 0.06, 0, 0, 2.55, M.torch, 'z', { parent: torch, segments: 24 });
+    box(0.3, 0.16, 0.4, 0, -0.22, 2.05, M.armour, { parent: torch });
   }
 
   // MARK: Backpack
@@ -384,6 +399,10 @@ export async function buildAntium(THREE) {
   wrap(jaw, both([[-26, 5], [-34, 11], [-40, 18], [-60, 18], [-76, 13]]), -0.05, 0.15, M.light, { parent: helmet, round: 0.06, cell: 0.1 });
   wrap(jaw, both([[-42, 12], [-57, 13], [-66, 9]]), 0.12, 0.2, M.light, { parent: helmet, round: 0.04, cell: 0.1 });
   wrap(jaw, both([[-37, 8], [-39, 8]]), 0.13, 0.156, M.dark, { parent: helmet, round: 0 });
+
+  // MARK: Head
+
+  buildHead(K, M, part('Face', 'Head'), neck, { around });
 
   // MARK: Arm
 
@@ -639,9 +658,14 @@ export async function buildAntium(THREE) {
 
   // MARK: Finish
 
-  bake(THREE, root, {
-    moving, maxEdge: 0.7, directions: 200, resolution: 900, strength: 0.9, noShadow: ['Amber', 'Lamp'],
+  // The helmet comes off: it is finished on its own, and stays a separate node on the head bone.
+  const shell = new THREE.Group();
+  shell.add(helmet);
+  const finish = {
+    moving, maxEdge: 0.7, directions: 200, resolution: 900, strength: 0.9, noShadow: ['Amber', 'Lamp', 'Torch'],
     uv: (material, [x, y, z], n) => {
+      if (material.name === 'Skin') return faceUV(x, y);
+      if (material.name === 'Eye') return eyeUV(x, y);
       const s = /Cloth|Suit|Webbing/.test(material.name) ? 1 / 1.7 : 1 / 4;
       // Trunk and head: turned around the body, so the wear runs on without a joint.
       if (s < 0.2 && y > 10 && Math.abs(x) < 2.25) return [Math.atan2(Math.abs(x), z - 0.3) * 0.42, (y - 0.6 * Math.hypot(x, z - 0.3)) * s];
@@ -649,12 +673,14 @@ export async function buildAntium(THREE) {
       if (ay > ax && ay > az) return [x * s, z * s];
       return ax > az ? [z * s, y * s] : [x * s, y * s];
     },
-  });
-  return assemble(THREE, root, rig, weights);
+  };
+  bake(THREE, root, finish);
+  bake(THREE, shell, finish);
+  return assemble(THREE, root, rig, weights, shell);
 }
 
 /** One skinned mesh per material, every vertex tied to its bones; 1 unit = 1 m at the end. */
-function assemble(THREE, model, rig, weights) {
+function assemble(THREE, model, rig, weights, shell) {
   const root = new THREE.Group();
   root.name = 'Antium';
   root.add(rig.root);
@@ -717,6 +743,37 @@ function assemble(THREE, model, rig, weights) {
     m.bind(skeleton, new THREE.Matrix4().makeScale(reach / 32767, reach / 32767, reach / 32767));
     triangles += tri.length / 3;
     console.log(`  ${material.name} : ${Math.round(tri.length / 3)}`);
+  }
+  // Helmet: plain meshes in a node at the head bone, so the app can take it off.
+  {
+    const head = rig.bones[index.Bip01_Head], helmet = new THREE.Group(), v = new THREE.Vector3();
+    helmet.name = 'Helmet';
+    head.add(helmet);
+    // Its axes are the body's, its origin the middle of the helmet.
+    const middle = new THREE.Vector3(0, 17.2, 0.4);
+    helmet.applyMatrix4(head.matrixWorld.clone().invert().multiply(new THREE.Matrix4().makeTranslation(middle)));
+    shell.updateMatrixWorld(true);
+    shell.traverse((o) => {
+      if (!o.isMesh) return;
+      const g = o.geometry, n = g.attributes.position.count, pos = new Int16Array(n * 3), nrm = new Int8Array(n * 3), turn = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
+      for (let i = 0; i < n; i++) {
+        v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(o.matrixWorld).sub(middle);
+        pos.set(v.toArray().map((x) => Math.round((x / 3) * 32767)), i * 3);
+        v.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(turn).normalize();
+        nrm.set(v.toArray().map((x) => Math.round(x * 127)), i * 3);
+      }
+      const q = new THREE.BufferGeometry();
+      q.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      q.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
+      q.setAttribute('color', g.attributes.color.clone());
+      if (o.material.map) q.setAttribute('uv', g.attributes.uv.clone());
+      q.setIndex(g.index.clone());
+      const m = new THREE.Mesh(q, o.material);
+      m.name = `Helmet${o.material.name}`;
+      m.scale.setScalar(3 / 32767);
+      helmet.add(m);
+      triangles += g.index.count / 3;
+    });
   }
   root.scale.setScalar(0.1);
   console.log(`soldat : ${triangles} triangles`);

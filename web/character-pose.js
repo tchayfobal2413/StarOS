@@ -1,0 +1,305 @@
+// How the soldier holds itself: wounds, breathing, cold, and the gestures (helmet, visor, mobiGlas).
+// Everything is added over the idle clips, bone by bone, after the clips have been applied.
+// Positions are written as on the soldier standing upright, in metres: +Z = front, +X = its left.
+
+import * as THREE from 'three';
+
+const { clamp, damp, smoothstep } = THREE.MathUtils;
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const Q = () => new THREE.Quaternion();
+const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
+
+/** Seconds of the helmet's way from the head to under the arm. */
+const HELMET_TIME = 3.4;
+/** Way of the helmet's middle: [time, x, y, z, pitch, yaw, roll]. */
+const HELMET_WAY = [
+  [0.95, 0, 1.76, 0.045, -0.14, 0, 0],
+  [1.55, 0, 2.02, 0.07, -0.1, 0, 0],
+  [2.05, -0.02, 1.88, 0.42, 0.12, 0, 0],
+  [2.55, -0.1, 1.44, 0.5, 0.16, -0.1, 0],
+  [HELMET_TIME, -0.36, 1.1, 0.2, 0.1, -0.35, 0.12],
+];
+/** Seconds to go down on the knees. */
+const FALL_TIME = 1.7;
+const WIPE_TIME = 1.9;
+const WRIST_TIME = 6.5;
+
+const ease = (a, b, t) => smoothstep(t, a, b);
+
+/** Value of the helmet's way at a time, without a stop at the points in between. */
+function way(t, k) {
+  const W = HELMET_WAY, n = W.length;
+  if (t <= W[0][0]) return W[0][k];
+  if (t >= W[n - 1][0]) return W[n - 1][k];
+  let i = 0;
+  while (W[i + 1][0] < t) i++;
+  const slope = (j) => (j <= 0 || j >= n - 1 ? 0 : (W[j + 1][k] - W[j - 1][k]) / (W[j + 1][0] - W[j - 1][0]));
+  const span = W[i + 1][0] - W[i][0], u = (t - W[i][0]) / span, u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * W[i][k] + (u3 - 2 * u2 + u) * slope(i) * span + (3 * u2 - 2 * u3) * W[i + 1][k] + (u3 - u2) * slope(i + 1) * span;
+}
+
+/** What the vitals do to the body, 0…1 each. Health: hurt from 60 % down, critical from 30 %, down at 0. */
+export function condition(pilot) {
+  const part = (l) => (l && l.max > 0 ? l.current / l.max : 1);
+  const health = part(pilot?.health), oxygen = part(pilot?.oxygen);
+  const heat = pilot?.bodyTemperature ?? 37, pulse = pilot?.heartRate || 75;
+  return {
+    hurt: health >= 0.6 ? 0 : clamp(0.45 + (0.6 - health) * 1.9, 0, 1),
+    critical: health >= 0.3 ? 0 : clamp(0.6 + (0.3 - health) * 2.5, 0, 1),
+    down: health <= 0.001 ? 1 : 0,
+    breathless: clamp((0.3 - oxygen) / 0.2, 0, 1),
+    cold: clamp((35.5 - heat) / 1.5, 0, 1),
+    hot: clamp((heat - 38.3) / 1.7, 0, 1),
+    effort: clamp((pulse - 80) / 90, 0, 1),
+  };
+}
+
+export class Pose {
+  constructor(root) {
+    this.root = root;
+    root.updateMatrixWorld(true);
+    this.bones = {};
+    this.rest = {};
+    root.traverse((o) => {
+      if (!o.isBone) return;
+      const name = o.name.replace('Bip01_', '');
+      this.bones[name] = o;
+      this.rest[name] = { p: o.getWorldPosition(V()), q: o.getWorldQuaternion(Q()), back: o.getWorldQuaternion(Q()).invert() };
+    });
+    this.helmet = root.getObjectByName('Helmet');
+    this.worn = { p: this.helmet.position.clone(), q: this.helmet.quaternion.clone() };
+    this.face = [];
+    root.traverse((o) => { if (o.material?.name === 'Skin' || o.material?.name === 'Eye') this.face.push(o); });
+    // Each hand's own axes, read from its fingers: along them, then out of the palm.
+    this.hands = {};
+    for (const s of ['L', 'R']) {
+      const p = (n) => this.rest[`${s}_${n}`].p, along = p('Finger2').clone().sub(p('Hand')).normalize();
+      const side = p('Finger1').clone().sub(p('Finger4'));
+      const palm = along.clone().cross(side).normalize().multiplyScalar(s === 'L' ? 1 : -1);
+      this.hands[s] = { back: this.basis(along, palm).invert().multiply(this.rest[`${s}_Hand`].q) };
+    }
+    this.now = condition(null);
+    this.offAt = null; // place of the helmet on its way: 0 on the head, HELMET_TIME under the arm
+    this.wipe = this.wrist = Infinity;
+    this.breath = 0;
+    this.saved = new Map();
+  }
+
+  // MARK: - Tools
+
+  basis(along, palm) {
+    const z = along.clone().cross(palm).normalize();
+    return Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, z.clone().cross(along), z));
+  }
+
+  /** Where a point of the upright body is now, if it follows this bone. */
+  on(bone, x, y, z) {
+    const r = this.rest[bone], o = this.bones[bone];
+    return V(x, y, z).sub(r.p).applyQuaternion(this.turned(bone)).add(o.getWorldPosition(V()));
+  }
+
+  turned(bone) {
+    return this.bones[bone].getWorldQuaternion(Q()).multiply(this.rest[bone].back);
+  }
+
+  /** Gives a bone an orientation in the scene. */
+  orient(bone, q) {
+    const o = this.bones[bone] ?? bone;
+    o.quaternion.copy(o.parent.getWorldQuaternion(Q()).invert().multiply(q));
+    o.updateMatrixWorld(true);
+  }
+
+  turn(bone, axis, angle) {
+    if (Math.abs(angle) < 1e-5) return;
+    this.orient(bone, this.bones[bone].getWorldQuaternion(Q()).premultiply(Q().setFromAxisAngle(axis, angle)));
+  }
+
+  /** Bends a limb of two bones so that its end comes to `target`; `pole`: where the elbow or knee points. */
+  reach([upper, lower, end], target, pole, weight, q = null) {
+    if (weight < 0.002) return;
+    const [A, B, C] = [upper, lower, end].map((n) => this.bones[n]);
+    const a = A.getWorldPosition(V()), b = B.getWorldPosition(V()), c = C.getWorldPosition(V());
+    const before = C.getWorldQuaternion(Q()), l1 = a.distanceTo(b), l2 = b.distanceTo(c);
+    const to = c.clone().lerp(target, weight).sub(a);
+    const d = clamp(to.length(), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.995);
+    to.normalize();
+    const bent = b.clone().sub(a).normalize().multiplyScalar(1 - weight).addScaledVector(pole.clone().normalize(), weight);
+    bent.addScaledVector(to, -bent.dot(to)).normalize();
+    const cos = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
+    const elbow = to.clone().multiplyScalar(cos * l1).addScaledVector(bent, Math.sqrt(1 - cos * cos) * l1);
+    const swing = Q().setFromUnitVectors(b.sub(a).normalize(), elbow.clone().normalize());
+    this.orient(upper, A.getWorldQuaternion(Q()).premultiply(swing));
+    const m = B.getWorldPosition(V()), tip = C.getWorldPosition(V()).sub(m).normalize();
+    const goal = a.addScaledVector(to, d).sub(m).normalize();
+    this.orient(lower, B.getWorldQuaternion(Q()).premultiply(Q().setFromUnitVectors(tip, goal)));
+    this.orient(end, q ? before.slerp(q, weight) : before);
+  }
+
+  /** Puts a palm on a point. `along`: direction of the fingers, `palm`: what the palm faces, `curl`: 0 flat … 1 closed. */
+  hand(s, point, along, palm, pole, weight, curl = 0.3) {
+    if (weight < 0.002) return;
+    along = along.clone().normalize();
+    palm = palm.clone().addScaledVector(along, -palm.dot(along)).normalize();
+    const wrist = point.clone().addScaledVector(along, -0.09).addScaledVector(palm, -0.035);
+    this.reach([`${s}_UpperArm`, `${s}_Forearm`, `${s}_Hand`], wrist, pole, weight, this.basis(along, palm).multiply(this.hands[s].back));
+    // Fingers: opened flat, then closed toward the palm.
+    const k = along.clone().cross(palm);
+    for (let f = 1; f < 5; f++) for (const j of ['', '1', '2']) {
+      const o = this.bones[`${s}_Finger${f}${j}`];
+      if (!o) continue;
+      const now = V(1, 0, 0).applyQuaternion(o.getWorldQuaternion(Q()));
+      const angle = curl * (j === '' ? 0.5 : j === '1' ? 1.4 : 2.1);
+      const goal = along.clone().applyAxisAngle(k, angle).addScaledVector(k, (2.5 - f) * 0.05).normalize();
+      this.orient(`${s}_Finger${f}${j}`, o.getWorldQuaternion(Q()).premultiply(Q().slerp(Q().setFromUnitVectors(now, goal), weight)));
+    }
+  }
+
+  // MARK: - Gestures
+
+  playWipe() { this.wipe = 0; }
+  /** Raises the left wrist, or lowers it when already raised. */
+  playWrist() { this.wrist = this.wrist < WRIST_TIME - 0.8 ? WRIST_TIME - 0.8 : 0; }
+  /** 0…1: how much the wrist screen shows. */
+  get wristGlow() { return ease(0.5, 1, this.wrist) * (1 - ease(WRIST_TIME - 0.9, WRIST_TIME - 0.4, this.wrist)); }
+  /** True once the helmet has left the head. */
+  get bare() { return this.offAt > 0.9; }
+
+  /** True while a gesture is playing. */
+  get busy() { return (this.offAt > 0 && this.offAt < HELMET_TIME) || this.wipe < WIPE_TIME || this.wrist < WRIST_TIME; }
+
+  // MARK: - Frame
+
+  /** Before the clips move on: gives the bones back as the clips left them. */
+  restore() {
+    for (const [o, { p, q }] of this.saved) { o.position.copy(p); o.quaternion.copy(q); }
+  }
+
+  /** After the clips: adds the posture. `goal`: condition() of the vitals; `helmetOn`: what to show. */
+  apply(goal, helmetOn, dt) {
+    for (const o of Object.values(this.bones)) {
+      let s = this.saved.get(o);
+      if (!s) this.saved.set(o, (s = { p: V(), q: Q() }));
+      s.p.copy(o.position); s.q.copy(o.quaternion);
+    }
+    const first = this.offAt === null;
+    const n = this.now;
+    for (const k of Object.keys(goal)) n[k] = first ? goal[k] : damp(n[k], goal[k], 1.6, dt);
+    // Going down on the knees, or getting up, takes a set time.
+    this.fall = first ? goal.down : clamp(this.fall + (goal.down ? dt / FALL_TIME : -dt / FALL_TIME), 0, 1);
+    n.down = smoothstep(this.fall, 0, 1);
+    const aim = helmetOn ? 0 : HELMET_TIME;
+    this.offAt = first ? aim : aim > this.offAt ? Math.min(aim, this.offAt + dt) : Math.max(aim, this.offAt - dt * 1.05);
+    this.wipe += dt; this.wrist += dt;
+    this.time = (this.time ?? 0) + dt;
+    this.root.updateMatrixWorld(true);
+    this.posture(n, dt);
+    this.arms(n);
+  }
+
+  posture(n, dt) {
+    const t = this.time, d = n.down, up = 1 - d;
+    const h = n.hurt, c = n.critical;
+    const feet = ['L', 'R'].map((s) => ({ p: this.bones[`${s}_Foot`].getWorldPosition(V()), q: this.bones[`${s}_Foot`].getWorldQuaternion(Q()) }));
+
+    // Breathing: pace by pulse, wounds and lack of air.
+    const effort = Math.max(n.effort * 0.6, h * 0.45, c * 0.8, n.breathless, n.hot * 0.6) * (1 - d * 0.6);
+    this.breath += dt * (0.24 + effort * 0.42);
+    const cycle = this.breath % 1, air = cycle < 0.42 ? ease(0, 0.42, cycle) : 1 - ease(0.42, 0.95, cycle);
+    const lift = air * (0.006 + effort * 0.06);
+    const shake = n.cold * up * (Math.sin(t * 61) * 0.6 + Math.sin(t * 47 + 1)) * (0.6 + 0.4 * Math.sin(t * 1.3)) * 0.011;
+    const sway = (c * 0.5 + n.breathless * 0.35 + n.hot * 0.3) * up;
+
+    // Weight on the right leg, hips lower; on both knees when down.
+    const hips = this.bones.Pelvis, place = hips.getWorldPosition(V());
+    place.x += (-0.018 * h - 0.03 * c) * up + Math.sin(t * 0.9) * 0.014 * sway;
+    place.y -= (0.012 * h + 0.045 * c + 0.012 * n.cold) * up;
+    place.z += Math.sin(t * 0.63 + 1) * 0.01 * sway - 0.03 * c * up;
+    place.lerp(V(0, 0.475 + Math.sin(t * 0.8) * 0.003, -0.05), d);
+    hips.position.copy(hips.parent.worldToLocal(place));
+    hips.updateMatrixWorld(true);
+    this.turn('Pelvis', Z, (0.035 * h + 0.03 * c) * up);
+    this.turn('Pelvis', X, 0.05 * c * up + 0.05 * d);
+
+    const stoop = 0.07 * h + 0.17 * c * up + 0.24 * d + 0.05 * n.hot + 0.05 * n.cold;
+    this.turn('Spine', X, stoop + Math.sin(t * 0.7) * 0.02 * sway);
+    this.turn('Spine1', X, stoop * 0.8);
+    this.turn('Spine2', X, stoop * 0.7 - lift);
+    for (const b of ['Spine', 'Spine1']) this.turn(b, Z, -(0.045 * h + 0.05 * c * up + 0.03 * d) + Math.sin(t * 0.9) * 0.012 * sway);
+    this.turn('Spine1', Y, 0.05 * h + 0.06 * c * up + shake);
+    this.turn('Neck', X, 0.05 * h + 0.09 * c * up + 0.2 * d + 0.06 * n.hot - 0.1 * n.breathless * up + lift * 0.6);
+    this.turn('Head', X, 0.06 * h + 0.1 * c * up + 0.3 * d + 0.08 * n.hot - 0.1 * n.breathless * up + lift * 0.4);
+    this.turn('Head', Z, -0.05 * c - 0.08 * d + shake * 1.5);
+    for (const [s, k] of [['L', 1], ['R', -1]]) this.turn(`${s}_Clavicle`, Z, k * (lift * 1.6 + 0.1 * n.cold - 0.05 * h - 0.04 * d));
+
+    // Feet stay where they were; the left leg is spared, set a little forward.
+    [['L', 1], ['R', -1]].forEach(([s, k], i) => {
+      const { p, q } = feet[i];
+      if (k > 0) { p.z += (0.03 * h + 0.05 * c) * up; p.x += 0.02 * c * up; }
+      const knee = V(k * 0.16, -0.25, 1).applyQuaternion(this.turned(`${s}_Foot`)).lerp(V(k * 0.22, -0.45, 1), d);
+      p.lerp(V(k * 0.15, 0.13, -0.36 - k * 0.02), d);
+      // On its knees, the toes point back.
+      q.slerp(Q().setFromAxisAngle(X, 1.25).multiply(this.rest[`${s}_Foot`].q), d);
+      this.reach([`${s}_Thigh`, `${s}_Calf`, `${s}_Foot`], p, knee, 1, q);
+    });
+  }
+
+  arms(n) {
+    const d = n.down, up = 1 - d, t = this.offAt;
+    const off = t / HELMET_TIME, turn = this.turned('Spine2');
+    const dir = (x, y, z) => V(x, y, z).applyQuaternion(turn);
+
+    // The helmet: on the head, then along its way, on the ground beside when the soldier is down.
+    const head = this.bones.Head, helmet = this.helmet;
+    helmet.position.copy(this.worn.p); helmet.quaternion.copy(this.worn.q);
+    if (t > 0.72) {
+      helmet.updateWorldMatrix(true, false);
+      const p = helmet.getWorldPosition(V()), q = helmet.getWorldQuaternion(Q()), go = ease(0.72, 1.05, t);
+      const [x, y, z, a, b, c] = [1, 2, 3, 4, 5, 6].map((k) => way(t, k));
+      const at = this.on('Spine2', x, y, z), q2 = turn.clone().multiply(Q().setFromEuler(new THREE.Euler(a, b, c)));
+      const floor = d * ease(2.6, HELMET_TIME, t);
+      at.lerp(V(-0.4, 0.2, 0.26), floor); q2.slerp(Q().setFromEuler(new THREE.Euler(-0.15, -0.4, 0.06)), floor);
+      p.lerp(at, go); q.slerp(q2, go);
+      helmet.position.copy(head.worldToLocal(p.clone()));
+      helmet.quaternion.copy(head.getWorldQuaternion(Q()).invert().multiply(q));
+    }
+    helmet.updateMatrixWorld(true);
+    for (const o of this.face) o.visible = this.bare;
+
+    const hq = helmet.getWorldQuaternion(Q()), hp = helmet.getWorldPosition(V());
+    const onHelmet = (x, y, z) => V(x, y, z).applyQuaternion(hq).add(hp);
+    const inHelmet = (x, y, z) => V(x, y, z).applyQuaternion(hq);
+
+    // Left arm: pressed on the wound, unless busy with a gesture.
+    const lifting = ease(0, 0.72, t) * (1 - ease(2.5, 3.1, t));
+    const both = lifting > 0 && off < 1;
+    const wrist = ease(0, 0.7, this.wrist) * (1 - ease(WRIST_TIME - 0.8, WRIST_TIME, this.wrist)) * (1 - lifting);
+    const wiping = ease(0, 0.4, this.wipe) * (1 - ease(WIPE_TIME - 0.45, WIPE_TIME, this.wipe)) * (1 - lifting);
+    const wound = Math.max(n.hurt * 0.9, n.critical, d) * (n.hurt > 0.02 ? 1 : 0);
+    this.hand('L', this.on('Spine', 0.11, 1.195, 0.24), dir(-1, -0.12, 0.1), dir(-0.1, 0, -1), dir(1, -0.35, -0.35), ease(0.05, 0.75, wound) * (1 - lifting), 0.12);
+    if (n.cold > 0.02) this.hand('L', this.on('Spine2', -0.04, 1.27, 0.27), dir(-1, 0.25, 0.05), dir(0, 0, -1), dir(1, -0.7, 0.2), n.cold * up * (1 - wound) * (1 - lifting), 0.2);
+    this.hand('L', onHelmet(0.125, -0.06, 0.03), inHelmet(-0.1, 0.75, 0.65), inHelmet(-1, 0, 0), dir(1, -0.9, 0.35), lifting, 0.2);
+    this.hand('L', this.on('Spine2', -0.05, 1.33, 0.42), dir(-1, 0.12, 0.12), dir(0, -1, -0.15), dir(1, -0.9, 0.1), wrist, 0.35);
+    if (wrist > 0.01) { this.turn('Neck', X, 0.16 * wrist); this.turn('Head', X, 0.2 * wrist); this.turn('Head', Y, 0.1 * wrist); }
+
+    // Right arm: leaning on the thigh in critical state, on the ground when down, round the helmet when it is off.
+    const lean = ease(0.2, 0.9, n.critical) * up * (1 - ease(0, 0.6, t));
+    this.hand('R', this.on('R_Thigh', -0.15, 0.73, 0.15), V(0.25, -0.75, 0.6), V(0.25, -0.35, -0.9), V(-1, 0.1, -0.4), lean, 0.25);
+    this.hand('R', V(-0.27, 0.2, 0.3), V(0.1, -0.9, 0.45), V(0.4, -0.3, -0.8), V(-1, 0.2, -0.5), d, 0.4);
+    if (n.cold > 0.02) this.hand('R', this.on('Spine2', 0.03, 1.2, 0.3), dir(1, 0.25, 0.05), dir(0, 0, -1), dir(-1, -0.7, 0.2), n.cold * up * (1 - lean) * (1 - ease(0, 0.6, t)), 0.2);
+    const hold = ease(2.35, HELMET_TIME, t), grip = ease(0, 0.72, t) * (1 - d * ease(2.6, HELMET_TIME, t));
+    if (grip > 0) {
+      const side = onHelmet(-0.125, -0.06, 0.03), under = onHelmet(-0.125, -0.03, 0.1);
+      const p = side.lerp(under, hold);
+      const along = inHelmet(0.1, 0.75, 0.65).lerp(inHelmet(0.3, -0.7, 0.65), hold);
+      const palm = inHelmet(1, 0, 0).lerp(inHelmet(1, 0, -0.35), hold);
+      this.hand('R', p, along, palm, dir(-1, -0.9, 0.35 - hold * 1.5), grip, 0.2);
+    }
+    // Wiping: the free hand passes twice over the visor (or the face).
+    if (wiping > 0 && !both) {
+      const s = this.bare ? 'L' : 'R', k = s === 'R' ? -1 : 1, z = this.bare ? 0.17 : 0.225;
+      const go = Math.sin(clamp((this.wipe - 0.4) / (WIPE_TIME - 0.85), 0, 1) * Math.PI * 2 - Math.PI / 2);
+      const h2 = this.turned('Head');
+      this.hand(s, this.on('Head', k * (0.02 - go * 0.09), 1.735 - Math.abs(go) * 0.015, z - Math.abs(go) * 0.03), V(-k * 0.75, 0.65, 0.05).applyQuaternion(h2), V(0, 0, -1).applyQuaternion(h2), dir(k, -0.8, 0.3), wiping, 0.08);
+    }
+  }
+}
