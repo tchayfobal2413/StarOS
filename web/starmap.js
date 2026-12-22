@@ -346,6 +346,8 @@ function shortName(node) {
 
 /** Belts drawn when the catalog names them: planet order they lie outside of. */
 const BELTS = { aaronhalo: 2, glaciemring: 2, keegerbelt: 3 };
+/** Radius of a belt among `count` planets: Nyx may have only its first, both belts are then outside it. */
+const beltRadius = (name, count) => ORBIT(Math.min(BELTS[name], count + (name === 'keegerbelt' ? 1 : 0)) - 0.5);
 /** Radius of an orbit from its rank (0: the closest). */
 const ORBIT = (i) => 18 + i * 11;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -913,7 +915,7 @@ export class StarMap {
     const ranked = planets.filter((p) => !lookOf(p).lumpy);
     planets.forEach((planet) => {
       // Delamar is an asteroid of the Glaciem Ring, not a planet of its own rank.
-      const r = ORBIT(lookOf(planet).lumpy ? BELTS.glaciemring - 0.5 : ranked.indexOf(planet));
+      const r = lookOf(planet).lumpy ? beltRadius('glaciemring', ranked.length) : ORBIT(ranked.indexOf(planet));
       const size = lookOf(planet).size * 1.25;
       const pivot = new THREE.Group();
       const { group, spin } = this.worldGroup(planet, size, 512, center, { fill: 0.4, segments: 64, holo: 0.9 });
@@ -933,7 +935,7 @@ export class StarMap {
       orbits.push(orbit);
       const lands = this.catalog.below.get(planet.id);
       this.add(planet, {
-        pos: (v) => v.copy(pivot.position), sub: `${moons.length ? `${moons.length} lune${moons.length > 1 ? 's' : ''} · ` : ''}${lands} lieux`,
+        pos: (v) => v.copy(pivot.position), sub: `${moons.length ? `${moons.length} lune${moons.length > 1 ? 's' : ''} · ` : ''}${lands ? `${lands} lieu${lands > 1 ? 'x' : ''}` : ''}`.replace(/ · $/, ''),
         radius: size, pick: pivot, action: 'open', spin,
       });
       if (planet.id !== this.from) this.pops.push({ group: pivot, late: 0.12 * orbits.length });
@@ -964,7 +966,8 @@ export class StarMap {
         });
       }
     });
-    const outer = ORBIT(Math.max(0, ranked.length - 1));
+    const loose = this.kids(sys.id).filter((n) => !BODIES.has(n.kind) && !n.gateway);
+    const outer = Math.max(ORBIT(Math.max(0, ranked.length - 1)), ...(ranked.length ? loose : []).filter((n) => BELTS[key(n.name)]).map((n) => beltRadius(key(n.name), ranked.length)));
 
     // Jump points at the edge, toward the system they lead to.
     const here = universePosition(sys.name);
@@ -994,12 +997,10 @@ export class StarMap {
     }
 
     // Asteroid belts named in the catalog (Aaron Halo, between Crusader and ArcCorp).
-    const loose = this.kids(sys.id).filter((n) => !BODIES.has(n.kind) && !n.gateway);
     const belts = [];
     for (const n of loose) {
-      const inner = BELTS[key(n.name)];
-      if (!inner || ranked.length < inner) continue;
-      const r = ORBIT(inner - 0.5);
+      if (!BELTS[key(n.name)] || !ranked.length) continue;
+      const r = beltRadius(key(n.name), ranked.length);
       const { group: belt, dust } = asteroidBelt(r, 3.2, hash(n.id), system === 'nyx' ? '#7fa6c4' : '#b0a08a');
       this.flows.push(dust.material);
       this.world.add(belt);
@@ -1012,9 +1013,12 @@ export class StarMap {
     // Other places of the system without a planet (deep-space stations, Levski…), on a ring of their own.
     const others = loose.filter((n) => !BELTS[key(n.name)]);
     if (others.length) this.world.add(orbitLine(outer + 8, HOLO, 0.25, this.reveal));
-    others.forEach((n) => {
-      const a = unit(n.id) * Math.PI * 2;
-      const p = new THREE.Vector3(Math.cos(a) * (outer + 8), (unit(`${n.id}y`) - 0.5) * 3, Math.sin(a) * (outer + 8));
+    others.forEach((n, i) => {
+      // Spread around the star, so that they don't bunch up.
+      const a = ((i + 0.5 * unit(n.id)) / others.length + unit(sys.id)) * Math.PI * 2;
+      // Nyx's transit points are in the Glaciem Ring.
+      const r = system === 'nyx' && /glaciem/i.test(n.name) && ranked.length ? beltRadius('glaciemring', ranked.length) : outer + 8;
+      const p = new THREE.Vector3(Math.cos(a) * r, (unit(`${n.id}y`) - 0.5) * 3, Math.sin(a) * r);
       const mesh = stationMesh(n, system, 0.8);
       mesh.position.copy(p);
       this.world.add(mesh);
@@ -1068,7 +1072,11 @@ export class StarMap {
         if (BODIES.has(n.kind) || n.kind === 'station') continue;
         let lat, lon;
         const near = coords.get(parent);
-        if (near) {
+        if (n.at) {
+          // Known position. Seen from outside with north up, east is to the right: the other way round our axes.
+          lat = n.at[0] * Math.PI / 180;
+          lon = -n.at[1] * Math.PI / 180;
+        } else if (near) {
           const a = unit(n.id) * Math.PI * 2;
           lat = near.lat + Math.sin(a) * 0.05;
           lon = near.lon + Math.cos(a) * 0.05 / Math.max(0.3, Math.cos(near.lat));

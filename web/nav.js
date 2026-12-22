@@ -52,7 +52,7 @@ export function favoriteTools(connection, nav, catalog) {
   const toggleFavorite = (node) => {
     const added = !isFavorite(node);
     const list = added
-      ? [...favorites, { id: null, name: node.name, query: '', node: node.id, folder: !!catalog && isFolder(catalog, node) }]
+      ? [...favorites, { id: null, name: node.name, query: node.search ?? '', node: node.id, folder: !!catalog && isFolder(catalog, node) }]
       : favorites.filter((d) => !matches(d, node));
     connection.request('navSave', { destinations: list }, added ? `${node.name} ajouté aux favoris` : `${node.name} retiré des favoris`);
   };
