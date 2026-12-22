@@ -8,6 +8,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+import { bleed, watch } from './bleed.js';
+
 const CHARACTER = 'characters/antium.glb';
 /** Idle variations played now and then over the base idle. */
 const VARIATIONS = ['idle_look_around', 'idle_breathe'];
@@ -70,8 +72,7 @@ export class CharacterScene {
     this.loadCharacter().catch((error) => console.warn('Personnage 3D indisponible', error));
 
     this.resize = this.resize.bind(this);
-    this.observer = new ResizeObserver(this.resize);
-    this.observer.observe(container);
+    this.observer = watch(container, this.resize);
     this.resize();
     this.renderer.setAnimationLoop(() => this.frame());
   }
@@ -156,11 +157,7 @@ export class CharacterScene {
   }
 
   resize() {
-    const { clientWidth: w, clientHeight: h } = this.container;
-    if (!w || !h) return;
-    this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    bleed(this.container, this.renderer, this.camera);
   }
 
   dispose() {

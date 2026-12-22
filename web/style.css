@@ -1109,6 +1109,17 @@ aside.context { width: 380px; }
 /* The ship sits to the right, clear of the speed and the readings (as in the mockup). */
 .ship-view .canvas { left: 26%; top: 14%; width: 74%; height: 86%; }
 @media (max-width: 900px) { .ship-view .canvas { left: 30%; top: 22%; width: 70%; height: 78%; } }
+/* It is drawn over the whole screen, behind the rest (bleed.js), and dimmed outside its own box to keep the texts readable. */
+.ship-view { overflow: visible; }
+.ship-view .canvas canvas {
+  inset: auto;
+  -webkit-mask: linear-gradient(90deg, rgba(0, 0, 0, 0.4) calc(var(--l) * 0.5), #000 calc(var(--l) + 40px), #000 calc(var(--r) - 40px), rgba(0, 0, 0, 0.16) calc(var(--r) + 70px)),
+    linear-gradient(rgba(0, 0, 0, 0.25) calc(var(--t) * 0.3), #000 var(--t), #000 calc(var(--b) - 20px), rgba(0, 0, 0, 0.16) calc(var(--b) + 60px));
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+.app > header, .app > .banner, .app > .deck, .app > .tabbar, main > aside { position: relative; z-index: 1; }
+.ship-view .hero-hud { text-shadow: 0 0 10px rgba(3, 6, 10, 0.9), 0 0 3px rgba(3, 6, 10, 0.8); }
 .pw-head { flex-direction: column; align-items: flex-start; gap: 6px; }
 @media (max-width: 900px) {
   .viewport { height: 36vh; }

@@ -12,6 +12,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
+import { bleed, watch } from './bleed.js';
+
 const COLORS = {
   engine: new THREE.Color(0.35, 0.7, 1),
   weapon: new THREE.Color(1, 0.45, 0.1),
@@ -102,8 +104,7 @@ export class ShipScene {
     this.state = { ramp: 0, gear: 0 };
 
     this.resize = this.resize.bind(this);
-    this.observer = new ResizeObserver(this.resize);
-    this.observer.observe(container);
+    this.observer = watch(container, this.resize);
     this.resize();
     this.renderer.setAnimationLoop(() => this.frame());
   }
@@ -179,11 +180,7 @@ export class ShipScene {
   }
 
   resize() {
-    const { clientWidth: w, clientHeight: h } = this.container;
-    if (!w || !h) return;
-    this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    bleed(this.container, this.renderer, this.camera);
   }
 
   frame() {
