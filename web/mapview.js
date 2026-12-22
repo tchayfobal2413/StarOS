@@ -8,7 +8,7 @@ import htm from 'htm';
 import { Icon } from './icons.js';
 import { CatalogStatus, KINDS, PlaceSearch, isFolder, routable, useCatalog } from './explorer.js';
 import { focus, useFocus } from './navfocus.js';
-import { FavoritesBar, SetupWizard, favoriteTools, routeReady, useWizard } from './nav.js';
+import { FavoritesBar, SetupWizard, cancelRoute, favoriteTools, routeReady, useWizard } from './nav.js';
 import { forgetTrip, useTrip } from './trip.js';
 import { modelFor } from './models.js';
 import { forgetPlace } from './discover.js';
@@ -107,6 +107,9 @@ export function StarMapView({ state, connection }) {
     if (chosen && !place) setPick(null);
   };
   const then = catalog?.byId.get(next?.to) ?? null; // the place beyond the jump point
+  // A route sent from here, or one the game reports: it can be cancelled until the jump.
+  const routed = quantum?.state !== 'traveling' && (trip ? trip.phase !== 'traveling' : !!(destination || nav?.route));
+  const cancel = () => (wizard.missing || !nav.calibrated.cancel ? wizard.show() : cancelRoute(connection));
   const canRoute = !!nav && nav.driver !== 'unavailable' && !nav.running;
 
   return html`
@@ -148,7 +151,8 @@ export function StarMapView({ state, connection }) {
                 </button>
                 ${trip.phase === 'planned' && html`<button class="x" aria-label="Effacer le trajet de la carte" onClick=${forgetTrip}>✕</button>`}
               </div>`
-              : destination && html`<p class="sm-note dest">Destination quantum <b>${destination}</b></p>`}
+              : (destination || nav?.route) && html`<p class="sm-note dest">${destination ? 'Destination quantum' : 'Route vers'} <b>${destination ?? nav.route}</b></p>`}
+            ${routed && html`<button class="sm-note cancel" disabled=${!canRoute} onClick=${cancel}>Annuler la route</button>`}
             ${then && html`
               <div class="sm-note dest">
                 <button onClick=${() => show(then)}>Ensuite <b>${then.name}</b></button>

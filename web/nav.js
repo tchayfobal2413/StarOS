@@ -9,7 +9,7 @@ import htm from 'htm';
 import { Icon } from './icons.js';
 import { viewResetAction } from './actions.js';
 import { KINDS, compact, isFolder } from './explorer.js';
-import { plotted } from './trip.js';
+import { forgetTrip, plotted } from './trip.js';
 import { onward } from './onward.js';
 import { SIZES, TileRow } from './tiles.js';
 import { useTileEdit } from './tile-edit.js';
@@ -17,7 +17,7 @@ import { keyLabel } from './keys.js';
 const html = htm.bind(h);
 
 export const SPEEDS = [[0.7, 'Rapide'], [1, 'Normale'], [1.5, 'Lente'], [2.5, 'Très lente']];
-/** The two positions the macro clicks, taught once in the wizard. */
+/** The two positions the macro clicks to plot a route, taught once in the wizard; cancelling one needs its own. */
 export const POINTS = ['search', 'result'];
 const SETUP_SEEN = 'staros.navSetupSeen';
 
@@ -90,6 +90,14 @@ export function favoriteTools(connection, nav, catalog, here = null) {
   /** The place of the catalog a favorite stands for; one typed by hand is looked up by its name. */
   const placeOf = (d) => (catalog ? catalog.byId.get(d.node) ?? catalog.find(d.name) ?? catalog.find(d.query) : null);
   return { favorites, isFavorite, toggleFavorite, goPlace, goFavorite, placeOf, via };
+}
+
+/** Cancels the route in the game, by the player's tap; the map and the next leg forget it too. */
+export async function cancelRoute(connection) {
+  const reply = await connection.request('navCancel', {}, 'Annulation envoyée au jeu');
+  if (reply?.outcome !== 'ok') return;
+  forgetTrip();
+  onward.clear();
 }
 
 /** The setup wizard, opened once by itself on a device where the macro was never set up. */
@@ -214,7 +222,18 @@ const STEPS = [
       html`Appuie sur <b>Capturer la position</b>.`,
     ],
   },
+  {
+    point: 'cancel',
+    title: 'Annuler la route',
+    optional: true,
+    lines: (keys) => [
+      html`Trace une route dans le jeu (touche <kbd>${keyLabel(keys.routeKey)}</kbd> sur un lieu), puis ferme et rouvre la Star Map.`,
+      html`Place la souris sur le <b>bouton du jeu qui annule la route</b>, sans cliquer.`,
+      html`Appuie sur <b>Capturer la position</b>.`,
+    ],
+  },
 ];
+const CANCEL_STEP = STEPS.findIndex((s) => s.point === 'cancel');
 
 /** Schematic Star Map with the zone of the current step lit, so the player knows where to point. */
 function MapSketch({ step }) {
@@ -227,6 +246,7 @@ function MapSketch({ step }) {
       </div>
       <div class="sketch-planet"></div>
       <div class="sketch-planet small"></div>
+      ${step === CANCEL_STEP && html`<div class="sketch-cancel lit">Annuler la route<i class="cursor"></i></div>`}
     </div>`;
 }
 
@@ -253,7 +273,8 @@ export function Portal({ children }) {
 
 export function SetupWizard({ nav, connection, onClose }) {
   const s = nav.settings;
-  const [step, setStep] = useState(0);
+  // Set up before the last step existed: straight to it.
+  const [step, setStep] = useState(() => (POINTS.every((id) => nav.calibrated[id]) && !nav.calibrated.cancel ? CANCEL_STEP : 0));
   const [busy, setBusy] = useState(false);
   const done = step >= STEPS.length;
   const first = nav.destinations[0];
@@ -293,6 +314,7 @@ export function SetupWizard({ nav, connection, onClose }) {
           </div>
           <div class="modal-foot">
             <button class="mode" onClick=${() => (step === 0 ? onClose() : setStep(step - 1))}>${step === 0 ? 'Plus tard' : 'Précédent'}</button>
+            ${STEPS[step].optional && html`<button class="mode" onClick=${() => setStep(step + 1)}>Passer</button>`}
             <button class="mode on primary" disabled=${busy || nav.running} onClick=${capture}>
               ${busy ? 'Capture…' : 'Capturer la position'}
             </button>
