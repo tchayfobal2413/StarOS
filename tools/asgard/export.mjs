@@ -16,6 +16,7 @@
 //   node tools/asgard/export.mjs freelancer → web/models/misc-freelancer.glb (tools/freelancer/freelancer.js)
 //   node tools/asgard/export.mjs andromeda  → web/models/constellation-andromeda.glb (tools/andromeda/andromeda.js)
 //   node tools/asgard/export.mjs mole       → web/models/argo-mole.glb (tools/mole/mole.js)
+//   node tools/asgard/export.mjs shiv       → web/models/shiv.glb (tools/shiv/shiv.js)
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -40,6 +41,7 @@ const SHIPS = {
   freelancer: { module: '/tools/freelancer/freelancer.js', build: 'buildFreelancer', file: 'misc-freelancer.glb' },
   andromeda: { module: '/tools/andromeda/andromeda.js', build: 'buildAndromeda', file: 'constellation-andromeda.glb' },
   mole: { module: '/tools/mole/mole.js', build: 'buildMole', file: 'argo-mole.glb' },
+  shiv: { module: '/tools/shiv/shiv.js', build: 'buildShiv', file: 'shiv.glb' },
 };
 const ship = SHIPS[process.argv[2] ?? 'asgard'];
 if (!ship) throw new Error(`modèle inconnu : ${process.argv[2]} (${Object.keys(SHIPS).join(', ')})`);
