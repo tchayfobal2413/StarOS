@@ -11,6 +11,7 @@
 //!
 //! - app → server: {"type":"trigger","id":n,"action":"v_...","holdMs":n?}, sent only when the player
 //!   taps a control. Destinations: {"type":"navGo","id":n,"destination":"d1"} (plots the route),
+//!   {"type":"navCancel","id":n} (cancels it),
 //!   {"type":"navSave","id":n,"destinations":[{id?,name,query}]},
 //!   {"type":"navSettings","id":n,"openKey":"F2","routeKey":"R","closeAfter":bool,"slowness":1.0,"viewKey"?:"F4+*"},
 //!   {"type":"viewReset","id":n} (presses the view reset shortcut in the game),
@@ -238,6 +239,7 @@ enum Incoming {
         view_key: Option<String>,
     },
     ViewReset { id: u64 },
+    NavCancel { id: u64 },
     ShortcutsSave { id: u64, shortcuts: Vec<Shortcut> },
     Shortcut { id: u64, shortcut: String },
     NavCalibrate { id: u64, point: String },
@@ -472,6 +474,7 @@ async fn handle(
                         (id, nav.save_settings(open_key, route_key, close_after, slowness, view_key))
                     }
                     Incoming::NavCalibrate { id, point } => (id, nav.calibrate(&point).await),
+                    Incoming::NavCancel { id } => (id, nav.cancel_route().await),
                     Incoming::ViewReset { id } => (id, nav.view_reset().await),
                     Incoming::ShortcutsSave { id, shortcuts } => (id, nav.save_shortcuts(shortcuts)),
                     Incoming::Shortcut { id, shortcut } => (id, nav.shortcut(&shortcut).await),

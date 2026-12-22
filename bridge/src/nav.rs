@@ -9,6 +9,9 @@
 //! Inputs only go to Star Citizen while it is the foreground window: the macro stops as soon as
 //! another window takes the focus. It runs only when the player taps a shortcut.
 //!
+//! Cancelling the route works the same way: open the Star Map, click the game's own button (a third
+//! position taught by the player, only needed for this), close the map.
+//!
 //! The same inputs give the view reset button: the game offers no action for it, so the bridge
 //! presses the player's shortcut (F4 + numpad * by default), once per tap.
 //!
@@ -97,6 +100,8 @@ pub struct Points {
     pub search: Option<Point>,
     /// The first search result.
     pub result: Option<Point>,
+    /// The button that cancels the route, as the map shows it when it opens.
+    pub cancel: Option<Point>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -435,6 +440,20 @@ pub fn plan(settings: &MacroSettings, query: &str) -> Result<Vec<Step>, String> 
     Ok(steps)
 }
 
+/// The inputs that cancel the route, or why they can't be sent yet.
+pub fn plan_cancel(settings: &MacroSettings) -> Result<Vec<Step>, String> {
+    let key = chord_step(&settings.open_key)
+        .ok_or_else(|| format!("Touche Star Map inconnue : « {} »", settings.open_key))?;
+    let cancel = settings.points.cancel.ok_or("Configure d'abord le bouton « annuler la route » (assistant de navigation, étape 3)")?;
+    let slow = settings.slowness.clamp(0.5, 4.0);
+    let wait = |ms: f64| Step::Wait((ms * slow).round() as u64);
+    let mut steps = vec![key.clone(), wait(1500.0), Step::Click(cancel)];
+    if settings.close_after {
+        steps.extend([wait(600.0), key]);
+    }
+    Ok(steps)
+}
+
 /// Where the inputs go.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Driver {
@@ -491,6 +510,8 @@ pub struct Nav {
     state: watch::Sender<Arc<str>>,
     /// The last destination the macro was run for (read by the demo).
     route: watch::Sender<Option<String>>,
+    /// The route sent and not known to be over: the web app offers to cancel it.
+    active: Mutex<Option<String>>,
     afk: Mutex<Afk>,
 }
 
@@ -526,6 +547,7 @@ impl Nav {
             running: AtomicBool::new(false),
             state: watch::channel(Arc::from("")).0,
             route: watch::channel(None).0,
+            active: Mutex::new(None),
             afk: Mutex::new(Afk::default()),
         });
         nav.publish();
@@ -557,7 +579,8 @@ impl Nav {
                     "closeAfter": data.settings.close_after,
                     "slowness": data.settings.slowness,
                 },
-                "calibrated": { "search": p.search.is_some(), "result": p.result.is_some() },
+                "calibrated": { "search": p.search.is_some(), "result": p.result.is_some(), "cancel": p.cancel.is_some() },
+                "route": self.active.lock().unwrap().clone(),
                 "driver": self.driver.label(),
                 "running": self.running.load(Ordering::SeqCst),
                 "afk": { "until": afk.until, "last": afk.last, "error": afk.error, "everyMs": AFK_EVERY_MS },
@@ -631,7 +654,7 @@ impl Nav {
 
     /// Records the mouse position in the game window for one step of the macro.
     pub async fn calibrate(self: &Arc<Self>, point: &str) -> TriggerReply {
-        if !matches!(point, "search" | "result") {
+        if !matches!(point, "search" | "result" | "cancel") {
             return TriggerReply::new("notAllowed", "Point inconnu");
         }
         let title = self.data.lock().unwrap().settings.window_title.clone();
@@ -644,6 +667,7 @@ impl Nav {
             self.change(|d| {
                 let slot = match point_name.as_str() {
                     "search" => &mut d.settings.points.search,
+                    "cancel" => &mut d.settings.points.cancel,
                     _ => &mut d.settings.points.result,
                 };
                 *slot = Some(p);
@@ -685,6 +709,29 @@ impl Nav {
             None => TriggerReply::new("notAllowed", "Destination inconnue"),
             Some(d) if d.folder => TriggerReply::new("notAllowed", "C'est un dossier : ouvre-le pour choisir un lieu"),
             Some(d) => self.go_to(&d.name, d.search_text()).await,
+        }
+    }
+
+    /// Cancels the route in the game's Star Map. The telemetry doesn't confirm it.
+    pub async fn cancel_route(self: &Arc<Self>) -> TriggerReply {
+        let steps = match plan_cancel(&self.data.lock().unwrap().settings) {
+            Ok(steps) => steps,
+            Err(message) => return TriggerReply::new("notAllowed", message),
+        };
+        match self.press_keys(steps).await {
+            Ok(()) => {
+                self.route.send_replace(None);
+                self.route_over();
+                TriggerReply::new("ok", "Annulation envoyée au jeu")
+            }
+            Err(message) => TriggerReply::new("failed", message),
+        }
+    }
+
+    /// The route is cancelled, or its quantum travel has ended: only the display follows.
+    pub fn route_over(&self) {
+        if self.active.lock().unwrap().take().is_some() {
+            self.publish();
         }
     }
 
@@ -814,6 +861,9 @@ impl Nav {
             .await
             .unwrap_or_else(|e| Err(e.to_string()));
         self.running.store(false, Ordering::SeqCst);
+        if result.is_ok() {
+            *self.active.lock().unwrap() = Some(name.clone());
+        }
         self.publish();
         match result {
             Ok(()) => {
@@ -1184,13 +1234,19 @@ mod tests {
         let mut settings = MacroSettings::default();
         assert!(plan(&settings, "Everus").unwrap_err().contains("Configure"));
         let p = Point { x: 0.1, y: 0.2 };
-        settings.points = Points { search: Some(p), result: Some(p) };
+        settings.points = Points { search: Some(p), result: Some(p), cancel: None };
+        assert!(plan_cancel(&settings).unwrap_err().contains("étape 3"));
         let steps = plan(&settings, "Everus Harbor").unwrap();
         assert_eq!(steps.first(), Some(&Step::Chord(vec![0x71])));
         assert!(steps.contains(&Step::Type("Everus Harbor".into())));
         assert_eq!(steps.iter().filter(|s| matches!(s, Step::Click(_))).count(), 2);
         assert!(steps.contains(&Step::Chord(vec![u16::from(b'R')])), "sets the route with R");
         assert_eq!(steps.last(), Some(&Step::Chord(vec![0x71])), "closes the map");
+
+        let c = Point { x: 0.7, y: 0.8 };
+        settings.points.cancel = Some(c);
+        let map = Step::Chord(vec![0x71]);
+        assert_eq!(plan_cancel(&settings).unwrap(), vec![map.clone(), Step::Wait(1500), Step::Click(c), Step::Wait(600), map]);
 
         settings.close_after = false;
         settings.slowness = 2.0;
@@ -1231,7 +1287,7 @@ mod tests {
         let nav = Nav::load(path.clone(), Driver::Simulated);
         let first = nav.data.lock().unwrap().destinations[0].id.clone();
         assert_eq!(nav.go(&first).await.outcome, "notAllowed", "not calibrated yet");
-        assert_eq!(nav.calibrate("route").await.outcome, "notAllowed", "only two points now");
+        assert_eq!(nav.calibrate("route").await.outcome, "notAllowed", "not a point any more");
         for point in ["search", "result"] {
             assert_eq!(nav.calibrate(point).await.outcome, "ok");
         }
@@ -1244,6 +1300,12 @@ mod tests {
         let mut route = nav.route();
         assert_eq!(nav.go(&first).await.outcome, "ok");
         assert_eq!(route.borrow_and_update().as_deref(), Some("Everus Harbor"));
+        assert!(nav.subscribe().borrow().contains("\"route\":\"Everus Harbor\""));
+        assert_eq!(nav.cancel_route().await.outcome, "notAllowed", "its button isn't calibrated yet");
+        assert_eq!(nav.calibrate("cancel").await.outcome, "ok");
+        assert_eq!(nav.cancel_route().await.outcome, "ok");
+        assert_eq!(route.borrow_and_update().as_deref(), None);
+        assert!(nav.subscribe().borrow().contains("\"route\":null"));
         assert_eq!(nav.go("nope").await.outcome, "notAllowed");
         assert_eq!(nav.view_reset().await.outcome, "ok");
 
@@ -1253,7 +1315,7 @@ mod tests {
         assert_eq!(saved.settings.route_key, "T");
         let again = Nav::load(path.clone(), Driver::Simulated);
         assert_eq!(*again.data.lock().unwrap(), saved, "kept between runs");
-        assert!(nav.subscribe().borrow().contains("\"calibrated\":{\"result\":true,\"search\":true}"));
+        assert!(nav.subscribe().borrow().contains("\"calibrated\":{\"cancel\":true,\"result\":true,\"search\":true}"));
         std::fs::remove_file(path).ok();
     }
 }

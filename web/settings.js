@@ -93,8 +93,12 @@ function NavSettings({ connection, state: { nav, catalog: status } }) {
           <span>Positions de la souris</span>
           <b class=${calibrated ? 'green-text' : 'orange'}>${calibrated ? '✓ Configurées' : 'À configurer'}</b>
         </div>
+        <div class="row setting">
+          <span>Bouton « annuler la route »</span>
+          <b class=${nav.calibrated.cancel ? 'green-text' : 'orange'}>${nav.calibrated.cancel ? '✓ Configuré' : 'À configurer'}</b>
+        </div>
         <button class="mode wide ${calibrated ? '' : 'on'}" disabled=${!usable || nav.running} onClick=${() => setWizard(true)}>
-          ${calibrated ? "Relancer l'assistant" : 'Configurer (2 étapes)'}
+          ${!calibrated ? 'Configurer (3 étapes)' : nav.calibrated.cancel ? "Relancer l'assistant" : 'Configurer l’annulation'}
         </button>
         <div class="set-field">
           <span>Vitesse<small>Ralentis si un clic tombe à côté</small></span>

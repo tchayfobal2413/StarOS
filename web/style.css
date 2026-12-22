@@ -456,7 +456,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border: 1px sol
 .modal-head h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.18em; color: var(--accent); display: flex; align-items: center; gap: 10px; }
 .modal-head h2 svg.icon { font-size: 22px; }
 .close { width: 40px; height: 40px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); color: var(--muted); font-size: 16px; }
-.stepper { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stepper { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .stepper li { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 2px solid rgba(138, 151, 171, 0.25); color: var(--muted); min-width: 0; }
 .stepper li span { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 1px solid currentColor; font-size: 13px; font-weight: 700; }
 .stepper li small { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -491,6 +491,8 @@ kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border: 1px sol
 .cursor { position: absolute; right: 22px; top: 55%; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 14px solid #fff; transform: rotate(-30deg); filter: drop-shadow(0 1px 2px #000); }
 .sketch-planet { position: absolute; right: 26px; bottom: 22px; width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #5b7fa8, #1a2738 70%); box-shadow: 0 0 20px color-mix(in srgb, var(--accent) 25%, transparent); }
 .sketch-planet.small { right: 110px; bottom: 40px; width: 18px; height: 18px; }
+.sketch-cancel { position: absolute; left: 12px; bottom: 14px; padding: 6px 26px 6px 9px; font-size: 11px; border: 1px solid; }
+.sketch-cancel .cursor { right: 6px; }
 .modal-body.done { grid-template-columns: 90px 1fr; }
 .modal-body .ready { width: 76px; height: 76px; display: grid; place-items: center; border: 2px solid var(--green); color: var(--green); font-size: 34px; box-shadow: 0 0 24px rgba(61, 220, 132, 0.3); }
 
@@ -626,6 +628,8 @@ div.sm-note { padding: 0; display: flex; pointer-events: auto; }
 .sm-note button:disabled { opacity: 1; }
 .sm-mark.k-ship .lbl b { color: #d9c2ff; font-weight: 700; }
 .sm-note.setup { pointer-events: auto; min-height: 44px; border-left-color: var(--accent); }
+.sm-note.cancel { pointer-events: auto; min-height: 44px; color: var(--red); border-left-color: var(--red); }
+.sm-note.cancel:disabled { opacity: 0.45; }
 .sm-note.setup b { color: var(--accent); margin-left: 8px; }
 .fav-empty { margin: 0; min-height: 40px; font-size: 13px; color: var(--muted); }
 .sm-card { pointer-events: auto; flex: 0 1 400px; min-width: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px;
