@@ -1,9 +1,8 @@
-// Star Map explorer: the catalog the bridge downloads from UEX (see bridge/src/catalog.rs), browsed
-// as System › Planet › Moon › Place, with a search field. Any place or folder can be starred: it
-// then shows in the favorites at the top of the Nav page.
+// The catalog of places the bridge downloads from UEX (see bridge/src/catalog.rs): lookup tables for
+// the map, and the search field shown over it. Moving around is done on the 3D map itself.
 
 import { h } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
@@ -19,7 +18,6 @@ export const KINDS = {
   outpost: { label: 'Avant-poste', plural: 'Avant-postes', icon: 'outpost' },
   poi: { label: "Point d'intérêt", plural: "Points d'intérêt", icon: 'pin' },
 };
-const ORDER = ['system', 'planet', 'moon', 'city', 'station', 'outpost', 'poi'];
 const MAX_RESULTS = 60;
 
 const fold = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -153,31 +151,25 @@ function RouteButton({ node, canRoute, onRoute }) {
     </button>`;
 }
 
-/** One line of the explorer: a folder opens, a place has its route button. */
-function Row({ catalog, node, subtitle, isFavorite, onStar, onOpen, onSelect, onRoute, canRoute, selected }) {
-  const folder = isFolder(catalog, node);
+/** One result: a tap shows it on the map; its route and its star are at hand. */
+function Result({ catalog, node, tools, canRoute, onShow }) {
   const kind = KINDS[node.kind] ?? KINDS.poi;
-  const sub = subtitle ?? [node.detail || kind.label, folder && `${catalog.below.get(node.id)} lieux`].filter(Boolean).join(' · ');
+  const where = [kind.label, ...catalog.path(node.id).slice(0, -1).map((p) => p.name)].join(' · ');
   return html`
-    <div class="cat-row ${folder ? 'folder' : ''} ${selected === node.id ? 'selected' : ''}" data-node=${node.id}>
-      <button class="cat-main" onClick=${() => (folder ? onOpen(node.id) : onSelect(node))}>
+    <div class="cat-row ${isFolder(catalog, node) ? 'folder' : ''}">
+      <button class="cat-main" onClick=${() => onShow(node)}>
         <${Icon} name=${kind.icon} />
-        <span class="cat-text"><b>${node.name}${node.alias && html` <em>${node.alias}</em>`}</b><small>${sub}</small></span>
-        ${folder && html`<span class="chevron">›</span>`}
+        <span class="cat-text"><b>${node.name}${node.alias && html` <em>${node.alias}</em>`}</b><small>${where}</small></span>
       </button>
-      ${routable(node) && html`<${RouteButton} node=${node} canRoute=${canRoute} onRoute=${onRoute} />`}
-      <${Star} on=${isFavorite(node)} label=${node.name} onPress=${() => onStar(node)} />
+      ${routable(node) && html`<${RouteButton} node=${node} canRoute=${canRoute} onRoute=${tools.goPlace} />`}
+      <${Star} on=${tools.isFavorite(node)} label=${node.name} onPress=${() => tools.toggleFavorite(node)} />
     </div>`;
 }
 
-export function Explorer({ catalog, status, path, setPath, selected, onSelect, isFavorite, onStar, onRoute, canRoute, onRefresh }) {
+/** Search field over the map; the places found open under it. */
+export function PlaceSearch({ catalog, tools, canRoute, onShow }) {
   const [query, setQuery] = useState('');
-  // A place picked on the map: bring its line into view.
-  useEffect(() => {
-    if (!selected) return;
-    const row = document.querySelector(`#explorer [data-node="${selected}"]`);
-    row?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [selected, path]);
+  const input = useRef(null);
   const results = useMemo(() => {
     const q = fold(query.trim());
     if (!catalog || q.length < 2) return null;
@@ -186,69 +178,38 @@ export function Explorer({ catalog, status, path, setPath, selected, onSelect, i
     hits.sort((a, b) => a[0] - b[0] || byName(a[1], b[1]));
     return hits.slice(0, MAX_RESULTS).map(([, n]) => n);
   }, [catalog, query]);
-
-  const refreshing = status?.state === 'loading';
-  const header = html`
-    <div class="cat-status">
-      <span>
-        ${refreshing ? 'Téléchargement du catalogue…'
-          : catalog ? `UEX · ${catalog.nodes.length} lieux · ${ago(catalog.updatedAt)}`
-          : 'Catalogue indisponible'}
-      </span>
-      <button class="mode small-btn" disabled=${refreshing} onClick=${onRefresh} aria-label="Actualiser le catalogue">
-        <${Icon} name="refresh" />
-      </button>
-    </div>
-    ${status?.error && html`<p class="warning">${status.error}${catalog ? ' (copie enregistrée utilisée)' : ''}</p>`}`;
-
-  if (!catalog) {
-    return html`
-      <section class="panel" id="explorer">
-        <h2>Star Map</h2>
-        ${header}
-        ${!refreshing && html`<p class="muted small">Le relais télécharge la liste des lieux depuis UEX au démarrage. Vérifie que le PC a accès à internet, puis actualise.</p>`}
-      </section>`;
-  }
-
-  const current = path ? catalog.byId.get(path) : null;
-  const trail = current ? catalog.path(current.id) : [];
-  const kids = catalog.children.get(current?.id ?? null) ?? [];
-  const groups = ORDER.map((kind) => [kind, kids.filter((n) => n.kind === kind)]).filter(([, list]) => list.length);
-  const rowProps = { catalog, isFavorite, onStar, onRoute, canRoute, selected, onSelect: (n) => { setQuery(''); onSelect(n); }, onOpen: (id) => { setQuery(''); setPath(id); } };
-
+  const close = () => { setQuery(''); input.current?.blur(); };
+  const show = (node) => { close(); onShow(node); };
   return html`
-    <section class="panel" id="explorer">
-      <h2>Star Map</h2>
-      ${header}
+    <div class="sm-search">
       <label class="cat-search">
         <${Icon} name="search" />
-        <input type="search" value=${query} placeholder="Rechercher un lieu (ex. Everus, HDMS…)"
-               onInput=${(e) => setQuery(e.target.value)} />
-        ${query && html`<button class="clear" aria-label="Effacer" onClick=${() => setQuery('')}>✕</button>`}
+        <input ref=${input} type="search" value=${query} placeholder="Rechercher un lieu" aria-label="Rechercher un lieu"
+               autocomplete="off" autocorrect="off" spellcheck="false" disabled=${!catalog}
+               onInput=${(e) => setQuery(e.target.value)}
+               onKeyDown=${(e) => { if (e.key === 'Escape') close(); else if (e.key === 'Enter' && results?.length) show(results[0]); }} />
+        ${query && html`<button class="clear" aria-label="Effacer" onClick=${close}>✕</button>`}
       </label>
-      ${results ? html`
-        <div class="cat-list">
+      ${results && html`
+        <div class="cat-list sm-results">
           ${results.length === 0 && html`<p class="muted small">Aucun lieu ne correspond.</p>`}
-          ${results.map((n) => html`
-            <${Row} key=${n.id} node=${n} ...${rowProps}
-              subtitle=${[KINDS[n.kind]?.label, ...catalog.path(n.id).slice(0, -1).map((p) => p.name)].filter(Boolean).join(' · ')} />`)}
-        </div>` : html`
-        <nav class="crumbs" aria-label="Emplacement">
-          <button onClick=${() => setPath(null)} class=${current ? '' : 'here'}>Univers</button>
-          ${trail.map((n, i) => html`<span>›</span><button class=${i === trail.length - 1 ? 'here' : ''} onClick=${() => setPath(n.id)}>${n.name}</button>`)}
-        </nav>
-        ${current && html`
-          <div class="cat-head">
-            <${Icon} name=${KINDS[current.kind]?.icon ?? 'pin'} />
-            <div><b>${current.name}</b><small>${KINDS[current.kind]?.label} · ${catalog.below.get(current.id)} lieux</small></div>
-            ${routable(current) && html`<${RouteButton} node=${current} canRoute=${canRoute} onRoute=${onRoute} />`}
-            <${Star} on=${isFavorite(current)} label=${current.name} onPress=${() => onStar(current)} />
-          </div>`}
-        ${groups.map(([kind, list]) => html`
-          <div class="cat-group">
-            <h3>${KINDS[kind].plural} <small>${list.length}</small></h3>
-            <div class="cat-list">${list.map((n) => html`<${Row} key=${n.id} node=${n} ...${rowProps} />`)}</div>
-          </div>`)}`}
-      <p class="muted small">Données communautaires UEX : un lieu récent peut manquer ou porter un autre nom dans le jeu.</p>
-    </section>`;
+          ${results.map((n) => html`<${Result} key=${n.id} catalog=${catalog} node=${n} tools=${tools} canRoute=${canRoute} onShow=${show} />`)}
+        </div>`}
+    </div>`;
+}
+
+/** Age of the catalog, its refresh button, and what went wrong with the last download (tap to read it). */
+export function CatalogStatus({ catalog, status, onRefresh }) {
+  const [open, setOpen] = useState(false);
+  const refreshing = status?.state === 'loading';
+  const failed = !refreshing && status?.error;
+  const text = refreshing ? 'Téléchargement du catalogue…'
+    : failed ? (catalog ? 'UEX injoignable · copie enregistrée' : 'UEX injoignable')
+    : catalog ? `UEX · ${catalog.nodes.length} lieux · ${ago(catalog.updatedAt)}` : 'Catalogue indisponible';
+  return html`
+    <div class="sm-status">
+      ${failed ? html`<button class="failed" aria-expanded=${open} onClick=${() => setOpen(!open)}>${text}</button>` : html`<span>${text}</span>`}
+      ${failed && open && html`<p>${status.error}</p>`}
+    </div>
+    <button class="sm-btn" disabled=${refreshing} onClick=${onRefresh} aria-label="Actualiser le catalogue"><${Icon} name="refresh" /></button>`;
 }
