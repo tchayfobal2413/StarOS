@@ -1,7 +1,7 @@
 {
   "ramp": [
-    { "node": "Ramp", "axis": "x", "angle": 56 },
-    { "node": "RampPlatform", "axis": "x", "angle": -56 }
+    { "node": "Ramp", "axis": "x", "angle": 50 },
+    { "node": "RampPlatform", "axis": "x", "angle": -50 }
   ],
   "gear": [
     { "nodes": ["Gear_RF", "Gear_LF", "Gear_RB", "Gear_LB"], "axis": "x", "angle": 90 },
