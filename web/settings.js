@@ -193,7 +193,7 @@ function TileSettings({ connection, state: { layout, nav } }) {
   };
   const plan = arrangement(visible); // as on the page, in landscape
   return html`
-    <p class="set-intro">Choisis les tuiles du bas de l'écran et leur ordre.${canAdd && " Sur la page, reste appuyé sur une tuile : elles se mettent à flotter, glisse-les pour les déplacer ou touche-en une pour changer sa taille."} Le réglage est gardé sur le PC, le même pour tous tes iPad et tous tes vaisseaux.</p>
+    <p class="set-intro">Choisis les tuiles du bas de l'écran et leur ordre.${canAdd && " Sur la page, reste appuyé sur une tuile : elles se mettent à flotter, glisse-les pour les déplacer ou touche-en une pour changer sa taille ou la supprimer."} Le réglage est gardé sur le PC, le même pour tous tes iPad et tous tes vaisseaux.</p>
     <div class="segmented set-decks">
       ${DECK_NAMES.map(([id, label]) => html`
         <button class="mode ${deck === id ? 'on' : ''}" aria-pressed=${deck === id} onClick=${() => setDeck(id)}>${label}</button>`)}

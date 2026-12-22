@@ -1,5 +1,5 @@
 // Moving and resizing the tiles on the page itself, like the iPad's home screen: a long press on a tile makes
-// them float; one is then dragged to its new place, or tapped to choose its size. Nothing is ever sent to the
+// them float; one is then dragged to its new place, or tapped to choose its size or take it off. Nothing is ever sent to the
 // game meanwhile: the tiles' own buttons are out of reach (style.css) and every click in the row is stopped here.
 // Each change is saved on the PC with the rest of the layout (layout.rs).
 
@@ -9,6 +9,7 @@ import htm from 'htm';
 
 import { Portal } from './nav.js';
 import { SIZES, stored } from './tiles.js';
+import { Icon } from './icons.js';
 
 const html = htm.bind(h);
 
@@ -50,10 +51,10 @@ export function useTileEdit({ deck, layout, list: saved, connection }) {
 
   useEffect(() => { if (!saving.current && !press.current?.lifted) setDraft(null); }, [layout]);
 
-  const save = async (next) => {
+  const save = async (next, done) => {
     setDraft(next);
     saving.current += 1;
-    await connection.request('layoutSave', { layout: { [deck]: next.map(stored) } });
+    await connection.request('layoutSave', { layout: { [deck]: next.map(stored) } }, done);
     saving.current -= 1;
     if (!saving.current && !press.current?.lifted) setDraft(null); // what the relay has, saved or refused
   };
@@ -207,12 +208,17 @@ export function useTileEdit({ deck, layout, list: saved, connection }) {
   });
 
   const resize = (id, size) => save(now.current.list.map((t) => (t.id === id ? { ...t, size: t.size === size ? undefined : size } : t)));
+  /** Takes a tile off the page; it is still in the settings, which put it back. */
+  const remove = (tile) => {
+    setPicked(null);
+    save(now.current.list.map((t) => (t.id === tile.id ? { ...t, shown: false } : t)), `Tuile « ${tile.name} » retirée : à remettre dans Réglages › Affichage`);
+  };
   const inOrder = (items) => {
     if (!on) return items;
     const rank = (t) => { const i = order.current.indexOf(t.id); return i < 0 ? order.current.length : i; };
     return [...items].sort((a, b) => rank(a) - rank(b));
   };
-  return { ref, on, held, picked, list, handlers, inOrder, leave, resize, slotOf };
+  return { ref, on, held, picked, list, handlers, inOrder, leave, resize, remove, slotOf };
 }
 
 /** Above the tiles while they float: what to do, « Terminé », and the sizes of the tile tapped. */
@@ -222,14 +228,14 @@ export function EditBar({ edit, shown }) {
   return html`
     <div class="tile-bar">
       <div>
-        <p class=${tile ? 'gone' : ''}>Glisse une tuile pour la déplacer, touche-la pour changer sa taille.</p>
+        <p class=${tile ? 'gone' : ''}>Glisse une tuile pour la déplacer, touche-la pour changer sa taille ou la supprimer.</p>
         <button class="mode on" ref=${done} onClick=${edit.leave}>Terminé</button>
       </div>
     </div>
-    ${tile && html`<${Portal}><${SizeMenu} tile=${tile} edit=${edit} done=${done} /><//>`}`;
+    ${tile && html`<${Portal}><${SizeMenu} tile=${tile} edit=${edit} done=${done} last=${shown.length === 1} /><//>`}`;
 }
 
-function SizeMenu({ tile, edit, done }) {
+function SizeMenu({ tile, edit, done, last }) {
   const menu = useRef(null);
   // Over its tile, inside the screen and clear of « Terminé ».
   useLayoutEffect(() => {
@@ -243,10 +249,11 @@ function SizeMenu({ tile, edit, done }) {
     el.style.left = `${Math.max(12, Math.min(middle - el.offsetWidth / 2, right - el.offsetWidth))}px`;
   });
   return html`
-    <div class="tile-sizes" ref=${menu} role="group" aria-label=${`Taille de ${tile.name}`}>
+    <div class="tile-sizes" ref=${menu} role="group" aria-label=${`${tile.name} : taille, supprimer`}>
       ${SIZES.map(([id, label]) => html`
         <button key=${id} class="mode ${tile.size === id ? 'on' : ''}" aria-pressed=${tile.size === id} onClick=${() => edit.resize(tile.id, id)}>
           <i class=${`shape ${id}`}></i>${label}
         </button>`)}
+      <button class="mode tile-remove" disabled=${last} onClick=${() => edit.remove(tile)}><${Icon} name="trash" /> Supprimer</button>
     </div>`;
 }
