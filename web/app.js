@@ -188,6 +188,8 @@ function Percent({ value }) {
   return shown == null ? '—' : `${Math.round(shown)} %`;
 }
 
+const VTOL_LABELS = { deploying: 'VTOL · Déploiement…', deployed: 'VTOL actif', retracting: 'VTOL · Rétraction…', retracted: 'VTOL inactif' };
+
 /** Tiles of the Vol page: power, then the ship's controls. One action per tap. */
 function ShipDeck({ vehicle: v, actions, layout, nav, onViewReset }) {
   const power = v?.power;
@@ -198,7 +200,9 @@ function ShipDeck({ vehicle: v, actions, layout, nav, onViewReset }) {
   const gearOut = v ? v.gear === 'deployed' || v.gear === 'deploying' : null;
   const lights = v ? v.lightsOn : null;
   const vtol = A.vtolControl(actions);
-  const vtolOn = v && v.vtol !== 'unknown' ? v.vtol === 'deployed' || v.vtol === 'deploying' : null;
+  // The game sends no VTOL state for ships that have none.
+  const hasVtol = !!v && v.vtol !== 'unknown';
+  const vtolOn = hasVtol ? v.vtol === 'deployed' || v.vtol === 'deploying' : null;
   const two = (control, current) => () => connection.trigger(A.resolve(control, !current, actions));
   const modes = { scm: 'navigation', navigation: 'scm' };
   const modeTarget = A.MASTER_MODES[modes[v?.masterMode]] ?? null;
@@ -222,8 +226,9 @@ function ShipDeck({ vehicle: v, actions, layout, nav, onViewReset }) {
       enabled=${!!v?.doors && A.canUse(A.DOOR_LOCKS, actions)} onPress=${two(A.DOOR_LOCKS, locked)} />`,
     gear: html`<${Tile} key="gear" label=${gearOut ? 'Train sorti' : 'Train rentré'} value=${gearOut ? 'Rentrer le train' : 'Sortir le train'} on=${!!gearOut}
       enabled=${!!v && A.canUse(A.GEAR, actions)} onPress=${two(A.GEAR, gearOut)} />`,
-    vtol: html`<${Tile} key="vtol" label=${vtolOn ? 'VTOL actif' : 'VTOL'} value=${vtolOn ? 'Désactiver' : 'Activer'} on=${!!vtolOn}
-      enabled=${!!v && A.canUse(vtol, actions)} onPress=${two(vtol, vtolOn)} />`,
+    vtol: html`<${Tile} key="vtol" label=${v ? VTOL_LABELS[v.vtol] ?? 'VTOL' : 'VTOL'}
+      value=${v && !hasVtol ? 'Non équipé' : vtolOn ? 'Désactiver' : 'Activer'} on=${!!vtolOn}
+      enabled=${hasVtol && A.canUse(vtol, actions)} onPress=${two(vtol, vtolOn)} />`,
     lights: html`<${Tile} key="lights" label=${lights ? 'Lumières allumées' : 'Lumières éteintes'} value=${lights ? 'Éteindre' : 'Allumer'} on=${!!lights}
       enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />`,
   };
