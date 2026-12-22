@@ -11,6 +11,8 @@ import { viewResetAction } from './actions.js';
 import { KINDS, compact, isFolder } from './explorer.js';
 import { plotted } from './trip.js';
 import { onward } from './onward.js';
+import { SIZES, TileRow } from './tiles.js';
+import { useTileEdit } from './tile-edit.js';
 import { keyLabel } from './keys.js';
 const html = htm.bind(h);
 
@@ -104,19 +106,30 @@ export function useWizard(nav) {
   return { open, missing, show: () => setOpen(true), close };
 }
 
-/** Favorites across the bottom of the map: a tap shows the place and its card, nothing is sent to the PC. */
-export function FavoritesBar({ tools, current, chosen, onPick }) {
-  if (!tools.favorites.length) return html`<p class="fav-empty">Aucun favori : touche l'étoile d'un lieu pour l'ajouter ici.</p>`;
+/** The favorites as the relay keeps them. */
+const kept = ({ id, name, query, node, folder, size }) => ({ id, name, query: query ?? '', node: node ?? '', folder: !!folder, ...(size && { size }) });
+
+/**
+ * Favorites across the bottom of the map: a tap shows the place and its card, nothing is sent to the PC.
+ * Arranged like the tiles of the other pages: a long press, then drag, resize or remove (tile-edit.js).
+ */
+export function FavoritesBar({ tools, current, chosen, onPick, connection }) {
+  const edit = useTileEdit({
+    list: tools.favorites.map((d) => ({ ...d, shown: true })), source: tools.favorites, drop: true,
+    store: (next, done) => connection.request('navSave', { destinations: next.map(kept) }, done),
+  });
+  useEffect(() => { if (edit.on && !edit.list.length) edit.leave(); }, [edit.on, edit.list.length]);
+  if (!edit.list.length) return html`<p class="fav-empty">Aucun favori : touche l'étoile d'un lieu pour l'ajouter ici.</p>`;
   return html`
-    <div class="fav-bar" role="list" aria-label="Favoris">
-      ${tools.favorites.map((d) => {
+    <div class="fav-bar" role="group" aria-label="Favoris">
+      <${TileRow} edit=${edit} shown=${edit.list} kind="favs" max=${[8, 4]} lines=${[3, 3]} render=${(d) => {
         const node = tools.placeOf(d);
         return html`
-          <button key=${d.id} role="listitem" class="fav-tile ${isCurrent(d, current) ? 'on' : ''} ${d.id === chosen ? 'sel' : ''}"
+          <button class="tile fav-tile ${isCurrent(d, current) ? 'on' : ''} ${d.id === chosen ? 'sel' : ''}"
                   aria-pressed=${d.id === chosen} disabled=${!node && d.folder} onClick=${() => onPick(d, node)}>
-            <${Icon} name=${KINDS[node?.kind]?.icon ?? 'pin'} /><span>${d.name}</span>
+            <${Icon} name=${KINDS[node?.kind]?.icon ?? 'pin'} /><b>${d.name}</b>
           </button>`;
-      })}
+      }} />
     </div>`;
 }
 
@@ -125,7 +138,12 @@ export function FavoritesSettings({ nav, connection }) {
   const list = nav.destinations;
   const [edit, setEdit] = useState(null); // { i, name, query }; i = list.length for a new one
   const save = (next, message) => connection.request('navSave',
-    { destinations: next.map(({ id, name, query, node, folder }) => ({ id, name, query: query ?? '', node: node ?? '', folder: !!folder })) }, message);
+    { destinations: next.map(kept) }, message);
+  // Auto, then the sizes, one after the other.
+  const resize = (i) => {
+    const sizes = [undefined, ...SIZES.map(([id]) => id)];
+    save(list.map((d, j) => (j === i ? { ...d, size: sizes[(sizes.indexOf(d.size ?? undefined) + 1) % sizes.length] } : d)), 'Taille enregistrée');
+  };
   const move = (i, by) => {
     const next = [...list];
     [next[i], next[i + by]] = [next[i + by], next[i]];
@@ -160,6 +178,7 @@ export function FavoritesSettings({ nav, connection }) {
             <span>${d.name}${d.query && html`<small>Recherche : ${d.query}</small>`}</span>
             <button class="mode" aria-label=${`Monter ${d.name}`} disabled=${i === 0 || nav.running} onClick=${() => move(i, -1)}>↑</button>
             <button class="mode" aria-label=${`Descendre ${d.name}`} disabled=${i === list.length - 1 || nav.running} onClick=${() => move(i, 1)}>↓</button>
+            <button class="mode set-size" aria-label=${`Taille de ${d.name}`} disabled=${nav.running} onClick=${() => resize(i)}>${SIZES.find(([id]) => id === d.size)?.[1] ?? 'Auto'}</button>
             <button class="mode ${edit?.i === i ? 'on' : ''}" aria-label=${`Renommer ${d.name}`} disabled=${nav.running}
                     onClick=${() => setEdit(edit?.i === i ? null : { i, name: d.name, query: d.query ?? '' })}><${Icon} name="edit" /></button>
             <button class="mode danger" aria-label=${`Supprimer ${d.name}`} disabled=${nav.running}

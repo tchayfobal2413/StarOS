@@ -627,17 +627,6 @@ div.sm-note { padding: 0; display: flex; pointer-events: auto; }
 .sm-mark.k-ship .lbl b { color: #d9c2ff; font-weight: 700; }
 .sm-note.setup { pointer-events: auto; min-height: 44px; border-left-color: var(--accent); }
 .sm-note.setup b { color: var(--accent); margin-left: 8px; }
-.fav-bar { display: flex; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; pointer-events: auto; margin: 0 -32px; padding: 0 32px; }
-.fav-bar::-webkit-scrollbar { display: none; }
-.fav-tile { flex: 1 0 132px; min-width: 0; min-height: 56px; display: flex; align-items: center; justify-content: center; gap: 9px; padding: 6px 10px; text-align: left;
-  font-size: 14px; font-weight: 600; line-height: 1.2; color: var(--text); background: rgba(8, 18, 28, 0.88); border: 1px solid var(--line); }
-.fav-tile svg.icon { flex: none; font-size: 18px; color: var(--accent); }
-.fav-tile span { min-width: 0; overflow-wrap: anywhere; }
-.fav-tile:active { background: color-mix(in srgb, var(--accent) 20%, #08121c); }
-.fav-tile:disabled { opacity: 0.4; }
-.fav-tile.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, #08121c); box-shadow: inset 0 2px 0 var(--accent); }
-.fav-tile.on { border-color: var(--purple); background: rgba(60, 40, 95, 0.88); }
-.fav-tile.on svg.icon { color: var(--purple); }
 .fav-empty { margin: 0; min-height: 40px; font-size: 13px; color: var(--muted); }
 .sm-card { pointer-events: auto; flex: 0 1 400px; min-width: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px;
   background: rgba(8, 13, 22, 0.94); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
@@ -1159,7 +1148,6 @@ main > .starmap:only-child { flex: 1; height: auto; }
   .sm-top { left: 16px; }
   .sm-tools { right: 16px; }
   .sm-bottom { padding: 40px 16px 10px; }
-  .fav-bar { margin: 0 -16px; padding: 0 16px; }
 }
 @media (max-width: 700px) {
   .sm-tools { flex-direction: column; align-items: flex-end; }
@@ -1358,3 +1346,24 @@ main.floating .hx-place { max-width: calc(100% - var(--panel) - 150px); }
 .place-drop, .sm-card-actions .place-drop { color: var(--red); }
 .place-list .set-item { flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: 6px 0; }
 .place-list .set-item > span { flex: 1 1 200px; overflow-wrap: anywhere; }
+
+/* Favorites: tiles like those of the other pages, lower, with the kind of place */
+.fav-bar { pointer-events: auto; }
+.sm-bottom:has(.editing) .sm-above { visibility: hidden; } /* the place's card, under « Terminé » */
+.fav-bar .tile-bar > div { left: 0; right: 0; }
+.deck.favs { position: relative; --gap: 8px; padding: 0; }
+.deck.favs.sized { grid-auto-rows: 56px; }
+.deck.favs.tall { max-height: 212px; }
+.deck.favs .tile { min-height: 56px; padding: 6px 12px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; --fill: linear-gradient(180deg, rgba(14, 28, 36, 0.94), rgba(7, 14, 19, 0.94)); }
+.fav-tile svg.icon { flex: none; font-size: 18px; color: var(--accent); }
+.deck.favs .tile b { font-size: 14px; font-weight: 600; line-height: 1.2; min-width: 0; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.deck.favs > .wide b { font-size: 16px; }
+.deck.favs > .large .tile { flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 14px 16px; }
+.deck.favs > .large b { font-size: 21px; }
+.deck.favs > .large svg.icon { font-size: 28px; }
+.deck.favs .tile.sel { border-color: var(--accent); --bk: var(--accent); box-shadow: inset 0 2px 0 var(--accent); }
+.deck.favs .tile.on { border-color: var(--purple); --bk: var(--purple); --fill: linear-gradient(rgba(60, 40, 95, 0.9), rgba(60, 40, 95, 0.9)); }
+.fav-tile.on svg.icon { color: var(--purple); }
+@media (max-width: 900px) {
+  .fav-bar .tile-bar > div { left: 0; right: 0; }
+}

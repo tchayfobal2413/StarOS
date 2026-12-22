@@ -111,7 +111,7 @@ function NavSettings({ connection, state: { nav, catalog: status } }) {
                    onChange=${(v) => { autoNav.set(v); setAuto(v); }} />
         <p class="muted small">Dans tous les cas, la carte suit le trajet : elle est à jour quand tu ouvres la page Nav.</p>
       <//>
-      <${Card} wide title="Favoris" note="Dans l'ordre de la rangée en bas de la page Nav. L'étoile d'un lieu, sur la carte, l'ajoute ou le retire.">
+      <${Card} wide title="Favoris" note="Dans l'ordre de la rangée en bas de la page Nav. L'étoile d'un lieu, sur la carte, l'ajoute ou le retire. Sur la page, reste appuyé sur un favori pour le déplacer, changer sa taille ou le supprimer.">
         <${FavoritesSettings} nav=${nav} connection=${connection} />
       <//>
       <${Card} wide title="Lieux découverts" note="Quand un quantum t'amène à un lieu absent de la carte, ou que le jeu nomme autrement, StarOS te propose de la mettre à jour. Le jeu ne donne pas sa position exacte : seul l'astre le plus proche est connu.">
@@ -249,9 +249,9 @@ function PowerTuning({ connection, state: { power } }) {
           <${Stepper} label="Niveau de base" value=${p.base} min=${0} max=${10} onChange=${(base) => save({ base })} />
         </div>
         <div class="row setting">
-          <span>Pause entre deux touches<small>${p.intervalMs} ms ; augmente si le jeu en rate</small></span>
-          <${Stepper} label="Pause (×20 ms)" value=${Math.round(p.intervalMs / 20)} min=${2} max=${50}
-                      onChange=${(v) => save({ intervalMs: v * 20 })} />
+          <span>Pause entre deux slots<small>${(p.intervalMs / 1000).toLocaleString('fr')} s ; augmente si le jeu en rate</small></span>
+          <${Stepper} label="Pause (dixièmes de seconde)" value=${Math.round(p.intervalMs / 100)} min=${1} max=${30}
+                      onChange=${(v) => save({ intervalMs: v * 100 })} />
         </div>
       <//>
       <${Card} title="Vaisseau non configuré" note="Valeurs utilisées tant qu'un vaisseau n'a pas les siennes.">

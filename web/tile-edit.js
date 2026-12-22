@@ -1,14 +1,14 @@
 // Moving and resizing the tiles on the page itself, like the iPad's home screen: a long press on a tile makes
 // them float; one is then dragged to its new place, or tapped to choose its size or take it off. Nothing is ever sent to the
 // game meanwhile: the tiles' own buttons are out of reach (style.css) and every click in the row is stopped here.
-// Each change is saved on the PC with the rest of the layout (layout.rs).
+// Each change is saved on the PC with the rest of the layout (layout.rs), or with the favorites (nav.js).
 
 import { h } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Portal } from './nav.js';
-import { SIZES, stored } from './tiles.js';
+import { SIZES } from './tiles.js';
 import { Icon } from './icons.js';
 
 const html = htm.bind(h);
@@ -35,7 +35,11 @@ function moved(list, id, target) {
   return next;
 }
 
-export function useTileEdit({ deck, layout, list: saved, connection }) {
+/**
+ * `list`: the tiles, `{id, name, shown, size}`; `source`: changes when the relay sends them again. `store(list, done)`
+ * saves them, showing the message `done`; without it the tiles stay put. `drop`: removing one takes it out of the list for good, and the last one can go.
+ */
+export function useTileEdit({ list: saved, source, store, drop = false }) {
   const ref = useRef(null);
   const [on, setOn] = useState(false);
   const [held, setHeld] = useState(null); // the tile under the finger, following it
@@ -49,12 +53,12 @@ export function useTileEdit({ deck, layout, list: saved, connection }) {
   const now = useRef(null);
   now.current = { list, on, held };
 
-  useEffect(() => { if (!saving.current && !press.current?.lifted) setDraft(null); }, [layout]);
+  useEffect(() => { if (!saving.current && !press.current?.lifted) setDraft(null); }, [source]);
 
   const save = async (next, done) => {
     setDraft(next);
     saving.current += 1;
-    await connection.request('layoutSave', { layout: { [deck]: next.map(stored) } }, done);
+    await store(next, done);
     saving.current -= 1;
     if (!saving.current && !press.current?.lifted) setDraft(null); // what the relay has, saved or refused
   };
@@ -65,8 +69,9 @@ export function useTileEdit({ deck, layout, list: saved, connection }) {
     const p = press.current, slot = p?.lifted && slotOf(p.id);
     if (!slot) return;
     const box = ref.current.getBoundingClientRect();
-    p.dx = p.x - box.left - p.grabX - slot.offsetLeft;
-    p.dy = p.y - box.top + ref.current.scrollTop - p.grabY - slot.offsetTop;
+    // Held at the same spot of the tile, even when its new place makes it wider or narrower.
+    p.dx = p.x - box.left - p.grabX * slot.offsetWidth - slot.offsetLeft;
+    p.dy = p.y - box.top + ref.current.scrollTop - p.grabY * slot.offsetHeight - slot.offsetTop;
     slot.style.transform = `translate(${p.dx}px, ${p.dy}px)`;
   };
 
@@ -91,8 +96,8 @@ export function useTileEdit({ deck, layout, list: saved, connection }) {
     const box = ref.current.getBoundingClientRect();
     p.lifted = true;
     p.over = p.id;
-    p.grabX = p.startX - box.left - slot.offsetLeft;
-    p.grabY = p.startY - box.top + ref.current.scrollTop - slot.offsetTop;
+    p.grabX = (p.startX - box.left - slot.offsetLeft) / slot.offsetWidth;
+    p.grabY = (p.startY - box.top + ref.current.scrollTop - slot.offsetTop) / slot.offsetHeight;
     try { ref.current.setPointerCapture(p.pointer); } catch { /* the finger is already up */ }
     if (!now.current.on) {
       order.current = [...ref.current.children].map((s) => s.dataset.tile);
@@ -128,7 +133,7 @@ export function useTileEdit({ deck, layout, list: saved, connection }) {
     return p;
   };
 
-  const handlers = !connection ? {} : {
+  const handlers = !store ? {} : {
     onPointerDown: (e) => {
       const id = e.target.closest?.('.tile-slot')?.dataset.tile;
       if (!id || press.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -177,7 +182,7 @@ export function useTileEdit({ deck, layout, list: saved, connection }) {
     const block = (e) => { if ((press.current?.lifted || now.current.on) && e.cancelable) e.preventDefault(); };
     el.addEventListener('touchmove', block, { passive: false });
     return () => el.removeEventListener('touchmove', block);
-  }, [present, connection]);
+  }, [present, !store]);
   useEffect(() => () => { clearTimeout(press.current?.timer); clearInterval(press.current?.scroller); }, []);
 
   // A tap outside the tiles ends the mode, and does only that (except on the tabs).
@@ -211,6 +216,7 @@ export function useTileEdit({ deck, layout, list: saved, connection }) {
   /** Takes a tile off the page; it is still in the settings, which put it back. */
   const remove = (tile) => {
     setPicked(null);
+    if (drop) { save(now.current.list.filter((t) => t.id !== tile.id), `${tile.name} retiré des favoris`); return; }
     save(now.current.list.map((t) => (t.id === tile.id ? { ...t, shown: false } : t)), `Tuile « ${tile.name} » retirée : à remettre dans Réglages › Affichage`);
   };
   const inOrder = (items) => {
@@ -218,7 +224,7 @@ export function useTileEdit({ deck, layout, list: saved, connection }) {
     const rank = (t) => { const i = order.current.indexOf(t.id); return i < 0 ? order.current.length : i; };
     return [...items].sort((a, b) => rank(a) - rank(b));
   };
-  return { ref, on, held, picked, list, handlers, inOrder, leave, resize, remove, slotOf };
+  return { ref, on, held, picked, list, handlers, inOrder, leave, resize, remove, slotOf, drop };
 }
 
 /** Above the tiles while they float: what to do, « Terminé », and the sizes of the tile tapped. */
@@ -232,7 +238,7 @@ export function EditBar({ edit, shown }) {
         <button class="mode on" ref=${done} onClick=${edit.leave}>Terminé</button>
       </div>
     </div>
-    ${tile && html`<${Portal}><${SizeMenu} tile=${tile} edit=${edit} done=${done} last=${shown.length === 1} /><//>`}`;
+    ${tile && html`<${Portal}><${SizeMenu} tile=${tile} edit=${edit} done=${done} last=${shown.length === 1 && !edit.drop} /><//>`}`;
 }
 
 function SizeMenu({ tile, edit, done, last }) {

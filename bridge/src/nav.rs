@@ -58,6 +58,9 @@ pub struct Destination {
     /// A favorite folder (system, planet, moon...): opens it in the explorer instead of plotting.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub folder: bool,
+    /// Size of its tile, one of layout::SIZES; none: it fits in with the others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
 }
 
 impl Destination {
@@ -160,6 +163,7 @@ impl Default for NavFile {
                     query: (*query).into(),
                     node: String::new(),
                     folder: false,
+                    size: None,
                 })
                 .collect(),
             shortcuts: Vec::new(),
@@ -182,6 +186,8 @@ pub struct DestinationIn {
     pub node: String,
     #[serde(default)]
     pub folder: bool,
+    #[serde(default)]
+    pub size: Option<String>,
 }
 
 /// A catalog id: kind letters then digits (s68, st1, i40).
@@ -231,6 +237,9 @@ pub fn validate(list: Vec<DestinationIn>) -> Result<Vec<Destination>, String> {
         if item.folder && node.is_empty() {
             return Err("Un dossier favori doit venir du catalogue".into());
         }
+        if item.size.as_deref().is_some_and(|s| !crate::layout::SIZES.contains(&s)) {
+            return Err("Taille de tuile inconnue".into());
+        }
         let id = id.unwrap_or_else(|| loop {
             let candidate = format!("d{next}");
             next += 1;
@@ -238,7 +247,7 @@ pub fn validate(list: Vec<DestinationIn>) -> Result<Vec<Destination>, String> {
                 break candidate;
             }
         });
-        out.push(Destination { id, name, query, node, folder: item.folder });
+        out.push(Destination { id, name, query, node, folder: item.folder, size: item.size });
     }
     Ok(out)
 }
@@ -1082,7 +1091,7 @@ mod tests {
     use super::*;
 
     fn input(id: Option<&str>, name: &str) -> DestinationIn {
-        DestinationIn { id: id.map(Into::into), name: name.into(), query: String::new(), node: String::new(), folder: false }
+        DestinationIn { id: id.map(Into::into), name: name.into(), query: String::new(), node: String::new(), folder: false, size: None }
     }
 
     #[test]
@@ -1094,6 +1103,9 @@ mod tests {
         assert!(list[0].folder && list[0].node == "p116");
         assert!(validate(vec![DestinationIn { folder: true, ..input(None, "X") }]).is_err(), "folder needs a node");
         assert!(validate(vec![DestinationIn { node: "x/1".into(), ..input(None, "X") }]).is_err());
+        let sized = |size: &str| validate(vec![DestinationIn { size: Some(size.into()), ..input(None, "X") }]);
+        assert_eq!(sized("wide").unwrap()[0].size.as_deref(), Some("wide"));
+        assert!(sized("huge").is_err());
     }
 
     #[test]
@@ -1125,7 +1137,7 @@ mod tests {
     #[test]
     fn validates_the_list() {
         let list = validate(vec![input(Some("d1"), " Everus Harbor "), input(None, "Lorville"), input(Some("d1"), "Area18")]).unwrap();
-        assert_eq!(list[0], Destination { id: "d1".into(), name: "Everus Harbor".into(), query: String::new(), node: String::new(), folder: false });
+        assert_eq!(list[0], Destination { id: "d1".into(), name: "Everus Harbor".into(), query: String::new(), node: String::new(), folder: false, size: None });
         let ids: Vec<_> = list.iter().map(|d| d.id.as_str()).collect();
         assert_eq!(ids.len(), 3);
         assert!(ids[1] != ids[0] && ids[2] != ids[0] && ids[2] != ids[1], "unique ids: {ids:?}");
@@ -1206,7 +1218,7 @@ mod tests {
 
     #[test]
     fn search_text_defaults_to_the_name() {
-        let d = Destination { id: "d1".into(), name: "Everus Harbor".into(), query: " ".into(), node: String::new(), folder: false };
+        let d = Destination { id: "d1".into(), name: "Everus Harbor".into(), query: " ".into(), node: String::new(), folder: false, size: None };
         assert_eq!(d.search_text(), "Everus Harbor");
         let d = Destination { query: "Everus".into(), ..d };
         assert_eq!(d.search_text(), "Everus");

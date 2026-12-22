@@ -157,7 +157,7 @@ export function StarMapView({ state, connection }) {
             ${wizard.missing && html`<button class="sm-note setup" onClick=${wizard.show}>Navigation à configurer <b>Configurer ›</b></button>`}
           </div>
         </div>
-        ${nav && html`<${FavoritesBar} tools=${tools} current=${destination} chosen=${chosen?.id} onPick=${pickFavorite} />`}
+        ${nav && html`<${FavoritesBar} tools=${tools} current=${destination} chosen=${chosen?.id} onPick=${pickFavorite} connection=${connection} />`}
       </div>
       ${wizard.open && nav && html`<${SetupWizard} nav=${nav} connection=${connection} onClose=${wizard.close} />`}
     </section>`;
