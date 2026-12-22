@@ -12,7 +12,7 @@ import * as A from './actions.js';
 import { Icon } from './icons.js';
 import { CharacterScene } from './character3d.js';
 import { useTween } from './fx.js';
-import { gearUsed, showGear, useGear } from './character-gear.js';
+import { gearUsed } from './character-gear.js';
 import { shortcutTiles } from './shortcuts.js';
 import { Tile, ArrangedDeck, Context, Line } from './tiles.js';
 
@@ -84,23 +84,6 @@ export function CharacterViewport({ state }) {
     </section>`;
 }
 
-/**
- * The game doesn't tell StarOS what the player wears: when the 3D soldier is wrong (key pressed on the
- * PC, respawn…), these put the picture right. Nothing is sent to the game.
- */
-function GearFix() {
-  const shown = useGear();
-  const button = (on, label, change) => html`
-    <button class="gear-fix ${on ? 'on' : ''}" aria-pressed=${on} onClick=${() => showGear(change)}>${label}</button>`;
-  return html`
-    <div class="gear-fixes" role="group" aria-label="Corriger l'affichage du personnage, sans rien envoyer au jeu">
-      <span>Image du personnage</span>
-      ${button(shown.helmet, shown.helmet ? 'Casque mis' : 'Casque retiré', { helmet: !shown.helmet })}
-      ${button(shown.light, shown.light ? 'Lampe allumée' : 'Lampe éteinte', { light: !shown.light })}
-      <small>Le jeu ne transmet pas l'équipement : corrige ici l'image si besoin, rien n'est envoyé au jeu.</small>
-    </div>`;
-}
-
 /** Right column: tracked contract, where the character is, and the game's other character actions. */
 export function CharacterContext({ state, onTrigger }) {
   const s = state.snapshot;
@@ -115,7 +98,6 @@ export function CharacterContext({ state, onTrigger }) {
       ${p.location?.length > 0 && html`<${Line} label="Lieu">${p.location.slice(-2).join(' · ')}<//>`}
       <${Line} label="Armistice" tone=${p.armisticeZone ? 'ok' : ''}>${p.armisticeZone ? 'Oui' : 'Non'}<//>
       ${p.crimeStat > 0 && html`<${Line} label="Crimestat" tone="warn">${p.crimeStat}<//>`}
-      <${GearFix} />
       ${actions.length > 0 && html`<${ActionList} actions=${actions} onTrigger=${onTrigger} />`}
     <//>`;
 }

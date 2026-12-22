@@ -1259,17 +1259,6 @@ main > .starmap:only-child { flex: 1; height: auto; }
 .pw-col.off .pw-value small { font-size: 12px; margin-left: 8px; }
 .pw-col.off .pw-pip { border-style: dashed; }
 
-/* Character: put the 3D soldier right (display only, character.js GearFix) */
-.gear-fixes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 14px 0; }
-.gear-fixes span, .gear-fixes small { grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
-.gear-fixes span { letter-spacing: 0.22em; text-transform: uppercase; }
-.gear-fix {
-  min-height: 44px; padding: 0 8px; font: inherit; font-size: 13px; color: var(--muted);
-  background: rgba(8, 14, 22, 0.55); border: 1px solid rgba(140, 170, 200, 0.28); cursor: pointer;
-}
-.gear-fix.on { color: var(--text); border-color: var(--accent); }
-/* End of character display fix */
-
 /* Tiles: moved and resized on the page (tile-edit.js) */
 .tile-slot > .tile { flex: 1; width: 100%; min-width: 0; }
 .deck { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

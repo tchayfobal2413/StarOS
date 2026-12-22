@@ -12,6 +12,7 @@ import { KeyField, keyLabel } from './keys.js';
 import { ShortcutEditor, ShortcutList } from './shortcuts.js';
 import { DECK_NAMES, SHORTCUT_DECKS, SIZES, arrange, arrangement, stored } from './tiles.js';
 import { autoNav } from './trip.js';
+import { showGear, useGear } from './character-gear.js';
 
 const html = htm.bind(h);
 
@@ -28,10 +29,11 @@ const saveNav = (connection, nav, patch) => {
 /** The sections of the page: id, name, icon, and in a few words how things stand. */
 const SECTIONS = [
   ['display', 'Affichage', 'ship', () => 'Tuiles et leur ordre'],
+  ['character', 'Personnage', 'person', () => 'Casque et lampe du modèle 3D'],
   ['nav', 'Navigation', 'nav', ({ nav }) => (nav.driver === 'unavailable' ? 'Indisponible ici' : ready(nav) ? 'Prête' : 'À configurer')],
   ['power', 'Énergie', 'power', ({ power }) => { const n = Object.keys(power?.settings?.ships ?? {}).length; return n ? `${n} vaisseau${n > 1 ? 'x' : ''}` : 'Aucun vaisseau configuré'; }],
   ['keys', 'Touches du jeu', 'gimbal', ({ nav }) => { const n = nav.shortcuts?.length ?? 0; return n ? `${n} raccourci${n > 1 ? 's' : ''} à toi` : 'Raccourcis pressés sur le PC'; }],
-  ['afk', 'Anti-AFK', 'person', ({ nav }) => (nav.afk?.until ? 'Actif' : 'Arrêté')],
+  ['afk', 'Anti-AFK', 'refresh', ({ nav }) => (nav.afk?.until ? 'Actif' : 'Arrêté')],
   ['about', 'À propos', 'view', ({ app }) => (app?.update ? `Version ${app.update} disponible` : `Version ${app?.version ?? '—'}`)],
 ];
 const ready = (nav) => POINTS.every((id) => nav.calibrated[id]);
@@ -217,6 +219,18 @@ function TileSettings({ connection, state: { layout, nav } }) {
     ${adding && html`<${ShortcutEditor} shortcut=${{}} deck=${deck} connection=${connection} nav=${nav} layout=${layout} onClose=${() => setAdding(false)} />`}`;
 }
 
+/** What the 3D soldier wears: the game doesn't tell, so this puts it right (key pressed on the PC, respawn…). */
+function CharacterSettings() {
+  const shown = useGear();
+  return html`
+    <div class="set-grid">
+      <${Card} wide title="Image du personnage" note="Le jeu ne dit pas à StarOS si ton casque est mis ou ta lampe allumée : le personnage suit les tuiles de l'iPad. Si tu passes par le clavier, remets-le d'accord ici. Rien n'est envoyé au jeu.">
+        <${Switch} label="Casque mis" on=${shown.helmet} onChange=${(helmet) => showGear({ helmet })} />
+        <${Switch} label="Lampe torche allumée" on=${shown.light} onChange=${(light) => showGear({ light })} />
+      <//>
+    </div>`;
+}
+
 /** How the power estimate follows the keys: base level, pause, defaults and each configured ship. */
 function PowerTuning({ connection, state: { power } }) {
   const p = power?.settings;
@@ -300,4 +314,4 @@ function AfkSettings({ connection, state: { nav } }) {
     </div>`;
 }
 
-const BODIES = { display: TileSettings, nav: NavSettings, power: PowerTuning, keys: KeySettings, afk: AfkSettings, about: About };
+const BODIES = { display: TileSettings, character: CharacterSettings, nav: NavSettings, power: PowerTuning, keys: KeySettings, afk: AfkSettings, about: About };
