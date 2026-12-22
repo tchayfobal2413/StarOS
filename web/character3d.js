@@ -1,16 +1,14 @@
-// The player's character in 3D, shown in place of the ship when out of it: a realistic soldier from
-// the Microsoft Rocketbox library (MIT, see characters/README.md), playing its idle clips. Nothing is
-// taken from the game.
+// The player's character in 3D, shown in place of the ship when out of it: a soldier in Antium armour
+// modelled by hand (tools/antium/), playing idle clips from the Microsoft Rocketbox library (MIT, see
+// characters/README.md). Nothing is taken from the game.
 // The ring on the floor follows the vitals: its colour by health, a red pulse on low oxygen.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
-const CHARACTER = 'characters/military-male-03.glb';
-const CLIPS = 'characters/anims-male.glb';
+const CHARACTER = 'characters/antium.glb';
 /** Idle variations played now and then over the base idle. */
 const VARIATIONS = ['idle_look_around', 'idle_breathe'];
 
@@ -98,8 +96,7 @@ export class CharacterScene {
 
   /** Loads the character and starts its idle clips. */
   async loadCharacter() {
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const [character, clips] = await Promise.all([loader.loadAsync(CHARACTER), loader.loadAsync(CLIPS)]);
+    const character = await new GLTFLoader().loadAsync(CHARACTER);
     if (this.disposed) return;
     const root = character.scene;
     root.traverse((o) => {
@@ -107,7 +104,7 @@ export class CharacterScene {
     });
     this.figure.add(root);
     this.mixer = new THREE.AnimationMixer(root);
-    const clip = (name) => clips.animations.find((c) => c.name === name);
+    const clip = (name) => character.animations.find((c) => c.name === name);
     this.idle = this.mixer.clipAction(clip('idle'));
     this.idle.play();
     this.variations = VARIATIONS.map(clip).filter(Boolean).map((c) => {
