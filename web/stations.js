@@ -10,7 +10,7 @@ const DARK = '#3b4148', STEEL = '#8b949c', PALE = '#c3cad0', ORANGE = '#d9772b',
 const WARM = '#ffc27a', WHITE = '#e8f4ff', RED = '#ff3b2f', BLUE = '#7fd0ff', EMBER = '#ff7a2a';
 
 /** Collects simple shapes into one mesh of colored metal and one of lights. */
-class Kit {
+export class Kit {
   constructor(seed) {
     this.rnd = random(seed);
     this.hull = { at: [], normal: [], color: [] };

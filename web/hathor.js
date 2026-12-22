@@ -1,10 +1,10 @@
 // Hathor tracker: the steps of a Hathor orbital laser site (PAF-I, II, III, the OLP, the control
 // bunker), then a timer from the laser shot, with an alert when the first rocks mined come back and
 // one before the end. The state lives on the PC (bridge/src/hathor.rs); the player ticks each step.
-// The scene is an original 2D drawing (SVG + CSS animation), not taken from the game.
+// The scene is an original 3D model (hathor3d.js), with a 2D drawing where WebGL is missing; nothing is taken from the game.
 
 import { h } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Icon } from './icons.js';
 
@@ -144,13 +144,108 @@ export function HathorTab({ hathor, open, onToggle }) {
     <button class="${tone} ${open ? 'on' : ''}" aria-pressed=${open} onClick=${onToggle}><span>${label}</span></button>`;
 }
 
-// MARK: - Left: the animated site
+// MARK: - Left: the site
 
-/** Original 2D scene, drawn after public views of the sites (not taken from the game): a dusty moon
+/** What is said of each place, on its label and on its card. */
+function placesOf(s, t, steps) {
+  const paf = (i) => ({ on: steps[i], text: steps[i] ? 'Antenne alignée' : 'Antenne à aligner' });
+  const field = !t ? { on: false, text: 'Pas encore ouvert' } : t.done ? { on: false, text: 'Site refermé' }
+    : t.elapsed < 5000 ? { on: true, text: 'Tir en cours' } : { on: true, text: t.respawnIn <= 0 ? 'Cailloux réapparus' : 'Cailloux à miner' };
+  return {
+    paf1: { name: 'PAF-I', kind: "Plateforme d'alignement", ...paf(0) },
+    paf2: { name: 'PAF-II', kind: "Plateforme d'alignement", ...paf(1) },
+    paf3: { name: 'PAF-III', kind: "Plateforme d'alignement", ...paf(2) },
+    olp: { name: 'OLP', kind: 'Laser en orbite', on: steps[3], text: steps[3] ? 'Batteries posées' : 'Batteries à poser' },
+    bunker: { name: 'Bunker', kind: 'Poste de contrôle', on: steps[4], text: steps[4] ? (t ? 'Laser tiré' : 'Laser prêt') : "Carte d'accès à insérer" },
+    field: { name: 'Zone d’impact', kind: 'Caverne ouverte par le laser', ...field },
+  };
+}
+
+const PAUSE_KEY = 'staros.hathorPaused';
+
+/** The site in 3D. One touch on a place flies to it; it never ticks a step. */
+export function HathorView({ hathor }) {
+  const s = hathor?.state;
+  const t = timer(hathor);
+  useTick(1000, !!t && !t.done);
+  const steps = s?.steps ?? [false, false, false, false, false];
+  const host = useRef(null), site = useRef(null);
+  const [failed, setFailed] = useState(false);
+  const [picked, setPicked] = useState(null);
+  const [paused, setPaused] = useState(() => localStorage.getItem(PAUSE_KEY) === '1');
+  const places = placesOf(s, t, steps);
+
+  useEffect(() => {
+    let gone = false;
+    import('./hathor3d.js').then(({ HathorSite }) => {
+      if (!gone) site.current = new HathorSite(host.current, { select: setPicked });
+      if (!gone) push.current();
+    }).catch((e) => { console.warn('Hathor 3D', e); if (!gone) setFailed(true); });
+    return () => { gone = true; site.current?.dispose(); site.current = null; };
+  }, []);
+
+  const push = useRef(null);
+  push.current = () => site.current?.update({
+    steps, shot: t ? t.elapsed / 1000 : null, done: !!t?.done, respawned: !!t && t.respawnIn <= 0, site: s?.site, paused, selected: picked, notes: places,
+  });
+  useEffect(() => push.current());
+
+  const togglePause = () => {
+    setPaused(!paused);
+    try { localStorage.setItem(PAUSE_KEY, paused ? '0' : '1'); } catch { /* private browsing */ }
+  };
+  if (failed) return html`<${DrawnView} hathor=${hathor} />`;
+  const place = picked && places[picked];
+  return html`
+    <section class="viewport hx-view hx-3d ${t && !t.done ? 'fired' : ''}">
+      <div class="hx-stage" ref=${host}></div>
+      <${Hud} s=${s} t=${t} steps=${steps} back=${picked && (() => setPicked(null))} />
+      <div class="hx-tools">
+        <button class="sm-btn" aria-label=${paused ? 'Relancer le mouvement' : 'Figer le mouvement'} onClick=${togglePause}>${paused ? '▶' : '❚❚'}</button>
+        <button class="sm-btn" aria-label="Recentrer" onClick=${() => site.current?.recenter()}>⌖</button>
+      </div>
+      ${place && html`
+        <div class="hx-place ${place.on ? 'on' : ''}" key=${picked}>
+          <small>${place.kind}</small><b>${place.name}</b><span>${place.text}</span>
+        </div>`}
+    </section>`;
+}
+
+/** Title and timer ring over the scene. */
+function Hud({ s, t, steps, back }) {
+  const ringPct = t ? 1 - t.left / t.total : 0;
+  const ringLen = 2 * Math.PI * 54;
+  const charging = steps[4] && !t;
+  return html`
+    <div class="hx-hud">
+      <div class="hx-head">
+        ${back && html`<button class="sm-btn" aria-label="Vue d'ensemble" onClick=${back}>‹</button>`}
+        <div class="hx-title">
+          <small>HATHOR${s?.site ? ` · ${s.site.toUpperCase()}` : ''}</small>
+          <b>${!t ? (charging ? 'Laser prêt' : `${steps.filter(Boolean).length} / ${STEPS.length} étapes`) : t.done ? 'Site refermé' : 'Laser tiré'}</b>
+        </div>
+      </div>
+      ${t && html`
+        <div class="hx-timer">
+          <svg viewBox="0 0 120 120">
+            <circle class="hx-timer-track" cx="60" cy="60" r="54" />
+            <circle class="hx-timer-fill" cx="60" cy="60" r="54"
+                    style=${{ strokeDasharray: ringLen, strokeDashoffset: ringLen * (1 - ringPct) }} />
+            ${[s.respawnMin / s.durationMin, 1 - s.warnMin / s.durationMin].map((f, i) => {
+              const a = f * 2 * Math.PI - Math.PI / 2;
+              return html`<circle class="hx-mark ${i ? 'warn' : 'respawn'}" cx=${60 + 54 * Math.cos(a)} cy=${60 + 54 * Math.sin(a)} r="4" />`;
+            })}
+          </svg>
+          <div><b>${clock(t.left)}</b><small>${t.done ? 'terminé' : `fin à ${at(s.firedAt + t.total)}`}</small></div>
+        </div>`}
+    </div>`;
+}
+
+/** Without WebGL. Original 2D scene, drawn after public views of the sites (not taken from the game): a dusty moon
  *  under a banded gas giant, the orbital laser platform (spoked ring, emitter needle), the three
  *  alignment towers whose dishes swing onto the platform as they are ticked, the control bunker,
  *  and the shot: the emitter charges, the beam drops to the ground, then the rock field glows. */
-export function HathorView({ hathor }) {
+function DrawnView({ hathor }) {
   const s = hathor?.state;
   const t = timer(hathor);
   useTick(1000, !!t && !t.done);
@@ -159,8 +254,6 @@ export function HathorView({ hathor }) {
   // The shot sequence plays for its first seconds only (it picks up where it is if opened mid-way).
   const shooting = !!t && t.elapsed < SHOT_MS;
   const charging = steps[4] && !t;
-  const ringPct = t ? 1 - t.left / t.total : 0;
-  const ringLen = 2 * Math.PI * 54;
 
   return html`
     <section class="viewport hx-view ${fired ? 'fired' : ''} ${t?.done ? 'closed' : ''} ${charging ? 'charging' : ''}">
@@ -294,25 +387,7 @@ export function HathorView({ hathor }) {
           </g>`}
       </svg>
 
-      <div class="hx-hud">
-        <div class="hx-title">
-          <small>HATHOR${s?.site ? ` · ${s.site.toUpperCase()}` : ''}</small>
-          <b>${!t ? (charging ? 'Laser prêt' : `${steps.filter(Boolean).length} / ${STEPS.length} étapes`) : t.done ? 'Site refermé' : 'Laser tiré'}</b>
-        </div>
-        ${t && html`
-          <div class="hx-timer">
-            <svg viewBox="0 0 120 120">
-              <circle class="hx-timer-track" cx="60" cy="60" r="54" />
-              <circle class="hx-timer-fill" cx="60" cy="60" r="54"
-                      style=${{ strokeDasharray: ringLen, strokeDashoffset: ringLen * (1 - ringPct) }} />
-              ${[s.respawnMin / s.durationMin, 1 - s.warnMin / s.durationMin].map((f, i) => {
-                const a = f * 2 * Math.PI - Math.PI / 2;
-                return html`<circle class="hx-mark ${i ? 'warn' : 'respawn'}" cx=${60 + 54 * Math.cos(a)} cy=${60 + 54 * Math.sin(a)} r="4" />`;
-              })}
-            </svg>
-            <div><b>${clock(t.left)}</b><small>${t.done ? 'terminé' : `fin à ${at(s.firedAt + t.total)}`}</small></div>
-          </div>`}
-      </div>
+      <${Hud} s=${s} t=${t} steps=${steps} />
     </section>`;
 }
 

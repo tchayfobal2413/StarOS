@@ -72,6 +72,8 @@ Le bouton *Hathor* en bas de l'écran ouvre le suivi d'un site laser Hathor (Rup
 
 À gauche, une scène animée originale dessinée d'après les vues publiques des sites (pas d'images du jeu) : l'OLP en orbite (anneau à rayons, aiguille d'émission), les trois tours PAF dont la parabole pivote vers l'OLP quand l'étape est cochée, le bunker, sous une géante gazeuse. Une fois le bunker coché, l'émetteur de l'OLP se charge ; à *Laser tiré*, le rayon descend jusqu'au sol (impact, onde de choc, débris, poussière), puis le champ de roches reste incandescent pendant le minuteur.
 
+À gauche, le site s'affiche en 3D : la lune, les trois plateformes d'alignement, le bunker et la plateforme laser en orbite. Touche un élément pour t'en approcher et *‹* pour revenir à la vue d'ensemble ; un doigt tourne, deux doigts zooment et déplacent, *⌖* recentre, *❚❚* fige le mouvement. Les antennes s'orientent quand tu coches une étape, et le tir ouvre la caverne. Toucher la scène ne coche rien et n'envoie rien au jeu. Le sol prend les couleurs d'Aberdeen pour Ruptura et Vivere, de Daymar sinon. Modèles originaux faits d'après des images publiques ; distances raccourcies. Sans WebGL, l'ancien dessin 2D s'affiche.
+
 ## Modèles 3D
 
 **Effets des moteurs** : des jets sortent des tuyères quand les moteurs sont alimentés. Ils s'allongent et s'éclaircissent avec la vitesse, réagissent aux accélérations, à la postcombustion et au saut quantique, et suivent les moteurs qui pivotent en VTOL ; les propulseurs ventraux ne s'allument qu'en VTOL. Moteurs coupés, plus de jets. Ils prennent la couleur des moteurs de chaque vaisseau. StarOS trouve seul les tuyères : les surfaces d'un matériau nommé comme « EngineGlow », tournées vers l'arrière ou vers le bas (`web/exhaust.js`).
