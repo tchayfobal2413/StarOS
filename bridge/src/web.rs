@@ -21,6 +21,9 @@
 //!   Anti-AFK: {"type":"afkStart","id":n,"minutes":30}, {"type":"afkStop","id":n};
 //!   Hathor tracker (see hathor.rs): {"type":"hathorStep","id":n,"step":0..4,"done":bool},
 //!   {"type":"hathorFire","id":n}, {"type":"hathorReset","id":n},
+//!   Places added to the map (see places.rs): {"type":"placeAdd","id":n,"game":"…","name":"…","kind":"poi","parent":"p4"},
+//!   {"type":"placeLink","id":n,"game":"…","name":"…","node":"st4"}, {"type":"placeIgnore","id":n,"game":"…","name":"…"},
+//!   {"type":"placeForget","id":n,"game":"…"};
 //!   {"type":"hathorSettings","id":n,"site":"…","durationMin":120,"respawnMin":45,"warnMin":5};
 //!   each answered by a result.
 //!   Power distribution (see power.rs): {"type":"powerRaise","id":n,"system":"weapons"|"thrusters"|"shields"},
@@ -57,6 +60,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use crate::{
     catalog,
     hathor::Hathor,
+    places,
     layout::{Layout, Layouts},
     power::{Model as PowerModel, Power, Settings as PowerSettings},
     hub::{Command, Hub, TriggerReply},
@@ -337,6 +341,10 @@ async fn client(
                         if let Ok(message) = serde_json::from_str::<HathorIn>(&body) {
                             let (id, reply) = hathor_message(&hathor, message);
                             let _ = replies_tx.send((id, reply)).await;
+                            continue;
+                        }
+                        if let Ok(edit) = serde_json::from_str::<places::Edit>(&body) {
+                            let _ = replies_tx.send((edit.id(), catalog.edit(edit))).await;
                             continue;
                         }
                         if let Ok(LayoutIn::LayoutSave { id, layout }) = serde_json::from_str::<LayoutIn>(&body) {

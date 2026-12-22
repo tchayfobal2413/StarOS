@@ -48,18 +48,15 @@ export class CharacterScene {
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(35, 1, 0.1, 50);
-    this.camera.position.set(2.4, 1.5, 3.6);
+    // From the front, a little to the side: the soldier fills the height of the view, pad included.
+    this.camera.position.set(1.54, 1.2, 2.75);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(0, 0.95, 0);
+    this.controls.target.set(0, 0.85, 0);
     this.controls.enableDamping = true;
     this.controls.enablePan = false;
-    this.controls.minDistance = 2.2;
+    this.controls.minDistance = 1.4;
     this.controls.maxDistance = 7;
     this.controls.maxPolarAngle = Math.PI * 0.55;
-    this.controls.autoRotate = true;
-    this.controls.autoRotateSpeed = 0.8;
-    // Stop turning by itself once the player handles the view.
-    this.controls.addEventListener('start', () => (this.controls.autoRotate = false));
 
     this.scene.add(new THREE.HemisphereLight(0x9fb4e6, 0x1a1d24, 1.1));
     const key = new THREE.DirectionalLight(0xffffff, 2.4);

@@ -259,6 +259,7 @@ impl Demo {
                     spool: 1.0,
                     calibration: 1.0,
                     destination: target,
+                    destination_id: None,
                     eta_seconds: Some(left),
                     remaining_distance: Some(left * 1.4e9),
                 }

@@ -19,6 +19,7 @@ export const KINDS = {
   poi: { label: "Point d'intérêt", plural: "Points d'intérêt", icon: 'pin' },
 };
 const MAX_RESULTS = 60;
+const WORLDS = new Set(['system', 'planet', 'moon']);
 
 const fold = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /** For comparing names: "Area18" and "Area 18" are the same place. */
@@ -51,12 +52,12 @@ export function indexCatalog(raw) {
     for (let n = byId.get(id); n; n = byId.get(n.parent)) out.unshift(n);
     return out;
   };
-  const search = raw.nodes.map((n) => [fold(n.alias ? `${n.name} ${n.alias}` : n.name), n]);
+  const search = raw.nodes.map((n) => [fold([n.name, n.alias, ...(n.names ?? [])].filter(Boolean).join(' ')), n]);
 
   // By name, to find the places the game names (location, quantum destination).
   const byKey = new Map();
   for (const n of raw.nodes) {
-    for (const name of [n.name, n.alias]) {
+    for (const name of [n.name, n.alias, ...(n.names ?? [])]) {
       const key = compact(name);
       if (!key) continue;
       if (!byKey.has(key)) byKey.set(key, []);
@@ -83,6 +84,19 @@ export function indexCatalog(raw) {
     }
     return best;
   };
+  /**
+   * The place a quantum destination is: by the game's id, else by name, in the player's system first.
+   * `sure`: false when only the start of a name matches a whole world ("Hurston Wreck" is not Hurston).
+   */
+  const byGame = new Map(raw.nodes.filter((n) => n.game).map((n) => [n.game, n]));
+  const target = (quantum, system = null) => {
+    const { destination: name, destinationId: game } = quantum ?? {};
+    if (!name) return { node: null, sure: true };
+    if (game && byGame.has(game)) return { node: byGame.get(game), sure: true };
+    const node = (system && find(name, system)) || find(name), key = compact(name);
+    const same = node && [node.name, node.alias, ...(node.names ?? [])].some((n) => compact(n) === key);
+    return { node, sure: !!node && (same || !WORLDS.has(node.kind)) };
+  };
   /** The most precise place of the player's location (["Stanton", "Hurston", "Lorville"]). */
   const locate = (names) => {
     let found = null;
@@ -94,7 +108,7 @@ export function indexCatalog(raw) {
     }
     return found;
   };
-  return { ...raw, byId, children, below, path, search, find, locate };
+  return { ...raw, byId, children, below, path, search, find, target, locate };
 }
 
 // One download per version, shared by the map and the explorer.
@@ -103,7 +117,7 @@ const shared = { version: null, catalog: null, loading: null };
 /** Downloads /catalog.json again whenever the bridge has a new version. */
 export function useCatalog(status) {
   const [catalog, setCatalog] = useState(shared.catalog);
-  const version = status && status.count > 0 ? `${status.updatedAt}:${status.count}` : null;
+  const version = status && status.count > 0 ? `${status.updatedAt}:${status.count}:${status.revision}` : null;
   useEffect(() => {
     if (!version) return;
     if (shared.version !== version) {

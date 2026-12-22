@@ -20,6 +20,7 @@ mod hub;
 mod layout;
 mod model;
 mod nav;
+mod places;
 mod power;
 #[cfg(windows)]
 mod update;
