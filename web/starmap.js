@@ -593,7 +593,7 @@ export class StarMap {
       const gltf = await loadShip(found.url);
       if (this.shipUrl !== found.url) return;
       const hull = new LoadedModel(gltf, found.options);
-      hull.animate({ ramp: 0, gear: 0 }); // in flight: all closed, engines lit
+      hull.animate({ ramp: 0, gear: 0, vtol: 0 }); // in flight: all closed, engines lit
       hull.setEngines(true);
       hull.root.scale.setScalar(1 / MODEL_SIZE);
       this.studio ??= studio(this.renderer);
@@ -1512,6 +1512,7 @@ export class StarMap {
     const length = Math.max(this.shipView() * 0.2, this.camera.position.distanceTo(group.position) * 0.07);
     group.scale.setScalar(length);
     this.ship.radius = length * 0.5;
+    this.hull?.exhaust.animate(1.3, 0, this.seconds ?? 0);
   }
 
   // MARK: Taps

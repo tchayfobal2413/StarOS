@@ -13,6 +13,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 import { bleed, watch } from './bleed.js';
+import { Exhaust, findNozzles, thrustOf } from './exhaust.js';
 
 const COLORS = {
   engine: new THREE.Color(0.35, 0.7, 1),
@@ -80,7 +81,7 @@ export class ShipScene {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.5, 500);
-    this.camera.position.set(34, 20, 40);
+    this.camera.position.set(47, 18, 18); // nose and side, so the jets show
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.enablePan = false;
@@ -100,8 +101,9 @@ export class ShipScene {
     this.build();
 
     // Animated parts move toward these targets each frame.
-    this.target = { ramp: 0, gear: 0, vtol: 0 };
-    this.state = { ramp: 0, gear: 0, vtol: 0 };
+    this.target = { ramp: 0, gear: 0, vtol: 0, thrust: 0 };
+    this.state = { ramp: 0, gear: 0, vtol: 0, thrust: 0 };
+    this.pace = { speed: 0, at: 0, gain: 0 };
 
     this.resize = this.resize.bind(this);
     this.observer = watch(container, this.resize);
@@ -189,6 +191,10 @@ export class ShipScene {
     this.state.ramp = ease(this.state.ramp, this.target.ramp, 0.06);
     this.state.gear = ease(this.state.gear, this.target.gear, 0.08);
     this.state.vtol = ease(this.state.vtol, this.target.vtol, 0.05);
+    // Engines flare while they tilt, and answer the throttle faster than they cool down.
+    const tilting = this.state.thrust > 0.05 ? Math.min(0.25, Math.abs(this.target.vtol - this.state.vtol)) : 0;
+    const thrust = Math.min(1.3, this.target.thrust + tilting);
+    this.state.thrust = ease(this.state.thrust, thrust, thrust > this.state.thrust ? 0.07 : 0.03);
     this.rampHinge.rotation.x = -1.75 * this.state.ramp;
     if (this.model) this.model.animate(this.state);
     for (const leg of this.gear) {
@@ -201,6 +207,7 @@ export class ShipScene {
     for (const [i, mesh] of Object.values(this.shieldMeshes).entries()) {
       mesh.material.uniforms.opacity.value = mesh.userData.baseOpacity * (0.85 + 0.15 * Math.sin(t * 2 + i));
     }
+    if (this.stylized.visible) this.jets.animate(this.state.thrust, this.state.vtol, t);
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
   }
@@ -231,6 +238,7 @@ export class ShipScene {
     const enginesOn = shipOn && !!power?.engines;
     for (const m of this.engineGlows) m.color.copy(enginesOn ? COLORS.engine : COLORS.off);
     this.model?.setEngines(enginesOn);
+    this.target.thrust = thrustOf(vehicle, this.gain(vehicle));
     const weaponsOn = shipOn && !!power?.weapons;
     for (const m of this.weaponTips) m.color.copy(weaponsOn ? COLORS.weapon : COLORS.dim);
 
@@ -243,6 +251,17 @@ export class ShipScene {
 
     this.spot.visible = !!vehicle.lightsOn;
     for (const m of this.beacons) m.color.copy(vehicle.lightsOn ? COLORS.beacon : COLORS.dim);
+  }
+
+  /** How fast the speed changes, m/s², smoothed over a few snapshots. */
+  gain(vehicle) {
+    const speed = vehicle.instruments?.speed ?? 0;
+    const now = performance.now() / 1000;
+    const seconds = now - this.pace.at;
+    if (seconds < 0.05) return this.pace.gain;
+    const gain = seconds < 2 ? (speed - this.pace.speed) / seconds : 0;
+    this.pace = { speed, at: now, gain: this.pace.gain + (gain - this.pace.gain) * 0.3 };
+    return this.pace.gain;
   }
 
   // MARK: - Construction
@@ -281,6 +300,14 @@ export class ShipScene {
       this.tip(side * 1.6, -1.5, 18.7);
       cylinder(1.1, 2.5, dark, side * 2.4, 1.6, -12.8);
       this.glow(side * 2.4, 1.6, -14.1, 0.9);
+    }
+
+    this.stylized.updateMatrixWorld(true);
+    this.jets = new Exhaust(COLORS.engine);
+    for (const [x, y, z, r] of [[13, -0.6, -8.2, 1.2], [2.4, 1.6, -14.2, 0.9]]) {
+      for (const side of [-1, 1]) {
+        this.jets.add(this.stylized, this.stylized, { position: new THREE.Vector3(side * x, y, z), direction: new THREE.Vector3(0, 0, -1), rx: r, ry: r });
+      }
     }
 
     // Rear ramp: hinge at the bottom of the rear opening; closed = vertical, open = lowered backward.
@@ -434,9 +461,17 @@ export class LoadedModel {
     this.gear = part(options.gear, /gear|landing|train/i);
     this.vtol = part(options.vtol, /vtol/i);
     this.turn = new THREE.Quaternion();
+    // Jets behind the nozzles, before any part moves.
+    this.enginesOn = false;
+    const nozzles = [];
+    model.traverse((o) => { if (o.isMesh && [o.material].flat().some((m) => this.glows.includes(m))) nozzles.push(o); });
+    this.root.updateMatrixWorld(true);
+    this.exhaust = new Exhaust(this.glows[0]?.emissive ?? COLORS.engine);
+    for (const nozzle of findNozzles(nozzles, this.root)) this.exhaust.add(nozzle.parent, this.root, nozzle);
   }
 
   setEngines(on) {
+    this.enginesOn = on;
     this.glows.forEach((m, i) => {
       m.emissiveIntensity = on ? this.glowIntensity[i] : 0;
       if (on) m.color.copy(this.glowColor[i]);
@@ -446,7 +481,7 @@ export class LoadedModel {
 
   animate(state) {
     let changed = false;
-    for (const [moving, value] of [[this.ramp, state.ramp], [this.gear, state.gear], [this.vtol, state.vtol]]) {
+    for (const [moving, value = 0] of [[this.ramp, state.ramp], [this.gear, state.gear], [this.vtol, state.vtol]]) {
       if (!moving) continue;
       if (moving.action) {
         moving.action.time = value * moving.clip.duration;
@@ -458,10 +493,15 @@ export class LoadedModel {
       }
     }
     if (changed) this.mixer.update(0);
+    const thrust = state.thrust ?? 0;
+    this.exhaust.animate(thrust, state.vtol ?? 0, performance.now() / 1000);
+    // The nozzles themselves heat up too.
+    if (this.enginesOn) this.glows.forEach((m, i) => { m.emissiveIntensity = this.glowIntensity[i] * (0.7 + 0.9 * thrust); });
   }
 
   dispose() {
     this.mixer.stopAllAction();
+    this.exhaust.dispose();
     this.root.traverse((o) => {
       if (!o.isMesh) return;
       o.geometry.dispose();
