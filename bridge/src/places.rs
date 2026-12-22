@@ -17,7 +17,7 @@ const WORLDS: [&str; 3] = ["system", "planet", "moon"];
 #[serde(rename_all = "camelCase", default)]
 pub struct Places {
     pub added: Vec<Added>,
-    /// Names the game gives to places the catalog has under another one (often: in another language).
+    /// Names the game gives to places the catalog has under another one (spelling, language): they replace it.
     pub linked: Vec<Linked>,
     pub ignored: Vec<Ignored>,
 }
@@ -123,7 +123,7 @@ impl Places {
                 if target.mine && target.game == game {
                     return Err("C'est le même lieu".into());
                 }
-                let link = Linked { game, name, node, node_name: target.name.clone() };
+                let link = Linked { game, name, node, node_name: target.names.first().unwrap_or(&target.name).clone() };
                 self.forget(&link.game);
                 self.linked.push(link);
             }
@@ -166,7 +166,12 @@ impl Places {
             let index = catalog.nodes.iter().position(|n| n.id == link.node).or_else(|| catalog.nodes.iter().position(|n| n.name == link.node_name));
             if let Some(i) = index {
                 let node = &mut catalog.nodes[i];
-                node.names.push(link.name.clone());
+                // The game's own spelling is the one its search finds.
+                let old = std::mem::replace(&mut node.name, link.name.clone());
+                if old != node.name {
+                    node.names.push(old);
+                }
+                node.search.clear();
                 if node.game.is_empty() {
                     node.game = link.game.clone();
                 }

@@ -114,7 +114,7 @@ function NavSettings({ connection, state: { nav, catalog: status } }) {
       <${Card} wide title="Favoris" note="Dans l'ordre de la rangée en bas de la page Nav. L'étoile d'un lieu, sur la carte, l'ajoute ou le retire.">
         <${FavoritesSettings} nav=${nav} connection=${connection} />
       <//>
-      <${Card} wide title="Lieux découverts" note="Quand un quantum t'amène à un lieu absent de la carte, StarOS te propose de l'ajouter. Le jeu ne donne pas sa position exacte : seul l'astre le plus proche est connu.">
+      <${Card} wide title="Lieux découverts" note="Quand un quantum t'amène à un lieu absent de la carte, ou que le jeu nomme autrement, StarOS te propose de la mettre à jour. Le jeu ne donne pas sa position exacte : seul l'astre le plus proche est connu.">
         <${PlacesSettings} status=${status} connection=${connection} />
       <//>
     </div>

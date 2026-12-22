@@ -1338,8 +1338,12 @@ main.floating .hx-place { max-width: calc(100% - var(--panel) - 150px); }
 @media (orientation: portrait) { main.floating { --panel: 290px; } }
 
 /* A quantum destination missing from the map: asked on arrival, without covering the flight. */
-.place-ask { position: fixed; left: 50%; top: 72px; transform: translateX(-50%); z-index: 65; width: min(560px, 94vw); display: flex; flex-direction: column; gap: 12px; padding: 16px 18px;
-  background: rgba(7, 14, 20, 0.96); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6); animation: hx-in 0.3s ease-out; }
+.asks { position: fixed; left: 50%; top: 72px; margin-left: max(-280px, -47vw); z-index: 65; width: min(560px, 94vw); display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+.place-ask { pointer-events: auto; display: flex; flex-direction: column; gap: 12px; padding: 16px 18px;
+  background: rgba(7, 14, 20, 0.96); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6); animation: sm-card-in 0.3s ease-out; }
+.place-ask p { margin: 0; font-size: 14px; color: var(--muted); }
+.place-ask p b, .sm-via b { color: var(--text); }
+.sm-via { margin: 0; font-size: 13px; color: var(--muted); }
 .place-ask header { display: flex; align-items: flex-start; gap: 12px; }
 .place-ask header > svg.icon { font-size: 24px; color: var(--accent); margin-top: 4px; }
 .place-ask header > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

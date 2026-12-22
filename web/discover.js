@@ -1,6 +1,7 @@
 // Places missing from the map. The game names the destination of a quantum travel: when the catalog
 // doesn't know it, the player is asked on arrival whether to add it, to link it to a place already
-// there under another name, or to ignore it. The bridge keeps the answers (bridge/src/places.rs).
+// there under another name, or to ignore it. When the game only spells it otherwise, the map can take
+// the game's name. The bridge keeps the answers (bridge/src/places.rs).
 // Nothing is sent to the game, which gives no coordinates: only the world around is known.
 
 import { h } from 'preact';
@@ -50,9 +51,13 @@ export class Finder {
       this.jump = null;
       // Dropped out on the way: where it is stays unknown.
       const system = from && catalog.path(from)[0]?.id;
-      if (close && compact(name).length > 2 && !name.startsWith('@') && !catalog.target({ destination: name, destinationId: id }, system).sure) {
-        this.found = [...this.found.filter((f) => f.game !== game), { game, name, parent: null, start: from, at: now }].slice(-8);
-        changed = true;
+      if (compact(name).length > 2 && !name.startsWith('@')) {
+        const { node, same } = recognise(catalog, { destination: name, destinationId: id }, system);
+        // A name is a name, wherever the travel ended; a new place needs its surroundings.
+        if (!same && (node || close)) {
+          this.found = [...this.found.filter((f) => f.game !== game), { game, name, node: node?.id ?? null, parent: null, start: from, at: now }].slice(-8);
+          changed = true;
+        }
       }
     }
     // Where it is: the most precise world named since the arrival.
@@ -69,6 +74,50 @@ export class Finder {
   }
 
   drop(game) { this.found = this.found.filter((f) => f.game !== game); }
+}
+
+/** The same but for the case: what the game's search would accept. */
+const spelled = (text) => (text ?? '').toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ').trim();
+const bare = (text) => (text ?? '').replace(/ \([^)]*\)$/, '');
+
+/** How close two words are, 0 to 1, by the letters to change. */
+function likeness(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return 1 - row[b.length] / Math.max(1, a.length, b.length);
+}
+
+/**
+ * The place of the map a destination is when the game spells it otherwise: { node, same }. `same`: the
+ * map has that very name. No node: a place the map doesn't have.
+ */
+export function recognise(catalog, quantum, system) {
+  const { node, sure } = catalog.target(quantum, system), name = quantum.destination;
+  if (sure && node) {
+    const known = [node.name, bare(node.name), ...(node.names ?? []), ...(node.search ? [node.alias] : [])];
+    return { node, same: known.some((n) => spelled(n) === spelled(name)) };
+  }
+  const near = catalog.nodes.filter((n) => !WORLDS.has(n.kind) && (!system || catalog.systemOf(n.id)?.id === system));
+  // "Portail de Stanton" is "Stanton Gateway", in any language.
+  if (/gateway|portail|point de saut|jump/i.test(name)) {
+    const gate = near.find((n) => n.gateway && compact(name).includes(compact(n.gateway)));
+    if (gate) return { node: gate, same: false };
+  }
+  const digits = (text) => (text.match(/\d+/g) ?? []).join('.');
+  const wanted = words(name);
+  let best = null, top = 0.8;
+  for (const n of near) {
+    const own = words(bare(n.name));
+    // A number or a whole word that differs makes another place: CRU-L4 is not CRU-L5.
+    if (digits(n.name) !== digits(name) || !wanted.every((w) => own.some((o) => likeness(w, o) >= 0.7))) continue;
+    const score = likeness(wanted.join(''), own.join(''));
+    if (score >= top) { best = n; top = score; }
+  }
+  return { node: best, same: false };
 }
 
 const words = (text) => (text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’]s\b/g, '').split(/[^a-z0-9]+/).filter((w) => w.length > 1);
@@ -97,7 +146,7 @@ function kindOf(name, world) {
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY) ?? '[]'); } catch { return []; } };
 // Found before the page was loaded again: still to be answered.
 const finder = new Finder(load().map((f) => ({ ...f, at: -Infinity })));
-const store = () => { try { localStorage.setItem(KEY, JSON.stringify(finder.found.map(({ game, name, parent }) => ({ game, name, parent })))); } catch { /* private browsing */ } };
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(finder.found.map(({ game, name, node, parent }) => ({ game, name, node, parent })))); } catch { /* private browsing */ } };
 const later = new Set();
 
 export const forgetPlace = (connection, node) => connection.request('placeForget', { game: node.game }, `${node.name} retiré de la carte`);
@@ -115,7 +164,7 @@ export function Discovery({ state, connection }) {
   const decided = (f) => [...(places?.added ?? []), ...(places?.linked ?? []), ...(places?.ignored ?? [])].some((p) => p.game === f.game);
   const waiting = finder.found.find((f) => !later.has(f.game) && !decided(f));
   // The world is named a little after the arrival: a bit more time while it is unknown.
-  const soon = waiting ? (waiting.parent ? ASK_MS : ASK_MS * 2.5) - (now - waiting.at) : 0;
+  const soon = waiting ? (waiting.parent || waiting.node ? ASK_MS : ASK_MS * 2.5) - (now - waiting.at) : 0;
   useEffect(() => {
     if (!(soon > 0)) return undefined;
     const timer = setTimeout(() => again((n) => n + 1), soon + 50);
@@ -123,7 +172,36 @@ export function Discovery({ state, connection }) {
   }, [waiting?.game, soon > 0]);
   if (!catalog || !waiting || soon > 0) return null;
   const close = (done) => { if (done) { finder.drop(waiting.game); store(); } else later.add(waiting.game); again((n) => n + 1); };
+  if (catalog.byId.has(waiting.node)) {
+    const other = () => { waiting.node = null; store(); again((n) => n + 1); };
+    return html`<${Spelling} key=${waiting.game} place=${waiting} node=${catalog.byId.get(waiting.node)} connection=${connection} onClose=${close} onOther=${other} />`;
+  }
   return html`<${Question} key=${waiting.game} place=${waiting} catalog=${catalog} connection=${connection} onClose=${close} />`;
+}
+
+/** The game has another name for a place of the map: its own makes the search in the game work. */
+function Spelling({ place, node, connection, onClose, onOther }) {
+  const [busy, setBusy] = useState(false);
+  const send = async (message, payload, done) => {
+    setBusy(true);
+    const reply = await connection.request(message, { game: place.game, name: place.name, ...payload }, done);
+    setBusy(false);
+    if (reply?.outcome === 'ok') onClose(true);
+  };
+  return html`
+    <section class="place-ask" role="dialog" aria-label="Nom différent dans le jeu">
+      <header>
+        <${Icon} name="pin" />
+        <div><small>Nom différent dans le jeu</small><b>${place.name}</b></div>
+        <button class="close" aria-label="Plus tard" onClick=${() => onClose(false)}>✕</button>
+      </header>
+      <p>La carte l'appelle <b>${node.name}</b>. Avec le nom du jeu, StarOS le trouvera dans la recherche.</p>
+      <footer>
+        <button class="mode" disabled=${busy} onClick=${() => send('placeIgnore', {}, 'Nom de la carte gardé')}>Garder</button>
+        <button class="mode" disabled=${busy} onClick=${onOther}>Autre lieu</button>
+        <button class="mode on" disabled=${busy} onClick=${() => send('placeLink', { node: node.id }, `${place.name} : carte mise à jour`)}>Mettre à jour</button>
+      </footer>
+    </section>`;
 }
 
 function Question({ place, catalog, connection, onClose }) {
@@ -197,7 +275,7 @@ export function PlacesSettings({ status, connection }) {
           </select>
           ${forget(p, `${p.name} retiré de la carte`)}
         </div>`)}
-      ${linked.map((p) => html`<div class="set-item" key=${p.game}><span>${p.name}<small>Relié à ${p.nodeName}</small></span>${forget(p, 'Lien supprimé')}</div>`)}
+      ${linked.map((p) => html`<div class="set-item" key=${p.game}><span>${p.name}<small>${p.nodeName} sur la carte d'origine</small></span>${forget(p, `${p.nodeName} : nom d'origine rétabli`)}</div>`)}
       ${ignored.map((p) => html`<div class="set-item" key=${p.game}><span>${p.name}<small>Ignoré : la corbeille permet d'être à nouveau interrogé</small></span>${forget(p, `${p.name} : la question sera reposée`)}</div>`)}
     </div>`;
 }
