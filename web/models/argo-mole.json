@@ -1,4 +1,5 @@
 {
+  "look": [0.8, -0.25, 0.6],
   "ramp": [
     { "node": "Ramp", "axis": "x", "angle": 50 },
     { "node": "RampPlatform", "axis": "x", "angle": -50 }

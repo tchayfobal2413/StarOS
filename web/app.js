@@ -58,6 +58,7 @@ function App() {
   const vehicle = state.snapshot?.vehicle ?? null;
   // The game sends the vehicle only while the player sits at its controls: out of it, show the character.
   const onFoot = !vehicle && !!state.snapshot?.pilot;
+  if (onFoot) boarded = null;
   // Tabs close Hathor and the settings: the tab bar stays the way to every page.
   const openPage = (id) => { setSettingsOpen(false); showHathor(false); choose(id); };
   // A jump starts: the map follows it (trip.js); this device may also open the Nav page by itself.
@@ -100,7 +101,7 @@ function App() {
       <${Banner} state=${state} />
       ${state.link === 'open' && actions.size === 0 && state.status?.state === 'connected' && html`
         <p class="banner">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
-      <main>${left}${right}</main>
+      <main class=${hathorOpen ? 'floating' : ''}>${left}${right}</main>
       ${deck}
       <${TabBar} state=${state} screen=${screen} onPage=${openPage} vehicle=${vehicle} actions=${actions} onFoot=${onFoot}
                  onHathor=${toggleHathor} onSettings=${toggleSettings} />
@@ -371,6 +372,9 @@ function Toast({ feedback }) {
 
 // MARK: - 3D viewport and overlays
 
+/** The ship the camera already flew to: it does again after a walk, or in another ship. */
+let boarded = null;
+
 function Viewport({ state, vehicle }) {
   const container = useRef(null);
   const scene = useRef(null);
@@ -383,6 +387,11 @@ function Viewport({ state, vehicle }) {
   // A model from the bridge's models/ folder, when one matches the ship.
   const [model, setModel] = useState({ state: 'none' });
   const shipKey = vehicle ? `${vehicle.name}|${vehicle.className}` : '';
+  const arrive = () => {
+    if (!shipKey || boarded === shipKey) return;
+    boarded = shipKey;
+    scene.current.board();
+  };
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -391,12 +400,13 @@ function Viewport({ state, vehicle }) {
       if (!found) {
         setModel({ state: 'none' });
         await scene.current.useModel(null);
+        arrive();
         return;
       }
       setModel({ state: 'loading', file: found.file });
       try {
         await scene.current.useModel(found.url, found.options);
-        if (!cancelled) setModel({ state: 'ready', file: found.file });
+        if (!cancelled) { setModel({ state: 'ready', file: found.file }); arrive(); }
       } catch (error) {
         console.error(error);
         if (!cancelled) setModel({ state: 'error', file: found.file });

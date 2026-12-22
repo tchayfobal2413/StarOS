@@ -433,7 +433,7 @@ function rock(x, y, r, i) {
   }).join(' ') + ' Z';
 }
 
-// MARK: - Right: steps, laser, timer, settings
+// MARK: - Over the scene, on the right: steps, laser, timer
 
 export function HathorPanel({ hathor, connection, onClose }) {
   const s = hathor?.state;
@@ -477,33 +477,5 @@ export function HathorPanel({ hathor, connection, onClose }) {
           <button class="mode hx-danger" onClick=${() => { setConfirmReset(false); send('hathorReset', {}, 'Suivi Hathor remis à zéro'); }}>Confirmer</button>` : html`
           <button class="mode" onClick=${() => setConfirmReset(true)}>Nouveau site / remettre à zéro</button>`}
       </div>
-    </section>
-    <${HathorSettings} state=${s} send=${send} />`;
-}
-
-function HathorSettings({ state, send }) {
-  const [draft, setDraft] = useState(state);
-  useEffect(() => setDraft(state), [state.site, state.durationMin, state.respawnMin, state.warnMin]);
-  const save = (next) => {
-    setDraft(next);
-    send('hathorSettings', { site: next.site, durationMin: next.durationMin, respawnMin: next.respawnMin, warnMin: next.warnMin });
-  };
-  const num = (label, field, min, max) => html`
-    <label class="hx-field"><span>${label}</span>
-      <input type="number" inputmode="numeric" min=${min} max=${max} value=${draft[field]}
-             onChange=${(e) => save({ ...draft, [field]: Math.max(min, Math.min(max, parseInt(e.target.value, 10) || min)) })} />
-    </label>`;
-  return html`
-    <section class="panel">
-      <h2>Réglages</h2>
-      <label class="hx-field"><span>Site</span>
-        <input value=${draft.site} maxlength="40" placeholder="Ex. Ruptura, Attritus…" onChange=${(e) => save({ ...draft, site: e.target.value })} />
-      </label>
-      <div class="hx-nums">
-        ${num('Durée (min)', 'durationMin', 5, 600)}
-        ${num('Respawn (min)', 'respawnMin', 1, 600)}
-        ${num('Alerte avant fin (min)', 'warnMin', 1, 120)}
-      </div>
-      <p class="muted small">Durées à ajuster selon ce que tu observes en jeu. Le bip a besoin que StarOS reste ouvert sur l'iPad.</p>
     </section>`;
 }

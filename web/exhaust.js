@@ -134,6 +134,7 @@ export class Exhaust {
     }));
     for (const mesh of [outer, core, halo]) {
       mesh.frustumCulled = false;
+      mesh.userData.effect = true; // not part of the hull
       mesh.renderOrder = 5; // under the shield bubble
       group.add(mesh);
     }
