@@ -26,6 +26,10 @@ Une barre en bas de l'écran donne les trois pages, **Vol**, **Énergie** et **N
 
 Les animations confirment chaque appui : une onde au point touché, puis « Envoi… », « ✓ OK » ou « ✕ Refusé » sur le bouton selon la réponse du jeu. Un trait balaie l'écran au changement de page, les chiffres défilent jusqu'à leur nouvelle valeur et l'action principale du moment (allumer le vaisseau, *Synchroniser*, configurer la navigation) pulse doucement. Si l'iPad est réglé sur « Réduire les animations », elles sont coupées. Ce sont des effets d'affichage : aucun n'envoie quoi que ce soit au jeu.
 
+Le **bouclier** du vaisseau 3D est une peau de cellules hexagonales qui épouse la coque (ailes repliées comprises). Bleu quand il est plein, il passe à l'ambre puis au rouge et perd des cellules du côté qui faiblit ; une onde part du côté touché quand sa valeur baisse (le SDK ne donne pas le point d'impact exact), et un balayage accompagne la recharge. Il se construit du nez vers l'arrière à l'allumage et disparaît en mode NAV, où le jeu le coupe.
+
+La **caméra** vole vers le vaisseau quand tu passes du personnage aux commandes, puis va voir ce qui bouge : portes, train, moteurs VTOL. Elle revient ensuite à la vue d'avant. Un doigt sur l'écran reprend toujours la main. Elle suit la télémétrie, donc aussi une action faite dans le jeu, et n'y envoie rien ; « Réduire les animations » la garde fixe.
+
 ## Raccourcis de destination (page Nav)
 
 Un appui sur *Tracer la route*, dans la fiche d'une destination (Everus Harbor, Port Tressler…), trace la route dans la Star Map du jeu. Le SDK de CIG n'a pas de commande pour ça : le relais rejoue donc tes propres gestes sur le PC (touche Star Map, recherche, premier résultat, touche R) via les entrées clavier/souris de Windows.
@@ -68,9 +72,9 @@ L'Anti-AFK se lance depuis *Anti-AFK*, en bas de l'écran, ou depuis les *Régla
 
 ## Suivi Hathor
 
-Le bouton *Hathor* en bas de l'écran ouvre le suivi d'un site laser Hathor (Ruptura, Attritus, Lamina, Vivere…) : coche PAF-I, PAF-II, PAF-III, l'OLP puis le bunker de contrôle, et appuie sur *Laser tiré* au moment du tir. Un minuteur de 2 h démarre (le bouton affiche le temps restant), avec une alerte et un bip sur l'iPad quand les premiers cailloux réapparaissent (45 min) et 5 min avant la fin. Touche l'écran une fois pour que Safari autorise le son. Le suivi est gardé par le relais : il survit à un rechargement de la page. Les durées (2 h, 45 min, 5 min) sont réglables : ce sont des valeurs de joueurs, pas des chiffres officiels.
+Le bouton *Hathor* en bas de l'écran ouvre le suivi d'un site laser Hathor (Ruptura, Attritus, Lamina, Vivere…) : coche PAF-I, PAF-II, PAF-III, l'OLP puis le bunker de contrôle, et appuie sur *Laser tiré* au moment du tir. Un minuteur de 2 h démarre (le bouton affiche le temps restant), avec une alerte et un bip sur l'iPad quand les premiers cailloux réapparaissent (45 min) et 5 min avant la fin. Touche l'écran une fois pour que Safari autorise le son. Le suivi est gardé par le relais : il survit à un rechargement de la page. Les durées (2 h, 45 min, 5 min) sont dans `staros-hathor.json`, à côté du relais : ce sont des valeurs de joueurs, pas des chiffres officiels.
 
-À gauche, le site s'affiche en 3D : la lune, les trois plateformes d'alignement, le bunker et la plateforme laser en orbite. Touche un élément pour t'en approcher et *‹* pour revenir à la vue d'ensemble ; un doigt tourne, deux doigts zooment et déplacent, *⌖* recentre, *❚❚* fige le mouvement. Les antennes s'orientent quand tu coches une étape, et le tir ouvre la caverne. Toucher la scène ne coche rien et n'envoie rien au jeu. Le sol prend les couleurs d'Aberdeen pour Ruptura et Vivere, de Daymar sinon. Modèles originaux faits d'après des images publiques ; distances raccourcies. Sans WebGL, l'ancien dessin 2D s'affiche.
+Le site s'affiche en 3D sur tout l'écran, le suivi flottant à droite par-dessus : la lune, les trois plateformes d'alignement, le bunker et la plateforme laser en orbite. Touche un élément pour t'en approcher et *‹* pour revenir à la vue d'ensemble ; un doigt tourne, deux doigts zooment et déplacent, *⌖* recentre, *❚❚* fige le mouvement. Les antennes s'orientent quand tu coches une étape, et le tir ouvre la caverne. Toucher la scène ne coche rien et n'envoie rien au jeu. Modèles originaux faits d'après des images publiques ; distances raccourcies. Sans WebGL, l'ancien dessin 2D s'affiche.
 
 ## Modèles 3D
 
@@ -92,7 +96,7 @@ Un fichier `.json` du même nom (facultatif) règle l'orientation et les pièces
   "gear": { "clip": "LandingGear" } }
 ```
 
-`vtol` s'écrit de la même façon, pour les moteurs qui pivotent : ils suivent uniquement l'état VTOL du vaisseau, jamais le train. `ramp`, `gear` et `vtol` acceptent aussi une liste, pour bouger plusieurs pièces chacune à sa façon (voir `web/models/drake-corsair.json` : jambes du train et ailes repliées).
+`look` (facultatif, `[x, y, z]`) donne le côté d'où la caméra regarde la porte principale, si quelque chose la cache depuis l'angle habituel. `vtol` s'écrit de la même façon, pour les moteurs qui pivotent : ils suivent uniquement l'état VTOL du vaisseau, jamais le train. `ramp`, `gear` et `vtol` acceptent aussi une liste, pour bouger plusieurs pièces chacune à sa façon (voir `web/models/drake-corsair.json` : jambes du train et ailes repliées).
 
 N'utilise que des modèles que tu as le droit d'utiliser (pas d'assets extraits du jeu).
 

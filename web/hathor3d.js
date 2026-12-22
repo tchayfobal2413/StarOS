@@ -531,13 +531,18 @@ export class HathorSite {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
     const before = this.camera.aspect;
-    this.width = w; this.height = h;
+    // The panel floats over the right of the scene: the picture is composed in what it leaves free.
+    const panel = parseFloat(getComputedStyle(this.host).getPropertyValue('--panel')) || 0;
+    this.width = w; this.height = h; this.free = max(w * 0.4, w - panel);
     this.renderer.setSize(w, h);
-    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.camera.aspect = this.free / h;
+    this.wide ??= this.camera.fov;
+    this.camera.fov = this.wide * (1 + 0.22 * clamp((0.95 - this.camera.aspect) / 0.4, 0, 1)); // narrow: see more
+    this.camera.setViewOffset(this.free, h, 0, 0, w, h); // also updates the projection
     const scale = (h * this.renderer.getPixelRatio()) / (2 * Math.tan((this.camera.fov * PI) / 360));
     this.plume.material.uniforms.scale.value = this.drift.material.uniforms.scale.value = scale;
     // Turned: frame the same place again.
-    if (this.state && (before < 1.1) !== (w / h < 1.1)) this.place(this.items.find((i) => i.id === this.view)?.view ?? HOME);
+    if (this.state && (before < 1.1) !== (this.camera.aspect < 1.1)) this.place(this.items.find((i) => i.id === this.view)?.view ?? HOME);
   }
 
   // MARK: Frame
@@ -630,10 +635,10 @@ export class HathorSite {
       if (item.id !== 'olp' && item.id !== 'field' && item.id !== 'bunker') { const q = this.pafs[+item.id[3] - 1]; p.y = max(p.y, q.y + JOINT + q.head.position.y + cos(q.head.rotation.x) * FEED + 1.5); }
       p.project(this.camera);
       const x = (p.x * 0.5 + 0.5) * this.width, y = (0.5 - p.y * 0.5) * this.height;
-      const shown = p.z < 1 && item.id !== this.view && x > 8 && x < this.width - 40 && y > 8 && y < this.height - 8;
+      const shown = p.z < 1 && item.id !== this.view && x > 8 && x < this.free - 40 && y > 8 && y < this.height - 8;
       if (shown !== item.shown) { item.shown = shown; item.el.classList.toggle('off', !shown); }
       item.sx = x; item.sy = y;
-      const left = x > this.width - 165;
+      const left = x > this.free - 165;
       if (left !== item.left) { item.left = left; item.el.classList.toggle('left', left); }
       if (shown) item.el.style.transform = left ? `translate(calc(${x.toFixed(1)}px - 100% + 14px),${y.toFixed(1)}px)` : `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
     }
