@@ -202,7 +202,7 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     let layout_path = config_path.parent().map(|dir| dir.join(layout::LAYOUT_FILE)).unwrap_or_else(|| layout::LAYOUT_FILE.into());
     let layouts = layout::Layouts::load(layout_path);
     let power_path = config_path.parent().map(|dir| dir.join(power::POWER_FILE)).unwrap_or_else(|| power::POWER_FILE.into());
-    let power = power::Power::load(power_path, nav.clone());
+    let power = power::Power::load(power_path, nav.clone(), Some(hub.clone()));
     {
         // Ship flown and powered on: the power distribution follows its layout, from its base level.
         let power = power.clone();

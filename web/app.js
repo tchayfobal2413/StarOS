@@ -80,7 +80,7 @@ function App() {
     : hathorOpen ? html`<${HathorView} key="hathor" hathor=${state.hathor} />`
     : person ? html`<${CharacterViewport} key="foot" state=${state} />`
     : page === 'nav' ? html`<${StarMapView} key="nav" state=${state} connection=${connection} />`
-    : page === 'power' ? html`<${PowerView} key="power" connection=${connection} power=${state.power} nav=${state.nav} />`
+    : page === 'power' ? html`<${PowerView} key="power" connection=${connection} power=${state.power} nav=${state.nav} vehicle=${vehicle} />`
     : html`<${Viewport} key="ship" state=${state} vehicle=${vehicle} />`;
   const deck = hathorOpen || settingsOpen ? null
     : person ? html`<${CharacterDeck} key="foot" state=${state} connection=${connection} onTrigger=${trigger} onViewReset=${reset} />`

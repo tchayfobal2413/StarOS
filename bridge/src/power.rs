@@ -11,6 +11,10 @@
 //! Going down uses the game's "Lower power" keys when the player bound them (none by default);
 //! without one, the bridge resets and raises again up to the level asked.
 //!
+//! Presses are `interval_ms` apart (1.5 s), across taps too, and the levels follow one by one. Once a tap is done, a
+//! system left at 0 has its component turned off in the game, and one that rises from 0 is turned on first: the
+//! player chose so. A change of mode, or anything the telemetry reports, never sends anything.
+//!
 //! Ships differ in slots per system and in how the systems share power, so each ship the player
 //! flies is configured once (from the iPad) and kept by its class name; a ship not configured yet
 //! uses the defaults.
@@ -23,10 +27,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
+use tokio::time::{Duration, Instant};
 
-use crate::hub::TriggerReply;
-use crate::nav::{chord, chord_step, normalize_chord, Nav, Step};
+use crate::hub::{Command, Hub, TriggerReply};
+use crate::nav::{chord, chord_step, normalize_chord, Nav};
 
 pub const POWER_FILE: &str = "staros-power.json";
 
@@ -65,7 +70,11 @@ pub struct Settings {
 
 /// The game's default bindings for "Lower power": Left Alt + the raise key.
 const DEFAULT_DOWN_KEYS: [&str; 3] = ["LALT+F5", "LALT+F6", "LALT+F7"];
-const SETTINGS_VERSION: u8 = 1;
+const SETTINGS_VERSION: u8 = 2;
+const INTERVAL_MS: u64 = 1500;
+const MAX_INTERVAL_MS: u64 = 3000;
+/// Taps on + and − waiting for their turn.
+const MAX_PENDING: usize = 8;
 
 /// One ship's power layout, set once by the player.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -111,7 +120,7 @@ impl Default for Settings {
             model: Model::Triangle,
             base: 1,
             max: 3,
-            interval_ms: 120,
+            interval_ms: INTERVAL_MS,
             ships: BTreeMap::new(),
             version: SETTINGS_VERSION,
         }
@@ -127,6 +136,9 @@ impl Settings {
                     *key = default.into();
                 }
             }
+        }
+        if self.version < 2 {
+            self.interval_ms = INTERVAL_MS; // was 120 ms, too fast for the game
         }
         self.version = SETTINGS_VERSION;
         self
@@ -178,6 +190,33 @@ pub enum Press {
     Raise(usize),
     Lower(usize),
     Reset,
+}
+
+/// The levels one press leads to.
+fn after(levels: Levels, press: Press, s: &Scale) -> Levels {
+    match press {
+        Press::Raise(i) => raise(levels, i, s),
+        Press::Lower(i) => lower(levels, i, s),
+        Press::Reset => s.base_levels(),
+    }
+}
+
+/// The shields have no distribution in NAV: the game turns them off by itself.
+fn driven(i: usize, mode: Mode) -> bool {
+    !(SYSTEMS[i] == "shields" && mode == Mode::Nav)
+}
+
+/// Components to turn on before the presses: those StarOS turned off, and those found off that rise from 0 or that
+/// the tap is `about`.
+fn to_switch_on(start: Levels, end: Levels, about: Option<usize>, cut: [bool; 3], powered: [Option<bool>; 3], mode: Mode) -> Vec<usize> {
+    (0..3)
+        .filter(|&i| end[i] > 0 && driven(i, mode) && (cut[i] || (powered[i] == Some(false) && (start[i] == 0 || about == Some(i)))))
+        .collect()
+}
+
+/// Components to turn off once the presses are sent: left at 0 and still on.
+fn to_switch_off(levels: Levels, powered: [Option<bool>; 3], mode: Mode) -> Vec<usize> {
+    (0..3).filter(|&i| levels[i] == 0 && driven(i, mode) && powered[i] == Some(true)).collect()
 }
 
 /// The presses that take system `i` to `level`, from `levels`, and the levels they lead to.
@@ -268,11 +307,21 @@ struct State {
     /// The current master mode, and the other mode's distribution (None: not known yet).
     mode: Mode,
     other: Option<(Levels, bool)>,
+    /// Components StarOS turned off.
+    cut: [bool; 3],
+    /// Taps being sent or waiting, and the last tap that replaces the earlier ones.
+    pending: usize,
+    turn: u64,
 }
 
 impl State {
     fn scale(&self) -> Scale {
         self.settings.scale(self.ship.as_ref().map(|(id, _)| id.as_str()))
+    }
+
+    /// What the levels are about.
+    fn place(&self) -> (Option<String>, Mode) {
+        (self.ship.as_ref().map(|(id, _)| id.clone()), self.mode)
     }
 
     /// Back to the base level in the current mode, the other mode unknown.
@@ -298,19 +347,24 @@ impl State {
 pub struct Power {
     path: PathBuf,
     nav: Arc<Nav>,
+    /// The way to the game (None: tests of the keys alone).
+    hub: Option<Hub>,
+    last_press: tokio::sync::Mutex<Option<Instant>>,
     state: Mutex<State>,
     status: watch::Sender<Arc<str>>,
 }
 
 impl Power {
-    pub fn load(path: PathBuf, nav: Arc<Nav>) -> Arc<Self> {
+    pub fn load(path: PathBuf, nav: Arc<Nav>, hub: Option<Hub>) -> Arc<Self> {
         let settings: Settings =
             std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Settings>(&t).ok()).unwrap_or_default().upgrade();
         let levels = settings.scale(None).base_levels();
         let power = Arc::new(Self {
             path,
             nav,
-            state: Mutex::new(State { settings, levels, synced: false, ship: None, mode: Mode::Scm, other: None }),
+            hub,
+            last_press: Default::default(),
+            state: Mutex::new(State { settings, levels, synced: false, ship: None, mode: Mode::Scm, other: None, cut: [false; 3], pending: 0, turn: 0 }),
             status: watch::channel(Arc::from("")).0,
         });
         power.publish();
@@ -335,6 +389,7 @@ impl Power {
             "data": {
                 "levels": state.levels,
                 "synced": state.synced,
+                "pending": state.pending,
                 "mode": state.mode,
                 "max": scale.max,
                 "model": scale.model,
@@ -348,7 +403,9 @@ impl Power {
     /// The ship was just powered on: every system starts at the base level.
     pub fn powered_on(&self) {
         {
-            self.state.lock().unwrap().restart(true);
+            let mut state = self.state.lock().unwrap();
+            state.cut = [false; 3];
+            state.restart(true);
         }
         self.publish();
     }
@@ -368,6 +425,7 @@ impl Power {
                 return;
             }
             state.ship = ship;
+            state.cut = [false; 3];
             state.restart(false);
         }
         self.publish();
@@ -409,111 +467,176 @@ impl Power {
         }
     }
 
-    async fn send(self: &Arc<Self>, presses: Vec<Press>, levels: Levels) -> TriggerReply {
-        if presses.is_empty() {
-            return TriggerReply::new("ok", "");
-        }
-        let (steps, reset) = {
-            let state = self.state.lock().unwrap();
-            let s = &state.settings;
-            let key = |name: &str| chord_step(name).ok_or_else(|| format!("Touche inconnue : « {name} »"));
-            let mut steps = Vec::new();
-            for (n, press) in presses.iter().enumerate() {
-                if n > 0 {
-                    steps.push(Step::Wait(s.interval_ms.clamp(40, 1000)));
-                }
-                let vk = match press {
-                    Press::Raise(i) => key(&s.keys[*i]),
-                    Press::Lower(i) => key(&s.down_keys[*i]),
-                    Press::Reset => key(&s.reset_key),
-                };
-                match vk {
-                    Ok(step) => steps.push(step),
-                    Err(message) => return TriggerReply::new("notAllowed", message),
-                }
+    /// Runs what one tap asks for: `plan` gives the presses from the state at that time, and the system it is about.
+    /// Taps wait for their turn, so two presses are always `interval_ms` apart; a level, a preset or a reset
+    /// (`replaces`) takes over from what was still to be sent.
+    async fn tap(self: &Arc<Self>, replaces: bool, plan: impl FnOnce(&State) -> Result<(Vec<Press>, Option<usize>), String>) -> TriggerReply {
+        let turn = {
+            let mut state = self.state.lock().unwrap();
+            if replaces {
+                state.turn += 1;
+            } else if state.pending >= MAX_PENDING {
+                return TriggerReply::new("rateLimited", "Trop d'appuis en attente");
             }
-            (steps, presses.contains(&Press::Reset))
+            state.pending += 1;
+            state.turn
         };
-        match self.nav.press_keys(steps).await {
-            Ok(()) => {
-                {
-                    let mut state = self.state.lock().unwrap();
-                    state.levels = levels;
-                    state.synced |= reset;
-                }
-                self.publish();
-                TriggerReply::new("ok", "")
-            }
-            Err(message) => TriggerReply::new("failed", message),
+        self.publish();
+        let reply = {
+            let mut last = self.last_press.lock().await;
+            self.play(turn, &mut last, plan).await
+        };
+        self.state.lock().unwrap().pending -= 1;
+        self.publish();
+        match reply {
+            Ok(()) => TriggerReply::new("ok", ""),
+            Err(reply) => reply,
         }
+    }
+
+    async fn play(
+        self: &Arc<Self>,
+        turn: u64,
+        last: &mut Option<Instant>,
+        plan: impl FnOnce(&State) -> Result<(Vec<Press>, Option<usize>), String>,
+    ) -> Result<(), TriggerReply> {
+        let failed = |message: String| TriggerReply::new("failed", message);
+        let (steps, wait, on, scale, before) = {
+            let state = self.state.lock().unwrap();
+            if state.turn != turn {
+                return Ok(()); // a later tap took over
+            }
+            let (presses, about) = plan(&state).map_err(|m| TriggerReply::new("notAllowed", m))?;
+            let (s, scale) = (&state.settings, state.scale());
+            let mut steps = Vec::new();
+            for press in presses {
+                let name = match press {
+                    Press::Raise(i) => &s.keys[i],
+                    Press::Lower(i) => &s.down_keys[i],
+                    Press::Reset => &s.reset_key,
+                };
+                let step = chord_step(name).ok_or_else(|| TriggerReply::new("notAllowed", format!("Touche inconnue : « {name} »")))?;
+                steps.push((press, step));
+            }
+            let end = steps.iter().fold(state.levels, |levels, (press, _)| after(levels, *press, &scale));
+            let on = to_switch_on(state.levels, end, about, state.cut, self.powered(), state.mode);
+            (steps, Duration::from_millis(s.interval_ms.clamp(40, MAX_INTERVAL_MS)), on, scale, state.place())
+        };
+        if steps.is_empty() {
+            return Ok(());
+        }
+        for i in on {
+            self.switch(i, true).await?;
+        }
+        for (press, step) in steps {
+            if let Some(last) = *last {
+                tokio::time::sleep_until(last + wait).await;
+            }
+            {
+                let state = self.state.lock().unwrap();
+                if state.turn != turn {
+                    return Ok(());
+                }
+                // Each ship and each mode has its own distribution: the rest was meant for another one.
+                if state.place() != before {
+                    return Err(failed("Mode ou vaisseau changé : répartition interrompue".into()));
+                }
+            }
+            self.nav.press_keys(vec![step]).await.map_err(failed)?;
+            *last = Some(Instant::now());
+            {
+                let mut state = self.state.lock().unwrap();
+                state.levels = after(state.levels, press, &scale);
+                state.synced |= press == Press::Reset;
+            }
+            self.publish();
+        }
+        let off = {
+            let state = self.state.lock().unwrap();
+            if state.turn != turn || state.place() != before { Vec::new() } else { to_switch_off(state.levels, self.powered(), state.mode) }
+        };
+        for i in off {
+            self.switch(i, false).await?;
+        }
+        Ok(())
+    }
+
+    /// What the telemetry says is on: weapons, engines, shields (None: not known, or the whole ship is off).
+    fn powered(&self) -> [Option<bool>; 3] {
+        self.hub.as_ref().and_then(|hub| hub.snapshot.borrow().as_deref().map(components)).unwrap_or_default()
+    }
+
+    /// Turns a system's component on or off in the game, through the SDK. Only ever the end of a tap on the levels.
+    async fn switch(&self, i: usize, on: bool) -> Result<(), TriggerReply> {
+        let Some(hub) = &self.hub else { return Ok(()) };
+        let action = format!("v_power_set_{}_{}", SYSTEMS[i], if on { "on" } else { "off" });
+        if !hub.actions.borrow().iter().any(|a| a.name == action) {
+            return Ok(()); // not offered by the game now: the levels are right all the same
+        }
+        let refused = |why: &str| {
+            let (what, name) = (if on { "allumer" } else { "éteindre" }, ["les armes", "les moteurs", "les boucliers"][i]);
+            TriggerReply::new("failed", format!("Le jeu a refusé d'{what} {name}{}{why}", if why.is_empty() { "" } else { " : " }))
+        };
+        for attempt in 0..2 {
+            let (reply, answer) = oneshot::channel();
+            hub.commands.send(Command { action: action.clone(), hold_ms: None, reply }).await.map_err(|_| refused("relais arrêté"))?;
+            let answer = answer.await.map_err(|_| refused("pas de réponse"))?;
+            match answer.outcome {
+                "ok" => break,
+                "rateLimited" if attempt == 0 => tokio::time::sleep(Duration::from_millis(600)).await,
+                _ => return Err(refused(&answer.message)),
+            }
+        }
+        self.state.lock().unwrap().cut[i] = !on;
+        // The game limits how fast actions follow each other.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        Ok(())
     }
 
     pub async fn raise(self: &Arc<Self>, system: &str) -> TriggerReply {
         let Some(i) = system_index(system) else { return TriggerReply::new("notAllowed", "Système inconnu") };
-        let (presses, levels) = {
-            let state = self.state.lock().unwrap();
-            let next = raise(state.levels, i, &state.scale());
-            // Pressed anyway when the estimate says it's full: the game decides.
-            (vec![Press::Raise(i)], next)
-        };
-        self.send(presses, levels).await
+        // Pressed anyway when the estimate says it's full: the game decides.
+        self.tap(false, |_| Ok((vec![Press::Raise(i)], Some(i)))).await
     }
 
     /// One point less: the game's lower key, or a reset and raises without one.
     pub async fn lower(self: &Arc<Self>, system: &str) -> TriggerReply {
         let Some(i) = system_index(system) else { return TriggerReply::new("notAllowed", "Système inconnu") };
-        let planned = {
-            let state = self.state.lock().unwrap();
-            let scale = state.scale();
+        self.tap(false, |state| {
             if !state.settings.down_keys[i].trim().is_empty() {
                 // Pressed anyway when the estimate says it's empty: the game decides.
-                Some((vec![Press::Lower(i)], lower(state.levels, i, &scale)))
-            } else if state.levels[i] == 0 {
-                None
-            } else {
-                plan_level(state.levels, i, state.levels[i] - 1, &scale, false)
+                return Ok((vec![Press::Lower(i)], Some(i)));
             }
-        };
-        match planned {
-            Some((presses, levels)) => self.send(presses, levels).await,
-            None => TriggerReply::new("notAllowed", "Ce niveau n'est pas atteignable : renseigne la touche « diminuer » dans les réglages"),
-        }
+            state.levels[i]
+                .checked_sub(1)
+                .and_then(|level| plan_level(state.levels, i, level, &state.scale(), false))
+                .map(|(presses, _)| (presses, Some(i)))
+                .ok_or_else(|| "Ce niveau n'est pas atteignable : renseigne la touche « diminuer » dans les réglages".into())
+        })
+        .await
     }
 
     pub async fn reset(self: &Arc<Self>) -> TriggerReply {
-        let levels = {
-            let state = self.state.lock().unwrap();
-            state.scale().base_levels()
-        };
-        self.send(vec![Press::Reset], levels).await
+        self.tap(true, |_| Ok((vec![Press::Reset], None))).await
     }
 
     pub async fn set_level(self: &Arc<Self>, system: &str, level: u8) -> TriggerReply {
         let Some(i) = system_index(system) else { return TriggerReply::new("notAllowed", "Système inconnu") };
-        let planned = {
-            let state = self.state.lock().unwrap();
+        self.tap(true, |state| {
             let can_lower = !state.settings.down_keys[i].trim().is_empty();
             plan_level(state.levels, i, level, &state.scale(), can_lower)
-        };
-        match planned {
-            Some((presses, levels)) => self.send(presses, levels).await,
-            None => TriggerReply::new("notAllowed", "Ce niveau n'est pas atteignable avec les touches du jeu"),
-        }
+                .map(|(presses, _)| (presses, Some(i)))
+                .ok_or_else(|| "Ce niveau n'est pas atteignable avec les touches du jeu".into())
+        })
+        .await
     }
 
     pub async fn preset(self: &Arc<Self>, system: Option<&str>) -> TriggerReply {
-        let i = match system {
-            None => None,
-            Some(name) => match system_index(name) {
-                Some(i) => Some(i),
-                None => return TriggerReply::new("notAllowed", "Système inconnu"),
-            },
+        let i = match system.map(system_index) {
+            Some(None) => return TriggerReply::new("notAllowed", "Système inconnu"),
+            other => other.flatten(),
         };
-        let (presses, levels) = {
-            let state = self.state.lock().unwrap();
-            plan_preset(i, &state.scale())
-        };
-        self.send(presses, levels).await
+        self.tap(true, |state| Ok((plan_preset(i, &state.scale()).0, i))).await
     }
 
     /// Saves the keys and defaults from the settings page. The ships are kept as they are (they
@@ -535,7 +658,7 @@ impl Power {
         }
         settings.max = settings.max.clamp(1, 10);
         settings.base = settings.base.min(10);
-        settings.interval_ms = settings.interval_ms.clamp(40, 1000);
+        settings.interval_ms = settings.interval_ms.clamp(40, MAX_INTERVAL_MS);
         self.change(|state| {
             settings.ships = std::mem::take(&mut state.settings.ships);
             settings.version = SETTINGS_VERSION;
@@ -554,6 +677,17 @@ pub fn piloted_ship(snapshot: &str) -> Option<(String, String)> {
     let class = vehicle.get("className").and_then(|c| c.as_str()).unwrap_or_default().trim().to_owned();
     let id = if class.is_empty() { name.clone() } else { class };
     (!id.is_empty()).then_some((id, name))
+}
+
+/// Weapons, engines, shields: whether their component is on in a snapshot message (None: unknown, or the ship is off).
+fn components(snapshot: &str) -> [Option<bool>; 3] {
+    let value: serde_json::Value = serde_json::from_str(snapshot).unwrap_or_default();
+    let power = &value.get("data").unwrap_or(&value)["vehicle"]["power"];
+    let is = |name: &str| power[name].as_bool();
+    if is("powerplants") != Some(true) {
+        return [None; 3];
+    }
+    [is("weapons"), is("engines"), is("shieldGenerators").zip(is("shieldEmitters")).map(|(a, b)| a && b)]
 }
 
 /// The piloted ship's master mode in a snapshot message (None: no vehicle, or a mode without its
@@ -666,6 +800,9 @@ mod tests {
             ship: None,
             mode: Mode::Scm,
             other: None,
+            cut: [false; 3],
+            pending: 0,
+            turn: 0,
         };
         assert!(!state.switch(Mode::Scm));
         assert!(state.switch(Mode::Nav));
@@ -704,7 +841,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(POWER_FILE);
         let nav = Nav::load(dir.join("nav.json"), crate::nav::Driver::Simulated);
-        let power = Power::load(path.clone(), nav);
+        let power = Power::load(path.clone(), nav, None);
         power.set_ship(Some(("ANVL_Asgard".into(), "Anvil Asgard".into())));
         assert!(power.subscribe().borrow().contains(r#""configured":false"#));
         assert_eq!(power.save_ship("ANVL_Asgard", "Anvil Asgard", [4, 3, 2], Model::Independent).outcome, "ok");
@@ -729,6 +866,65 @@ mod tests {
         let wrapped = r#"{"type":"snapshot","data":{"vehicle":{"name":"Anvil Asgard","className":"ANVL_Asgard"}}}"#;
         assert_eq!(piloted_ship(wrapped).unwrap().0, "ANVL_Asgard");
         assert_eq!(piloted_ship(r#"{"vehicle":{"name":"Gladius","className":""}}"#), Some(("Gladius".into(), "Gladius".into())));
+    }
+
+    #[test]
+    fn turns_components_off_at_zero() {
+        let on = [Some(true); 3];
+        assert_eq!(to_switch_off([3, 0, 0], on, Mode::Scm), vec![1, 2]);
+        assert_eq!(to_switch_off([3, 0, 0], on, Mode::Nav), vec![1], "no shields in NAV");
+        assert!(to_switch_off([3, 0, 0], [None; 3], Mode::Scm).is_empty(), "ship off");
+        assert!(to_switch_off([0, 1, 1], [Some(false), Some(true), Some(true)], Mode::Scm).is_empty(), "already off");
+        // Back up: what StarOS cut, or the system tapped when it is off.
+        assert_eq!(to_switch_on([3, 0, 0], [2, 1, 0], Some(1), [false, true, true], on, Mode::Scm), vec![1]);
+        assert_eq!(to_switch_on([1, 1, 1], [2, 1, 1], Some(0), [false; 3], [Some(false), Some(false), Some(true)], Mode::Scm), vec![0]);
+        let snapshot = r#"{"data":{"vehicle":{"power":{"powerplants":true,"weapons":false,"engines":true,"shieldGenerators":true,"shieldEmitters":false}}}}"#;
+        assert_eq!(components(snapshot), [Some(false), Some(true), Some(false)]);
+    }
+
+    /// The whole way with a pretend game: the pace of the presses, the levels one by one, the components.
+    #[tokio::test]
+    async fn taps_are_spaced_and_switch_components() {
+        let dir = std::env::temp_dir().join(format!("staros-power-pace-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (mut game, hub) = crate::hub::channel();
+        let names = ["weapons", "thrusters", "shields"].iter().flat_map(|n| ["on", "off"].map(|s| format!("v_power_set_{n}_{s}")));
+        game.actions.send_replace(Arc::new(names.map(|name| crate::hub::ActionInfo { name, category: String::new(), holdable: false }).collect()));
+        let all_on = r#"{"data":{"vehicle":{"power":{"powerplants":true,"weapons":true,"engines":true,"shieldGenerators":true,"shieldEmitters":true}}}}"#;
+        game.snapshot.send_replace(Some(Arc::from(all_on)));
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let log = sent.clone();
+        tokio::spawn(async move {
+            while let Some(command) = game.commands.recv().await {
+                log.lock().unwrap().push(command.action);
+                let _ = command.reply.send(TriggerReply::new("ok", ""));
+            }
+        });
+        let nav = Nav::load(dir.join("nav.json"), crate::nav::Driver::Simulated);
+        let power = Power::load(dir.join(POWER_FILE), nav, Some(hub));
+        assert_eq!(power.state.lock().unwrap().settings.interval_ms, 1500);
+        assert_eq!(power.save_settings(Settings { interval_ms: 300, model: Model::Independent, ..Settings::default() }).outcome, "ok");
+        let levels = || power.state.lock().unwrap().levels;
+        // Two quick taps: both count, one after the other.
+        let start = Instant::now();
+        let (a, b) = tokio::join!(power.raise("weapons"), power.raise("weapons"));
+        assert_eq!((a.outcome, b.outcome, levels()), ("ok", "ok", [3, 1, 1]));
+        assert!(start.elapsed() >= Duration::from_millis(300));
+        assert!(sent.lock().unwrap().is_empty());
+        assert_eq!(power.set_level("weapons", 0).await.outcome, "ok");
+        assert_eq!(levels(), [0, 1, 1]);
+        assert!(start.elapsed() >= Duration::from_millis(1200));
+        assert_eq!(*sent.lock().unwrap(), ["v_power_set_weapons_off"]);
+        assert_eq!(power.raise("weapons").await.outcome, "ok");
+        assert_eq!(*sent.lock().unwrap(), ["v_power_set_weapons_off", "v_power_set_weapons_on"]);
+        // A mode change stops what was meant for the other mode, and sends nothing.
+        let (stopped, ()) = tokio::join!(power.set_level("shields", 3), async {
+            tokio::time::sleep(Duration::from_millis(350)).await;
+            power.set_mode(Mode::Nav);
+        });
+        assert_eq!(stopped.outcome, "failed");
+        assert_eq!(sent.lock().unwrap().len(), 2);
+        std::fs::remove_dir_all(dir).ok();
     }
 
     #[test]

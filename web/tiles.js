@@ -143,8 +143,8 @@ export function arrangement(list, max = 6) {
       tile: (i) => { const x = plan.cells[i]; return `grid-area: ${x.r + 1} / ${x.c + 1} / span ${x.h} / span ${x.w}`; },
     };
   }
-  // At most 6 a row, spread evenly over the rows; the tiles of a shorter last row grow to fill it.
-  const rows = Math.ceil(list.length / 6);
+  // At most 6 a row (or `max`), spread evenly over the rows; the tiles of a shorter last row grow to fill it.
+  const rows = Math.ceil(list.length / Math.max(6, max));
   return { kind: '', style: `--cols: ${Math.ceil(list.length / rows)}`, rows: Math.ceil(list.length / max), tile: (i) => `order: ${i}` };
 }
 
@@ -164,20 +164,26 @@ function useNarrow() {
  * press on a tile lets them move and resize the tiles (tile-edit.js).
  */
 export function ArrangedDeck({ deck, layout, tiles, shortcuts, connection }) {
-  const narrow = useNarrow();
-  const edit = useTileEdit({ deck, layout, list: arrange(deck, layout, shortcuts), connection });
+  const store = connection && ((next, done) => connection.request('layoutSave', { layout: { [deck]: next.map(stored) } }, done));
+  const edit = useTileEdit({ list: arrange(deck, layout, shortcuts), source: layout, store });
   const shown = edit.list.filter((t) => t.shown && tiles[t.id]);
   if (!shown.length) return null;
-  const plan = arrangement(shown, narrow ? 4 : 6);
-  const tall = plan.rows > (narrow ? 5 : 3); // then the row scrolls, to leave room for the 3D view
+  return html`<${TileRow} edit=${edit} shown=${shown} render=${(t) => tiles[t.id]} />`;
+}
+
+/** A row of tiles that can be edited: `render` gives each one's button. `max` tiles a row and `lines` before it scrolls, wide then narrow. */
+export function TileRow({ edit, shown, render, kind = '', max = [6, 4], lines = [3, 5] }) {
+  const narrow = Number(useNarrow());
+  const plan = arrangement(shown, max[narrow]);
+  const tall = plan.rows > lines[narrow]; // then the row scrolls, to leave room for the 3D view
   // While editing, the elements stay in the same order (a finger holds one): only their place changes.
   const items = edit.inOrder(shown.map((t, i) => ({ ...t, style: plan.tile(i) })));
   return html`
     ${edit.on && html`<${EditBar} edit=${edit} shown=${shown} />`}
-    <div class="deck ${plan.kind} ${tall ? 'tall' : ''} ${edit.on ? 'editing' : ''}" style=${plan.style} ref=${edit.ref} ...${edit.handlers}>
+    <div class="deck ${kind} ${plan.kind} ${tall ? 'tall' : ''} ${edit.on ? 'editing' : ''}" style=${plan.style} ref=${edit.ref} ...${edit.handlers}>
       ${items.map((t, i) => html`
         <div key=${t.id} data-tile=${t.id} style=${`${t.style}; --i: ${i}`}
-             class="tile-slot ${t.size ?? ''} ${edit.held === t.id ? 'held' : ''} ${edit.picked === t.id ? 'picked' : ''}">${tiles[t.id]}</div>`)}
+             class="tile-slot ${t.size ?? ''} ${edit.held === t.id ? 'held' : ''} ${edit.picked === t.id ? 'picked' : ''}">${render(t)}</div>`)}
     </div>`;
 }
 
