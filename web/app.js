@@ -140,11 +140,6 @@ function useSweep(screen) {
 function TabBar({ screen, onPage, vehicle, actions, onFoot }) {
   const pages = onFoot ? FOOT_PAGES : PAGES;
   const index = pages.findIndex(([id]) => id === screen);
-  const v = vehicle;
-  const facts = v ? [
-    v.gear === 'deployed' || v.gear === 'deploying' ? 'Train sorti' : 'Train rentré',
-    v.doors ? (v.doors.open ? 'Portes ouvertes' : v.doors.locked ? 'Portes verrouillées' : 'Portes fermées') : null,
-  ].filter(Boolean) : [];
   return html`
     <footer class="tabbar">
       <nav class="tabs ${onFoot ? 'two' : ''}" role="tablist" style=${`--i: ${index}`}>
@@ -154,7 +149,7 @@ function TabBar({ screen, onPage, vehicle, actions, onFoot }) {
           </button>`)}
         <span class="tab-marker" hidden=${index < 0}></span>
       </nav>
-      <p class="tab-facts">${onFoot ? "Monte aux commandes d'un vaisseau pour passer en vue Vol" : facts.map((f) => html`<span>${f}</span>`)}</p>
+      ${onFoot && html`<p class="tab-facts">Monte aux commandes d'un vaisseau pour passer en vue Vol</p>`}
       ${vehicle && html`<${ModeSwitch} vehicle=${vehicle} actions=${actions} />`}
     </footer>`;
 }

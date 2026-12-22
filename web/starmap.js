@@ -1072,7 +1072,11 @@ export class StarMap {
         if (BODIES.has(n.kind) || n.kind === 'station') continue;
         let lat, lon;
         const near = coords.get(parent);
-        if (near) {
+        if (n.at) {
+          // Known position. Seen from outside with north up, east is to the right: the other way round our axes.
+          lat = n.at[0] * Math.PI / 180;
+          lon = -n.at[1] * Math.PI / 180;
+        } else if (near) {
           const a = unit(n.id) * Math.PI * 2;
           lat = near.lat + Math.sin(a) * 0.05;
           lon = near.lon + Math.cos(a) * 0.05 / Math.max(0.3, Math.cos(near.lat));

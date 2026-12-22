@@ -1080,7 +1080,6 @@ aside.context { width: 380px; }
 .tab-marker { width: 120px; }
 .tabs button { justify-content: flex-start; font-weight: 400; color: #3f6a73; }
 .tab-facts { margin: 0 0 0 auto; display: flex; gap: 28px; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); }
-.modesw { margin-left: 8px; }
 
 .tabs.two { grid-template-columns: repeat(2, 150px); }
 .tabs.two .tab-marker { width: 150px; }
