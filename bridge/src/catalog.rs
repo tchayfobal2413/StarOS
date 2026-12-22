@@ -41,6 +41,9 @@ pub struct Node {
     /// Short name players use (e.g. "Grim HEX", "ARC-L1"), for the search.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub alias: String,
+    /// What to type in the game's search when the name won't do (the game may be in another language).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub search: String,
     /// Rank from the star (planets: Stanton I = 1) or around the planet (moons: Stanton I a = 1), for the map.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub order: u8,
@@ -50,6 +53,13 @@ pub struct Node {
     /// For a jump point: the system it leads to.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub gateway: String,
+}
+
+impl Node {
+    /// What the macro types in the game's Star Map to find this place.
+    pub fn query(&self) -> &str {
+        if self.search.is_empty() { &self.name } else { &self.search }
+    }
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -169,7 +179,8 @@ pub fn build(lists: &HashMap<&str, Vec<Value>>, updated_at: u64) -> Catalog {
     const PLANET: (&str, &str) = ("id_planet", "p");
     const MOON: (&str, &str) = ("id_moon", "m");
 
-    for v in list("planets") {
+    // UEX may still mark Nyx I as not in the game: its own entry keeps the places it hangs under it.
+    for v in lists.get("planets").unwrap_or(&empty).iter().filter(|v| live(v) || is_nyx_one(&text(v, "name"))) {
         if let Some(parent) = parent_of(&known, v, &[SYSTEM]) {
             add(&mut nodes, &mut known, Node { id: format!("p{}", int(v, "id")), name: text(v, "name"), kind: "planet".into(), parent: Some(parent), order: planet_order(v), ..Node::default() });
         }
@@ -213,30 +224,78 @@ pub fn build(lists: &HashMap<&str, Vec<Value>>, updated_at: u64) -> Catalog {
     Catalog { source: "UEX".into(), updated_at, nodes }
 }
 
-// MARK: - Hathor sites
+// MARK: - Places UEX lacks
 
 /// The Hathor laser sites (since Alpha 4.1): site, moon. Each has an orbital laser platform (OLP) and three
 /// alignment facilities (PAF) on the ground. From https://starcitizen.tools/Hathor_Group.
 const HATHOR_SITES: [(&str, &str); 4] = [("Attritus", "Daymar"), ("Lamina", "Daymar"), ("Ruptura", "Aberdeen"), ("Vivere", "Aberdeen")];
 
+/// Stations of Nyx as the game's Star Map lists them (Alpha 5.0): words that tell one, name, name in the
+/// French game, text to search in the game (empty: the name), type. The search text is a word common to both
+/// languages when there is one.
+const NYX_STATIONS: [(&str, &str, &str, &str, &str); 12] = [
+    ("peoples service station alpha", "People's Service Station Alpha", "Station-service Alpha de l'Alliance du Peuple", "Station-service Alpha", "Station-service"),
+    ("peoples service station delta", "People's Service Station Delta", "", "Delta", "Station-service"),
+    ("peoples service station theta", "People's Service Station Theta", "Station-service Theta de la People's", "Theta", "Station-service"),
+    ("peoples service station lambda", "People's Service Station Lambda", "Station-service Lambda de la People's", "Lambda", "Station-service"),
+    ("glaciem alpha", "Point de transit Glaciem Alpha", "", "Glaciem Alpha", "Point de transit"),
+    ("glaciem bravo", "Point de transit Glaciem Bravo", "", "Glaciem Bravo", "Point de transit"),
+    ("glaciem charlie", "Point de transit Glaciem Charlie", "", "Glaciem Charlie", "Point de transit"),
+    ("brk 127", "QV Breaker Station BRK-127", "", "BRK-127", "QV Breaker"),
+    ("brk 204", "QV Breaker Station BRK-204", "", "BRK-204", "QV Breaker"),
+    ("brk 320", "QV Breaker Station BRK-320", "", "BRK-320", "QV Breaker"),
+    ("brk 425", "QV Breaker Station BRK-425", "", "BRK-425", "QV Breaker"),
+    ("brk 546", "QV Breaker Station BRK-546", "", "BRK-546", "QV Breaker"),
+];
+
 fn words(name: &str) -> HashSet<String> {
-    name.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(Into::into).collect()
+    let name = name.to_lowercase().replace(['\'', '’'], "");
+    name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(Into::into).collect()
 }
 
-/// UEX doesn't list every Hathor site: adds those missing, and puts the others under their moon.
+/// Nyx I opened with Alpha 5.0.
+fn is_nyx_one(name: &str) -> bool {
+    ["nyx i", "nyx 1"].contains(&name.trim().to_lowercase().as_str())
+}
+
+impl Catalog {
+    /// The place whose name has all these words, added under this name if there is none.
+    fn place(&mut self, wanted: &str, name: &str) -> &mut Node {
+        let wanted = words(wanted);
+        let index = self.nodes.iter().position(|n| wanted.is_subset(&words(&n.name))).unwrap_or_else(|| {
+            let id = format!("hx-{}", name.to_lowercase().replace(' ', "-").replace('\'', ""));
+            self.nodes.push(Node { id, name: name.into(), ..Node::default() });
+            self.nodes.len() - 1
+        });
+        &mut self.nodes[index]
+    }
+}
+
+/// UEX lags behind the game: adds the places known to be missing, and tidies up those it has.
 fn complete(catalog: &mut Catalog) {
     for (site, moon) in HATHOR_SITES {
         let Some(parent) = catalog.nodes.iter().find(|n| n.kind == "moon" && n.name == moon).map(|n| n.id.clone()) else { continue };
         for (part, kind) in [("PAF-I", "outpost"), ("PAF-II", "outpost"), ("PAF-III", "outpost"), ("OLP", "station")] {
             let name = format!("{site} {part}");
-            let wanted = words(&name);
-            let index = catalog.nodes.iter().position(|n| wanted.is_subset(&words(&n.name))).unwrap_or_else(|| {
-                let id = format!("hx-{}", name.to_lowercase().replace(' ', "-"));
-                catalog.nodes.push(Node { id, name, ..Node::default() });
-                catalog.nodes.len() - 1
-            });
-            let node = &mut catalog.nodes[index];
+            let node = catalog.place(&name, &name);
             (node.kind, node.parent, node.detail) = (kind.into(), Some(parent.clone()), "Hathor".into());
+        }
+    }
+    let Some(nyx) = catalog.nodes.iter().find(|n| n.kind == "system" && n.name == "Nyx").map(|n| n.id.clone()) else { return };
+    match catalog.nodes.iter_mut().find(|n| n.kind == "planet" && is_nyx_one(&n.name)) {
+        Some(planet) => planet.order = 1,
+        None => catalog.nodes.push(Node { id: "hx-nyx-i".into(), name: "Nyx I".into(), kind: "planet".into(), parent: Some(nyx.clone()), order: 1, ..Node::default() }),
+    }
+    for (wanted, name, french, search, detail) in NYX_STATIONS {
+        let node = catalog.place(wanted, name);
+        node.kind = "station".into();
+        node.parent.get_or_insert_with(|| nyx.clone());
+        node.search = search.into();
+        if node.detail.is_empty() {
+            node.detail = detail.into();
+        }
+        if !french.is_empty() {
+            node.alias = french.into();
         }
     }
 }
@@ -490,6 +549,31 @@ mod tests {
         assert!(found.contains(&("hx-ruptura-olp".into(), Some("m1".into()), "station".into())));
         complete(&mut catalog);
         assert_eq!(sites(&catalog), found, "same again");
+    }
+
+    #[test]
+    fn nyx_is_as_in_the_game() {
+        let mut lists = sample();
+        lists.get_mut("star_systems").unwrap().push(json!({ "id": 55, "name": "Nyx", "is_available_live": 1, "is_visible": 1 }));
+        lists.get_mut("space_stations").unwrap().push(place(70, "People's Service Station Lambda", 55, 0, 0));
+        // Not in UEX at all: added.
+        let mut catalog = build(&lists, 1);
+        complete(&mut catalog);
+        let planet = catalog.find("hx-nyx-i").unwrap();
+        assert_eq!((planet.parent.as_deref(), planet.order), (Some("s55"), 1));
+        assert_eq!(catalog.find("st70").unwrap().query(), "Lambda");
+        assert_eq!(catalog.nodes.iter().filter(|n| n.parent.as_deref() == Some("s55")).count(), 13, "the planet and 12 stations, none twice");
+        assert_eq!(catalog.find("p116").unwrap().query(), "Hurston");
+        let before = catalog.nodes.clone();
+        complete(&mut catalog);
+        assert_eq!(catalog.nodes, before, "same again");
+        // In UEX but not marked live yet: kept, with its places.
+        lists.get_mut("planets").unwrap().push(json!({ "id": 300, "name": "Nyx I", "id_star_system": 55, "is_available_live": 0, "is_visible": 1 }));
+        lists.get_mut("outposts").unwrap().push(place(71, "Some Hub", 55, 300, 0));
+        let mut catalog = build(&lists, 1);
+        complete(&mut catalog);
+        assert!(catalog.find("hx-nyx-i").is_none());
+        assert_eq!(catalog.find("o71").unwrap().parent.as_deref(), Some("p300"));
     }
 
     #[test]

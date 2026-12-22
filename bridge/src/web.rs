@@ -462,7 +462,7 @@ async fn handle(
                     Incoming::NavCalibrate { id, point } => (id, nav.calibrate(&point).await),
                     Incoming::ViewReset { id } => (id, nav.view_reset().await),
                     Incoming::NavGoPlace { id, node } => match catalog.find(&node) {
-                        Some(place) => (id, nav.go_to(&place.name, &place.name).await),
+                        Some(place) => (id, nav.go_to(&place.name, place.query()).await),
                         None => (id, TriggerReply::new("notAllowed", "Lieu absent du catalogue")),
                     },
                     Incoming::CatalogRefresh { id } => {

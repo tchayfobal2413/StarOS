@@ -87,6 +87,8 @@ export function indexCatalog(raw) {
   const locate = (names) => {
     let found = null;
     for (const name of names ?? []) {
+      // The star has its system's name ("Nyx", "Nyx", "Nyx I"): still the same place.
+      if (found && compact(name) === compact(found.name)) continue;
       const hit = find(name, found?.id ?? null);
       if (hit) found = hit;
     }

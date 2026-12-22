@@ -76,7 +76,7 @@ const LOOKS = {
   fuego: { about: 'Croûte jaune et noire de sulfures de fer', colors: ['#a86f24', '#d2943a', '#e9b45a', '#f4cd84'], freq: 1.7, contrast: 1.1, clouds: ['#a5a19a', 0.56, 1.7], haze: 0.02, atmo: '#d8c79a' },
   vuur: { about: 'Lune pâle de Pyro V', colors: ['#a8b2ac', '#bfcac4', '#d2dad4', '#d3c0aa'], freq: 1.6, stretch: 2, warp: 1.8, contrast: 0.9, haze: 0.22, atmo: '#e4f2ec' },
   // Nyx
-  nyxi: { about: 'Monde torride en cours de terraformation', colors: ['#5c2f22', '#8a4a35', '#a86248', '#c08a68'], freq: 1.6, contrast: 1.2, sea: ['#24514f', -0.2], clouds: ['#f4e2bf', 0.48, 1.7], haze: 0.06, atmo: '#a5ccff', size: 1.35 },
+  nyxi: { about: 'Monde terraformé par Genesis', colors: ['#5a3526', '#8d5640', '#a9745a', '#8f8a5e', '#c9b79a'], freq: 1.5, warp: 1.3, contrast: 1.2, rough: 1.2, sea: ['#1f5450', -0.22], accent: ['#4f6b34', 0.42], clouds: ['#f6e8cc', 0.46, 1.6], haze: 0.06, atmo: '#8fc4ff', size: 1.45 },
   nyxii: { about: 'Monde étouffant sous des nuages d’acide', colors: ['#7d681c', '#a68c2a', '#c0a63a', '#d8c25e'], freq: 1.4, stretch: 1.8, warp: 1.2, contrast: 0.8, clouds: ['#eee2b2', 0.22, 2], haze: 0.18, atmo: '#f0ea6a', size: 1.45 },
   nyxiii: { about: 'Géante de glace balayée par l’ammoniac', gas: true, colors: ['#2a5c80', '#4d8cac', '#7fb6cc', '#b8d6da', '#d8c0b0'], freq: 1.6, stretch: 2.6, warp: 1.8, contrast: 1.1, bump: 0.5, haze: 0.14, atmo: '#59b6ff', size: 2.1 },
   delamar: { about: 'Le plus gros astéroïde de l’anneau Glaciem', colors: ['#20262e', '#38434f', '#56646f', '#7f8d96'], freq: 2.4, contrast: 1.2, rough: 1.3, bump: 0.9, craters: 1.1, lumpy: 0.2, size: 0.9 },
