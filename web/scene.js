@@ -124,15 +124,9 @@ export class ShipScene {
       this.removeModel();
       return;
     }
-    if (!this.loader) {
-      const draco = new DRACOLoader().setDecoderPath('vendor/draco/');
-      this.loader = new GLTFLoader().setDRACOLoader(draco);
-      // Reflections for the model's metal and paint (the stylized ship doesn't need them).
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      pmrem.dispose();
-    }
-    const gltf = await this.loader.loadAsync(url);
+    // The stylized ship doesn't need the reflections.
+    this.environment ??= studio(this.renderer);
+    const gltf = await loadShip(url);
     if (token !== this.modelToken) return; // another model was asked for meanwhile
     this.removeModel();
     this.model = new LoadedModel(gltf, options);
@@ -359,12 +353,27 @@ export class ShipScene {
   }
 }
 
+let loader = null;
+/** The content of a ship's .glb file. */
+export function loadShip(url) {
+  loader ??= new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('vendor/draco/'));
+  return loader.loadAsync(url);
+}
+
+/** Reflections for a model's metal and paint. */
+export function studio(renderer) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const { texture } = pmrem.fromScene(new RoomEnvironment(), 0.04);
+  pmrem.dispose();
+  return texture;
+}
+
 /** Longest side of a loaded model, in scene units, so it fits the view like the stylized ship. */
-const MODEL_SIZE = 30;
+export const MODEL_SIZE = 30;
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 
 /** A glTF model, centered and scaled to fit the view, with its moving parts. */
-class LoadedModel {
+export class LoadedModel {
   constructor(gltf, options) {
     const deg = THREE.MathUtils.degToRad;
     const model = gltf.scene;

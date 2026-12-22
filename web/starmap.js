@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+import { LoadedModel, MODEL_SIZE, loadShip, studio } from './scene.js';
 import { jumpPoint, stationMesh } from './stations.js';
 import { Painter, globe, halo, hash, key, lookOf, lump, random, ringMesh, rocks, skyDome, starLook, sunMesh, unit } from './worlds.js';
 
@@ -184,13 +185,17 @@ function along({ a, b, ground, arch }, t, out) {
   return out.multiplyScalar((la + (lb - la) * t) * (1.02 + Math.sin(Math.PI * t) * Math.min(0.25, w * 0.15)));
 }
 
-/** The player's ship on its route: a dart of light, the same size on screen at any distance. */
+/** The player's ship on its route while its model isn't there: a dart of light, in a group one ship long. */
 function shipMark() {
   const group = new THREE.Group();
   const dart = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.5, 4), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
   dart.geometry.rotateX(Math.PI / 2); // points to +Z, where lookAt() turns it
   dart.scale.y = 0.45;
-  group.add(dart, glowSprite('#b478ff', 5.5, 0.9));
+  const mark = new THREE.Group();
+  mark.add(dart, glowSprite('#b478ff', 5.5, 0.9));
+  mark.scale.setScalar(0.17);
+  group.add(mark);
+  group.userData.mark = mark;
   return group;
 }
 
@@ -499,6 +504,8 @@ export class StarMap {
   dispose() {
     this.disposed = true;
     this.detach();
+    this.setShip(null);
+    this.studio?.dispose();
     this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDown);
     this.renderer.domElement.removeEventListener('pointerup', this.onPointerUp);
     this.clear();
@@ -569,6 +576,53 @@ export class StarMap {
     if (!moved && (other || state.selected !== previous.selected)) this.aim();
   }
 
+  /** The model that stands for the player's ship on its route ({url, options}; null: the dart of light). */
+  async setShip(found) {
+    if (found?.url === this.shipUrl) return;
+    this.shipUrl = found?.url;
+    if (this.hull) {
+      this.hull.root.removeFromParent();
+      this.hull.dispose();
+      this.hull = null;
+      this.dress();
+    }
+    if (!found) return;
+    try {
+      const gltf = await loadShip(found.url);
+      if (this.shipUrl !== found.url) return;
+      const hull = new LoadedModel(gltf, found.options);
+      hull.animate({ ramp: 0, gear: 0 }); // in flight: all closed, engines lit
+      hull.setEngines(true);
+      hull.root.scale.setScalar(1 / MODEL_SIZE);
+      this.studio ??= studio(this.renderer);
+      const dimmed = new Set();
+      hull.root.traverse((o) => {
+        for (const m of o.isMesh ? [o.material].flat() : []) if (m.isMeshStandardMaterial) {
+          m.envMap = this.studio;
+          m.envMapIntensity = 0.4;
+          if (!/glow|exhaust/i.test(m.name) && !dimmed.has(m)) m.color.multiplyScalar(0.5); // the map's lamps are strong
+          dimmed.add(m);
+        }
+      });
+      await this.renderer.compileAsync(hull.root, this.camera, this.scene).catch(() => {});
+      if (this.shipUrl !== found.url) return hull.dispose();
+      this.hull = hull;
+      this.dress();
+    } catch (error) {
+      console.warn('Modèle 3D du vaisseau indisponible sur la carte', error);
+      if (this.shipUrl === found.url) this.shipUrl = undefined; // asked for again on the next trip
+    }
+  }
+
+  /** Puts the ship's model on the route in place of the dart and its name. */
+  dress() {
+    if (!this.ship) return;
+    const { group, el } = this.ship;
+    if (this.hull) group.add(this.hull.root);
+    group.userData.mark.visible = !this.hull;
+    el.style.display = this.hull ? 'none' : '';
+  }
+
   /** How far along the trip the ship is, 0 to 1. */
   advance(progress) {
     this.progress = progress;
@@ -586,6 +640,7 @@ export class StarMap {
   clear() {
     // The old level is freed once the new one is drawn: until then its shaders are shared, not compiled again.
     const old = new THREE.Group();
+    this.hull?.root.removeFromParent(); // kept for the next level
     while (this.world.children.length) old.add(this.world.children[0]);
     this.old.push(old);
     this.follow = null;
@@ -1272,8 +1327,7 @@ export class StarMap {
     this.track(null);
     if (this.ship) {
       const p = this.ship.pos(new THREE.Vector3()), way = this.ship.way.clone();
-      const long = a.distanceTo(b), wide = Math.min(1, this.camera.aspect);
-      const dist = (round ? Math.max(this.view.radius * 1.1, long * 0.7) : THREE.MathUtils.clamp(long * 0.55, 16, 48)) / wide;
+      const dist = this.shipView() / Math.min(1, this.camera.aspect);
       // Behind and above it, the destination ahead; round a world, from outside.
       const dir = round ? p.clone().normalize().multiplyScalar(1.3).addScaledVector(way, -0.6) : way.multiplyScalar(-0.75);
       dir.add(new THREE.Vector3(0, 0.55, 0)).normalize();
@@ -1299,6 +1353,12 @@ export class StarMap {
     }
     this.fly({ target: target.clone(), position: target.clone().addScaledVector(dir.normalize(), reach / Math.sin(fit)) }, 1700, { ease });
     return true;
+  }
+
+  /** How far from the ship the camera goes along with it. */
+  shipView() {
+    const { a, b, ground } = this.routeLine.material.uniforms, long = a.value.distanceTo(b.value);
+    return ground.value ? Math.max(this.view.radius * 1.1, long * 0.7) : THREE.MathUtils.clamp(long * 0.55, 16, 48);
   }
 
   /** Keeps a moving thing in the middle from now on (null: stop). */
@@ -1404,6 +1464,7 @@ export class StarMap {
     const sails = !!this.routeLine && traveling;
     if (this.ship && !sails) {
       this.world.remove(this.ship.group);
+      this.hull?.root.removeFromParent();
       this.free(this.ship.group);
       this.ship.el.remove();
       this.items = this.items.filter((i) => i !== this.ship);
@@ -1416,6 +1477,7 @@ export class StarMap {
       const item = this.add(null, { pos: (v) => v.copy(group.position), kind: 'ship', label: 'Votre vaisseau', radius: 0.5, action: 'none', orbits: !!this.view.sunny });
       this.ship = Object.assign(item, { group, way });
       this.sailed = this.progress ?? 0;
+      this.dress();
       this.updateRoute();
     }
   }
@@ -1434,9 +1496,13 @@ export class StarMap {
     const { group, way } = this.ship, t = Math.min(0.995, this.sailed);
     along(u, t, group.position);
     along(u, t + 0.005, way);
+    if (u.ground.value) group.up.copy(group.position).normalize(); // belly to the ground
     group.lookAt(way);
     way.sub(group.position).normalize();
-    group.scale.setScalar(this.camera.position.distanceTo(group.position) * 0.016);
+    // A size of its own, so that zooming in shows it better, but never lost from afar.
+    const length = Math.max(this.shipView() * 0.2, this.camera.position.distanceTo(group.position) * 0.07);
+    group.scale.setScalar(length);
+    this.ship.radius = length * 0.5;
   }
 
   // MARK: Taps

@@ -10,6 +10,7 @@ import { CatalogStatus, KINDS, PlaceSearch, isFolder, routable, useCatalog } fro
 import { focus, useFocus } from './navfocus.js';
 import { FavoritesBar, SetupWizard, favoriteTools, routeReady, useWizard } from './nav.js';
 import { forgetTrip, useTrip } from './trip.js';
+import { modelFor } from './models.js';
 import { openMap, viewFor } from './starmap.js';
 import { lookOf } from './worlds.js';
 
@@ -56,6 +57,14 @@ export function StarMapView({ state, connection }) {
   useEffect(() => {
     map.current?.update({ view, selected: picked, here, dest, favorites, paused, trip, watching });
   }, [catalog, view, picked, here, dest, favorites, paused, trip?.from, trip?.to, trip?.view, trip?.phase, watching]);
+  // The ship flown, drawn on its route: loaded once there is a trip to show.
+  const vehicle = state.snapshot?.vehicle;
+  const flown = trip && vehicle ? `${vehicle.name}|${vehicle.className}` : null;
+  useEffect(() => {
+    let cancelled = false;
+    if (flown) modelFor(vehicle).then((found) => { if (!cancelled) map.current?.setShip(found); });
+    return () => { cancelled = true; };
+  }, [flown]);
   useEffect(() => map.current?.advance(trip?.progress ?? 0), [trip?.progress]);
 
   const togglePause = () => {
