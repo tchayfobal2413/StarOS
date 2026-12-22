@@ -1,14 +1,14 @@
-// Left side of the Nav page: the animated 3D Star Map (starmap.js) with its title, controls and the
-// card of the place picked. It follows the same focus as the explorer on the right (navfocus.js).
+// The Nav page: the animated 3D Star Map (starmap.js) over the whole screen, with the search field at
+// the top left, and at the bottom the card of the place picked above the favorites.
 
 import { h } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
-import { KINDS, isFolder, routable, useCatalog } from './explorer.js';
+import { CatalogStatus, KINDS, PlaceSearch, isFolder, routable, useCatalog } from './explorer.js';
 import { focus, useFocus } from './navfocus.js';
-import { favoriteTools, routeReady } from './nav.js';
+import { FavoritesBar, SetupWizard, favoriteTools, routeReady, useWizard } from './nav.js';
 import { openMap, viewFor } from './starmap.js';
 import { lookOf } from './worlds.js';
 
@@ -26,6 +26,7 @@ export function StarMapView({ state, connection }) {
   const [paused, setPaused] = useState(() => localStorage.getItem(PAUSE_KEY) === '1');
   const nav = state.nav;
   const tools = favoriteTools(connection, nav, catalog);
+  const wizard = useWizard(nav);
 
   useEffect(() => {
     map.current = openMap(container.current, {
@@ -63,39 +64,56 @@ export function StarMapView({ state, connection }) {
   const trail = viewNode ? catalog.path(viewNode.id) : [];
   const up = () => focus.open(viewNode?.parent ?? null);
   const node = picked ? catalog?.byId.get(picked) : null;
+  /** Centers the map on a place: enters a world, points at anything else. */
+  const show = (n) => {
+    const already = n.id === picked || (!selected && n.id === path);
+    if (already) map.current?.recenter(); // the view may have been moved away since
+    else if (BODIES.has(n.kind)) focus.open(n.id);
+    else focus.select(n);
+  };
 
   return html`
     <section class="viewport starmap">
       <div class="canvas" ref=${container}></div>
-      <div class="sm-top">
-        ${viewNode && html`<button class="sm-btn" aria-label="Dézoomer" onClick=${up}>‹</button>`}
-        <div class="sm-title">
-          <small>${viewNode ? trail.slice(0, -1).map((n) => n.name).join(' › ') || 'Univers' : 'Star Map'}</small>
-          <b>${viewNode ? viewNode.name : 'Univers connu'}</b>
-          ${about && html`<p>${about}</p>`}
-        </div>
-      </div>
-      <div class="sm-tools">
-        <button class="sm-btn" aria-label=${paused ? 'Relancer les orbites' : 'Figer les orbites'} onClick=${togglePause}>${paused ? '▶' : '❚❚'}</button>
-        <button class="sm-btn" aria-label="Recentrer" onClick=${() => map.current?.recenter()}>⌖</button>
-      </div>
       ${!catalog && html`
         <div class="empty">
           <${Icon} name="planet" className="big" /><br />
-          ${state.catalog?.state === 'loading' ? 'Téléchargement de la Star Map…' : 'Star Map indisponible : le relais n’a pas pu télécharger le catalogue UEX.'}
+          ${state.catalog?.state === 'loading' ? 'Téléchargement de la Star Map…' : 'Star Map indisponible : le relais n’a pas pu télécharger le catalogue UEX. Vérifie que le PC a accès à internet, puis actualise (en haut à droite).'}
         </div>`}
-      ${node ? html`<${PlaceCard} catalog=${catalog} node=${node} tools=${tools} canRoute=${routeReady(nav)}
-                          here=${node.id === here} dest=${node.id === dest} />`
-        : catalog && html`
-          <p class="sm-hint">
-            ${!viewNode ? 'Touche un système pour y entrer' : viewNode.kind === 'system' ? 'Touche une planète pour zoomer, une station pour la choisir' : 'Touche un lieu pour le choisir'}
-            <span>Positions schématiques · données UEX</span>
-          </p>`}
+      <div class="sm-top">
+        <${PlaceSearch} catalog=${catalog} tools=${tools} canRoute=${routeReady(nav)} onShow=${show} />
+        <div class="sm-place">
+          ${viewNode && html`<button class="sm-btn" aria-label="Dézoomer" onClick=${up}>‹</button>`}
+          <div class="sm-title">
+            <small>${viewNode ? trail.slice(0, -1).map((n) => n.name).join(' › ') || 'Univers' : 'Star Map'}</small>
+            <b>${viewNode ? viewNode.name : 'Univers connu'}</b>
+            ${about && html`<p>${about}</p>`}
+          </div>
+        </div>
+      </div>
+      <div class="sm-tools">
+        <${CatalogStatus} catalog=${catalog} status=${state.catalog} onRefresh=${() => connection.request('catalogRefresh', {})} />
+        <button class="sm-btn" aria-label=${paused ? 'Relancer les orbites' : 'Figer les orbites'} onClick=${togglePause}>${paused ? '▶' : '❚❚'}</button>
+        <button class="sm-btn" aria-label="Recentrer" onClick=${() => map.current?.recenter()}>⌖</button>
+      </div>
+      <div class="sm-bottom">
+        <div class="sm-above">
+          ${node && html`<${PlaceCard} catalog=${catalog} node=${node} tools=${tools} nav=${nav} here=${node.id === here} dest=${node.id === dest} />`}
+          <div class="sm-notes">
+            ${nav?.running && html`<p class="sm-note running">Macro en cours : ne touche ni la souris ni le clavier du PC.</p>`}
+            ${nav?.driver === 'unavailable' && html`<p class="sm-note">Tracer une route demande que le relais tourne sur le PC Windows du jeu.</p>`}
+            ${destination && html`<p class="sm-note dest">Destination quantum <b>${destination}</b></p>`}
+            ${wizard.missing && html`<button class="sm-note setup" onClick=${wizard.show}>Navigation à configurer <b>Configurer ›</b></button>`}
+          </div>
+        </div>
+        ${nav && html`<${FavoritesBar} nav=${nav} connection=${connection} tools=${tools} current=${destination} onShow=${show} />`}
+      </div>
+      ${wizard.open && nav && html`<${SetupWizard} nav=${nav} connection=${connection} onClose=${wizard.close} />`}
     </section>`;
 }
 
 /** The place picked: where it is, and what can be done with it. */
-function PlaceCard({ catalog, node, tools, canRoute, here, dest }) {
+function PlaceCard({ catalog, node, tools, nav, here, dest }) {
   const kind = KINDS[node.kind] ?? KINDS.poi;
   const where = catalog.path(node.id).slice(0, -1).reverse().map((n) => n.name).join(' · ');
   const favorite = tools.isFavorite(node);
@@ -118,7 +136,7 @@ function PlaceCard({ catalog, node, tools, canRoute, here, dest }) {
         </div>`}
       <div class="sm-card-actions">
         ${routable(node) && html`
-          <button class="mode on" disabled=${!canRoute} onClick=${() => tools.goPlace(node)}>
+          <button class="mode on" disabled=${!routeReady(nav)} onClick=${() => tools.goPlace(node)}>
             <${Icon} name="route" /> Tracer la route
           </button>`}
         ${folder && html`<button class="mode" onClick=${() => focus.open(node.id)}>Ouvrir · ${catalog.below.get(node.id)}</button>`}
@@ -126,6 +144,5 @@ function PlaceCard({ catalog, node, tools, canRoute, here, dest }) {
           <${Icon} name=${favorite ? 'star-on' : 'star'} /> ${favorite ? 'Favori' : 'Ajouter'}
         </button>
       </div>
-      ${routable(node) && !canRoute && html`<p class="muted small">La route se trace depuis le PC Windows une fois la macro configurée (page Nav).</p>`}
     </div>`;
 }

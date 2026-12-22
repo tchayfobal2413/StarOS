@@ -12,7 +12,7 @@ import { ShipScene } from './scene.js';
 import { modelFor } from './models.js';
 import { Icon } from './icons.js';
 import { CharacterViewport, CharacterContext, CharacterDeck } from './character.js';
-import { NavPage, viewReset } from './nav.js';
+import { viewReset } from './nav.js';
 import { StarMapView } from './mapview.js';
 import { HathorView, HathorPanel, HathorButton, HathorAlert, useHathorAlert } from './hathor.js';
 import { PowerView, PowerContext, PowerDeck, PowerShipSetup } from './power.js';
@@ -88,10 +88,7 @@ function App() {
       <//>`
     : onFoot ? html`<${CharacterContext} key="foot" state=${state} onTrigger=${trigger} />`
     : page === 'power' ? html`<${PowerContext} key="power" connection=${connection} power=${state.power} nav=${state.nav} />`
-    : page === 'nav' ? html`
-      <${Context} key="nav">
-        <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />
-      <//>`
+    : page === 'nav' ? null // the map takes the whole width
     : html`<${ShipContext} key="ship" state=${state} vehicle=${vehicle} onPower=${() => choose('power')} />`;
   return html`
     <div class="app">

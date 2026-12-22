@@ -1,6 +1,6 @@
 // Animated 3D Star Map of the Nav page, drawn from the UEX catalog (see explorer.js).
 //
-// Four levels, the one shown follows the explorer's folder: the universe (systems and jump lanes),
+// Four levels, the one shown follows the folder open (navfocus.js): the universe (systems and jump lanes),
 // a system (its star, planets on their orbits, stations at the Lagrange points, jump points), a planet
 // (its moons, orbital stations, and places on the ground) and a moon. Tap a planet to fly into it.
 //
@@ -16,6 +16,8 @@ import { Painter, globe, halo, hash, key, lookOf, lump, random, ringMesh, rocks,
 
 // MARK: - Small tools
 
+/** The favorites cover the bottom of the map: its center sits this many pixels higher. */
+const LIFT = 36;
 /** Ways to move: 'io' starts and stops gently; 'in' then 'out' join two moves without a stop between them. */
 const EASE = {
   io: (t) => t * t * t * (t * (t * 6 - 15) + 10),
@@ -489,7 +491,7 @@ export class StarMap {
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.camera.setViewOffset(w, h, 0, LIFT, w, h); // also updates the projection
     this.size = { w, h };
     this.screen.value.set(w, h);
     this.controls.update();

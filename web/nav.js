@@ -1,6 +1,6 @@
-// Nav page: destination shortcuts. One tap asks the bridge to plot the route in the game's Star Map
-// (see bridge/src/nav.rs: it replays the player's inputs, as set up in the wizard below). The list
-// is kept on the PC, so every device sees the same one.
+// Routes and favorites: one tap asks the bridge to plot the route in the game's Star Map (see
+// bridge/src/nav.rs: it replays the player's inputs, as set up in the wizard below). The favorites
+// are kept on the PC, so every device sees the same ones. The Nav page itself is mapview.js.
 
 import { h, render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -8,9 +8,7 @@ import htm from 'htm';
 
 import { Icon } from './icons.js';
 import { viewResetAction } from './actions.js';
-import { Explorer, KINDS, compact, isFolder, useCatalog } from './explorer.js';
-import { focus, useFocus } from './navfocus.js';
-
+import { KINDS, compact, isFolder, routable } from './explorer.js';
 import { keyLabel } from './keys.js';
 const html = htm.bind(h);
 
@@ -30,7 +28,6 @@ function isCurrent(destination, current) {
   return c === name || c.includes(query) || name.includes(c);
 }
 
-/** The macro can plot a route now: on the PC, set up, and not already busy. */
 /**
  * What the view reset button does, or null to hide it: the game's action if it has one, else the
  * bridge presses the shortcut on the PC (F4 + numpad * by default, set in the macro settings).
@@ -42,6 +39,7 @@ export function viewReset(connection, nav, actions) {
   return null;
 }
 
+/** The macro can plot a route now: on the PC, set up, and not already busy. */
 export const routeReady = (nav) => !!nav && nav.driver !== 'unavailable' && POINTS.every((id) => nav.calibrated[id]) && !nav.running;
 
 /** Favorites (kept on the PC) seen from the catalog: is a place starred, star it, plot a route to it. */
@@ -58,88 +56,62 @@ export function favoriteTools(connection, nav, catalog) {
     connection.request('navSave', { destinations: list }, added ? `${node.name} ajouté aux favoris` : `${node.name} retiré des favoris`);
   };
   const goPlace = (node) => connection.request('navGoPlace', { node: node.id }, `Route vers ${node.name} envoyée`);
-  return { favorites, isFavorite, toggleFavorite, goPlace };
+  /** The place of the catalog a favorite stands for; one typed by hand is looked up by its name. */
+  const placeOf = (d) => (catalog ? catalog.byId.get(d.node) ?? catalog.find(d.name) ?? catalog.find(d.query) : null);
+  return { favorites, isFavorite, toggleFavorite, goPlace, placeOf };
 }
 
-function remember(key) {
-  try { localStorage.setItem(key, '1'); } catch { /* private browsing */ }
-}
-
-export function NavPage({ connection, nav, vehicle, catalogStatus }) {
-  const [draft, setDraft] = useState(null);
-  const [wizard, setWizard] = useState(false);
-  const { path, selected } = useFocus();
-  const catalog = useCatalog(catalogStatus);
-  const usable = nav?.driver !== 'unavailable';
-  const calibrated = !!nav && POINTS.every((id) => nav.calibrated[id]);
-
-  // First visit with an unconfigured macro: open the wizard once on this device.
+/** The setup wizard, opened once by itself on a device where the macro was never set up. */
+export function useWizard(nav) {
+  const [open, setOpen] = useState(false);
+  const missing = !!nav && nav.driver !== 'unavailable' && !POINTS.every((id) => nav.calibrated[id]);
   useEffect(() => {
-    if (nav && usable && !calibrated && !localStorage.getItem(SETUP_SEEN)) setWizard(true);
+    if (missing && !localStorage.getItem(SETUP_SEEN)) setOpen(true);
   }, [!!nav]);
-
-  if (!nav) {
-    return html`<section class="panel"><h2>Favoris</h2><p class="muted">Connexion au relais…</p></section>`;
-  }
-  const current = vehicle?.quantum?.destination ?? null;
-  const canRoute = usable && calibrated && !nav.running;
-  const go = (d) => connection.request('navGo', { destination: d.id }, `Route vers ${d.name} envoyée`);
-  const closeWizard = () => {
-    remember(SETUP_SEEN);
-    setWizard(false);
+  const close = () => {
+    try { localStorage.setItem(SETUP_SEEN, '1'); } catch { /* private browsing */ }
+    setOpen(false);
   };
+  return { open, missing, show: () => setOpen(true), close };
+}
 
-  const { favorites, isFavorite, toggleFavorite, goPlace } = favoriteTools(connection, nav, catalog);
-  const openFolder = (d) => {
-    focus.open(d.node);
-    document.getElementById('explorer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+/** Favorites across the bottom of the map: one tap plots the route and shows the place. */
+export function FavoritesBar({ nav, connection, tools, current, onShow }) {
+  const canRoute = routeReady(nav);
+  const press = (d) => {
+    const node = tools.placeOf(d);
+    if (node) onShow(node);
+    if (!canRoute) return;
+    // A starred planet or moon is a place too; a whole system can't be a route.
+    if (!d.folder) connection.request('navGo', { destination: d.id }, `Route vers ${d.name} envoyée`);
+    else if (node && routable(node)) tools.goPlace(node);
   };
-  /** Where a favorite from the catalog sits, e.g. "Hurston · Stanton". */
-  const where = (d) => {
-    if (!catalog || !d.node || !catalog.byId.has(d.node)) return null;
-    return catalog.path(d.node).slice(0, -1).reverse().slice(0, 2).map((n) => n.name).join(' · ') || null;
-  };
-
+  if (!tools.favorites.length) return html`<p class="fav-empty">Aucun favori : touche l'étoile d'un lieu pour l'ajouter ici.</p>`;
   return html`
-    ${draft
-      ? html`<${Editor} draft=${draft} setDraft=${setDraft} connection=${connection} />`
-      : html`
-        <section class="panel">
-          <h2>Favoris</h2>
-          ${!usable && html`<p class="warning">La macro ne fonctionne que si le relais tourne sur le PC Windows du jeu.</p>`}
-          ${usable && !calibrated && html`
-            <div class="setup-cta">
-              <p>La navigation n'est pas encore configurée : 2 étapes, une minute.</p>
-              <button class="mode on primary-glow" onClick=${() => setWizard(true)}>Configurer</button>
-            </div>`}
-          ${nav.running && html`<p class="hint running">Macro en cours : ne touche ni la souris ni le clavier du PC.</p>`}
-          ${current && html`<div class="row"><span>Destination quantum</span><b class="purple">${current}</b></div>`}
-          ${favorites.length === 0
-            ? html`<p class="muted">Aucun favori. Touche l'étoile d'un lieu dans la Star Map ci-dessous pour l'ajouter ici.</p>`
-            : html`
-              <div class="grid dest-grid">
-                ${favorites.map((d) => d.folder ? html`
-                  <button key=${d.id} class="system dest folder" onClick=${() => openFolder(d)}>
-                    <${Icon} name=${KINDS[catalog?.byId.get(d.node)?.kind]?.icon ?? 'planet'} />
-                    <span>${d.name}<small>Dossier${where(d) ? ` · ${where(d)}` : ''}</small></span>
-                  </button>` : html`
-                  <button key=${d.id} class="system dest ${isCurrent(d, current) ? 'on' : ''}"
-                          disabled=${!canRoute} onClick=${() => go(d)}>
-                    <${Icon} name="pin" /><span>${d.name}${where(d) && html`<small>${where(d)}</small>`}</span>
-                  </button>`)}
-              </div>`}
-          ${favorites.length > 0 && html`
-            <button class="mode wide" disabled=${nav.running}
-                    onClick=${() => setDraft(favorites.map((d) => ({ ...d })))}>
-              <${Icon} name="edit" /> Modifier les favoris
-            </button>`}
-        </section>`}
-    ${!draft && html`
-      <${Explorer} catalog=${catalog} status=${catalogStatus} path=${path} setPath=${focus.open}
-        selected=${selected} onSelect=${focus.select}
-        isFavorite=${isFavorite} onStar=${toggleFavorite} onRoute=${goPlace} canRoute=${canRoute}
-        onRefresh=${() => connection.request('catalogRefresh', {})} />`}
-    ${wizard && html`<${SetupWizard} nav=${nav} connection=${connection} onClose=${closeWizard} />`}`;
+    <div class="fav-bar" role="list" aria-label="Favoris">
+      ${tools.favorites.map((d) => {
+        const node = tools.placeOf(d);
+        return html`
+          <button key=${d.id} role="listitem" class="fav-tile ${isCurrent(d, current) ? 'on' : ''}" disabled=${!node && !canRoute} onClick=${() => press(d)}>
+            <${Icon} name=${KINDS[node?.kind]?.icon ?? 'pin'} /><span>${d.name}</span>
+          </button>`;
+      })}
+    </div>`;
+}
+
+/** Settings: the list of favorites, edited as a whole then saved. */
+export function FavoritesSettings({ nav, connection }) {
+  const [draft, setDraft] = useState(null);
+  if (draft) return html`<${Editor} draft=${draft} setDraft=${setDraft} connection=${connection} />`;
+  const count = nav.destinations.length;
+  return html`
+    <section class="panel">
+      <h2>Favoris de la Star Map</h2>
+      <p class="muted small">Pour ajouter ou retirer un lieu, touche son étoile sur la carte. Ici, tu peux renommer les favoris et changer leur ordre en bas de la page Nav.</p>
+      <button class="mode wide" disabled=${nav.running} onClick=${() => setDraft(nav.destinations.map((d) => ({ ...d })))}>
+        <${Icon} name="edit" /> Modifier les favoris (${count})
+      </button>
+    </section>`;
 }
 
 /** Add, rename, reorder and delete destinations; saved on the PC. */

@@ -6,7 +6,7 @@ import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
-import { SPEEDS, POINTS, SetupWizard } from './nav.js';
+import { SPEEDS, POINTS, FavoritesSettings, SetupWizard } from './nav.js';
 import { POWER_SYSTEMS, MODELS, ShipLayout, Stepper, savePower } from './power.js';
 import { KeyField } from './keys.js';
 import { DECK_NAMES, arrange } from './tiles.js';
@@ -40,6 +40,7 @@ export function SettingsPage({ connection, state }) {
 
   return html`
     <${TileSettings} connection=${connection} layout=${state.layout} />
+    <${FavoritesSettings} nav=${nav} connection=${connection} />
 
     <section class="panel">
       <h2>Raccourcis clavier du jeu</h2>
