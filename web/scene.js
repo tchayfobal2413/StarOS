@@ -100,8 +100,8 @@ export class ShipScene {
     this.build();
 
     // Animated parts move toward these targets each frame.
-    this.target = { ramp: 0, gear: 0 };
-    this.state = { ramp: 0, gear: 0 };
+    this.target = { ramp: 0, gear: 0, vtol: 0 };
+    this.state = { ramp: 0, gear: 0, vtol: 0 };
 
     this.resize = this.resize.bind(this);
     this.observer = watch(container, this.resize);
@@ -117,6 +117,7 @@ export class ShipScene {
    *   (a list of these moves several parts, each its own way: gear legs and folding wings),
    *   or {clip: 'name'} plays an animation of the file; clips named like ramp/door or gear/landing
    *   are used on their own.
+   * - vtol: the same, for engines that tilt; they follow the ship's VTOL state only, never the gear.
    * Throws if the file can't be loaded.
    */
   async useModel(url, options = {}) {
@@ -187,6 +188,7 @@ export class ShipScene {
     const ease = (from, to, rate) => from + (to - from) * rate;
     this.state.ramp = ease(this.state.ramp, this.target.ramp, 0.06);
     this.state.gear = ease(this.state.gear, this.target.gear, 0.08);
+    this.state.vtol = ease(this.state.vtol, this.target.vtol, 0.05);
     this.rampHinge.rotation.x = -1.75 * this.state.ramp;
     if (this.model) this.model.animate(this.state);
     for (const leg of this.gear) {
@@ -237,6 +239,7 @@ export class ShipScene {
     this.rampEdge.color.copy(locked == null ? COLORS.dim : locked ? COLORS.locked : COLORS.unlocked);
 
     this.target.gear = vehicle.gear === 'deployed' || vehicle.gear === 'deploying' ? 1 : 0;
+    this.target.vtol = vehicle.vtol === 'deployed' || vehicle.vtol === 'deploying' ? 1 : 0;
 
     this.spot.visible = !!vehicle.lightsOn;
     for (const m of this.beacons) m.color.copy(vehicle.lightsOn ? COLORS.beacon : COLORS.dim);
@@ -429,6 +432,7 @@ export class LoadedModel {
     this.glowColor = this.glows.map((m) => m.color.clone());
     this.ramp = part(options.ramp, /ramp|door|hatch|rampe|porte/i);
     this.gear = part(options.gear, /gear|landing|train/i);
+    this.vtol = part(options.vtol, /vtol/i);
     this.turn = new THREE.Quaternion();
   }
 
@@ -442,7 +446,7 @@ export class LoadedModel {
 
   animate(state) {
     let changed = false;
-    for (const [moving, value] of [[this.ramp, state.ramp], [this.gear, state.gear]]) {
+    for (const [moving, value] of [[this.ramp, state.ramp], [this.gear, state.gear], [this.vtol, state.vtol]]) {
       if (!moving) continue;
       if (moving.action) {
         moving.action.time = value * moving.clip.duration;

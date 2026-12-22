@@ -10,7 +10,7 @@
 //   angle, so the platform stays level all the way down.
 // - "Gear_*": landing legs, folded = as stored; turning +90° about X deploys them. The rear legs are
 //   carried by the lower nacelles.
-// - "Nacelle*" (the four main engines, in an X in flight) turn 60° about Z to lie flat for landing, and
+// - "Nacelle*" (the four main engines, in an X in flight) turn 60° about Z to lie flat for VTOL, and
 //   "EnginePod*" (the four side engines) turn −90° about X to stand upright.
 // - "MiningArm*" / "MiningHead*": the three mining lasers (belly, port, starboard).
 // Materials named "EngineGlow" light up with engine power.
@@ -1045,7 +1045,7 @@ export function buildMole(THREE) {
     enginePod(`EnginePod${n}B`, s, [10.2, 0.3, -15.05], 3.2, -1, 1.08, M.podD, -19.35);
   }
 
-  // MARK: Main nacelles, built lying flat (landed), turned into an X for flight
+  // MARK: Main nacelles, built lying flat (VTOL), turned into an X for flight
   const nacelle = (t, s) => {
     const node = group(`Nacelle${t > 0 ? 'Top' : 'Bottom'}${s > 0 ? 'R' : 'L'}`, 7.43 * s, 0.3 + 2.47 * t, 0);
     node.rotation.z = 60 * RAD * s * t;
