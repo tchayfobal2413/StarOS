@@ -25,7 +25,9 @@ export function StarMapView({ state, connection }) {
   const catalog = useCatalog(state.catalog);
   const latest = useRef(catalog);
   latest.current = catalog;
-  const { path, selected, trip: watching } = useFocus();
+  const at = useFocus();
+  const { path, selected, trip: watching } = at;
+  const [pick, setPick] = useState(null); // the favorite tapped: { id, at }, at: what the map showed then
   const trip = useTrip();
   const [paused, setPaused] = useState(() => localStorage.getItem(PAUSE_KEY) === '1');
   const nav = state.nav;
@@ -78,11 +80,29 @@ export function StarMapView({ state, connection }) {
   const up = () => focus.open(viewNode?.parent ?? null);
   // Inside a planet or a moon with nothing picked, the card is about that world: a route can go there too.
   const node = picked ? catalog?.byId.get(picked) : !watching && viewNode && viewNode.kind !== 'system' ? viewNode : null;
+  // The favorite tapped stays chosen while its card is up: the card of its place, or one of its own when the
+  // catalog doesn't know the place (until the map shows something else).
+  const picking = pick && tools.favorites.find((d) => d.id === pick.id);
+  const place = picking ? tools.placeOf(picking) : null;
+  const chosen = picking && (place ? place.id === node?.id : pick.at === at) ? picking : null;
   const show = (n) => {
     const already = n.id === picked || (!selected && n.id === path);
     if (already && !watching) map.current?.recenter(); // the view may have been moved away since
     else focus.show(n);
   };
+  const pickFavorite = (d, n) => {
+    if (n) show(n);
+    else focus.select(null);
+    setPick({ id: d.id, at: focus.get() });
+  };
+  /** The card's button: a route is only sent from here, never by picking a place. */
+  const route = () => {
+    if (wizard.missing) { wizard.show(); return; }
+    if (chosen) tools.goFavorite(chosen);
+    else tools.goPlace(node);
+    if (chosen && !place) setPick(null);
+  };
+  const canRoute = !!nav && nav.driver !== 'unavailable' && !nav.running;
 
   return html`
     <section class="viewport starmap">
@@ -110,7 +130,8 @@ export function StarMapView({ state, connection }) {
       </div>
       <div class="sm-bottom">
         <div class="sm-above">
-          ${node && html`<${PlaceCard} catalog=${catalog} node=${node} tools=${tools} nav=${nav} here=${node.id === here} dest=${node.id === dest} world=${!picked} />`}
+          ${chosen && !place ? html`<${FavoriteCard} favorite=${chosen} canRoute=${canRoute} onRoute=${route} onClose=${() => setPick(null)} />`
+            : node && html`<${PlaceCard} catalog=${catalog} node=${node} tools=${tools} canRoute=${canRoute} onRoute=${route} here=${node.id === here} dest=${node.id === dest} world=${!picked} />`}
           <div class="sm-notes">
             ${nav?.running && html`<p class="sm-note running">Macro en cours : ne touche ni la souris ni le clavier du PC.</p>`}
             ${nav?.driver === 'unavailable' && html`<p class="sm-note">Tracer une route demande que le relais tourne sur le PC Windows du jeu.</p>`}
@@ -125,14 +146,14 @@ export function StarMapView({ state, connection }) {
             ${wizard.missing && html`<button class="sm-note setup" onClick=${wizard.show}>Navigation à configurer <b>Configurer ›</b></button>`}
           </div>
         </div>
-        ${nav && html`<${FavoritesBar} nav=${nav} connection=${connection} tools=${tools} current=${destination} onShow=${show} />`}
+        ${nav && html`<${FavoritesBar} tools=${tools} current=${destination} chosen=${chosen?.id} onPick=${pickFavorite} />`}
       </div>
       ${wizard.open && nav && html`<${SetupWizard} nav=${nav} connection=${connection} onClose=${wizard.close} />`}
     </section>`;
 }
 
 /** The place picked: where it is, and what can be done with it. */
-function PlaceCard({ catalog, node, tools, nav, here, dest, world }) {
+function PlaceCard({ catalog, node, tools, canRoute, onRoute, here, dest, world }) {
   const kind = KINDS[node.kind] ?? KINDS.poi;
   const where = catalog.path(node.id).slice(0, -1).reverse().map((n) => n.name).join(' · ');
   const favorite = tools.isFavorite(node);
@@ -155,13 +176,31 @@ function PlaceCard({ catalog, node, tools, nav, here, dest, world }) {
         </div>`}
       <div class="sm-card-actions">
         ${routable(node) && html`
-          <button class="mode on" disabled=${!routeReady(nav)} onClick=${() => tools.goPlace(node)}>
+          <button class="mode on" disabled=${!canRoute} onClick=${onRoute}>
             <${Icon} name="route" /> Tracer la route
           </button>`}
         ${folder && !world && html`<button class="mode" onClick=${() => focus.open(node.id)}>Ouvrir · ${catalog.below.get(node.id)}</button>`}
         <button class="mode star ${favorite ? 'on-star' : ''}" aria-pressed=${favorite} onClick=${() => tools.toggleFavorite(node)}>
           <${Icon} name=${favorite ? 'star-on' : 'star'} /> ${favorite ? 'Favori' : 'Ajouter'}
         </button>
+      </div>
+    </div>`;
+}
+
+/** A favorite the catalog doesn't know: typed by hand, or no catalog yet. */
+function FavoriteCard({ favorite, canRoute, onRoute, onClose }) {
+  return html`
+    <div class="sm-card">
+      <div class="sm-card-head">
+        <${Icon} name="pin" />
+        <div>
+          <b>${favorite.name}</b>
+          <small>${favorite.query ? `Recherche dans la Star Map : ${favorite.query}` : 'Lieu absent du catalogue : pas de position sur la carte'}</small>
+        </div>
+        <button class="close" aria-label="Fermer" onClick=${onClose}>✕</button>
+      </div>
+      <div class="sm-card-actions">
+        <button class="mode on" disabled=${!canRoute} onClick=${onRoute}><${Icon} name="route" /> Tracer la route</button>
       </div>
     </div>`;
 }

@@ -1,4 +1,4 @@
-// Routes and favorites: one tap asks the bridge to plot the route in the game's Star Map (see
+// Routes and favorites: « Tracer la route » asks the bridge to plot the route in the game's Star Map (see
 // bridge/src/nav.rs: it replays the player's inputs, as set up in the wizard below). The favorites
 // are kept on the PC, so every device sees the same ones. The Nav page itself is mapview.js.
 
@@ -8,7 +8,7 @@ import htm from 'htm';
 
 import { Icon } from './icons.js';
 import { viewResetAction } from './actions.js';
-import { KINDS, compact, isFolder, routable } from './explorer.js';
+import { KINDS, compact, isFolder } from './explorer.js';
 import { plotted } from './trip.js';
 import { keyLabel } from './keys.js';
 const html = htm.bind(h);
@@ -58,9 +58,15 @@ export function favoriteTools(connection, nav, catalog) {
   };
   /** Plots the route in the game, and shows the trip on the map. */
   const goPlace = (node) => plotted(node, connection.request('navGoPlace', { node: node.id }, `Route vers ${node.name} envoyée`));
+  /** The same for a favorite: the text typed in the game is its own, which the player may have changed. */
+  const goFavorite = (d) => {
+    const node = placeOf(d);
+    if (d.folder && node) return goPlace(node);
+    return plotted(node, connection.request('navGo', { destination: d.id }, `Route vers ${d.name} envoyée`));
+  };
   /** The place of the catalog a favorite stands for; one typed by hand is looked up by its name. */
   const placeOf = (d) => (catalog ? catalog.byId.get(d.node) ?? catalog.find(d.name) ?? catalog.find(d.query) : null);
-  return { favorites, isFavorite, toggleFavorite, goPlace, placeOf };
+  return { favorites, isFavorite, toggleFavorite, goPlace, goFavorite, placeOf };
 }
 
 /** The setup wizard, opened once by itself on a device where the macro was never set up. */
@@ -77,24 +83,16 @@ export function useWizard(nav) {
   return { open, missing, show: () => setOpen(true), close };
 }
 
-/** Favorites across the bottom of the map: one tap plots the route and shows the trip. */
-export function FavoritesBar({ nav, connection, tools, current, onShow }) {
-  const canRoute = routeReady(nav);
-  const press = (d) => {
-    const node = tools.placeOf(d);
-    // A starred planet or moon is a place too; a whole system can't be a route.
-    if (!canRoute || (node && !routable(node))) {
-      if (node) onShow(node);
-    } else if (d.folder) tools.goPlace(node);
-    else plotted(node, connection.request('navGo', { destination: d.id }, `Route vers ${d.name} envoyée`));
-  };
+/** Favorites across the bottom of the map: a tap shows the place and its card, nothing is sent to the PC. */
+export function FavoritesBar({ tools, current, chosen, onPick }) {
   if (!tools.favorites.length) return html`<p class="fav-empty">Aucun favori : touche l'étoile d'un lieu pour l'ajouter ici.</p>`;
   return html`
     <div class="fav-bar" role="list" aria-label="Favoris">
       ${tools.favorites.map((d) => {
         const node = tools.placeOf(d);
         return html`
-          <button key=${d.id} role="listitem" class="fav-tile ${isCurrent(d, current) ? 'on' : ''}" disabled=${!node && (d.folder || !canRoute)} onClick=${() => press(d)}>
+          <button key=${d.id} role="listitem" class="fav-tile ${isCurrent(d, current) ? 'on' : ''} ${d.id === chosen ? 'sel' : ''}"
+                  aria-pressed=${d.id === chosen} disabled=${!node && d.folder} onClick=${() => onPick(d, node)}>
             <${Icon} name=${KINDS[node?.kind]?.icon ?? 'pin'} /><span>${d.name}</span>
           </button>`;
       })}
