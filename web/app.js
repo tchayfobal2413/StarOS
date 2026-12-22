@@ -247,7 +247,7 @@ function ShipDeck({ vehicle: v, actions, layout, nav, onViewReset }) {
     lights: html`<${Tile} key="lights" label=${lights ? 'Lumières allumées' : 'Lumières éteintes'} value=${lights ? 'Éteindre' : 'Allumer'} on=${!!lights}
       enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />`,
   };
-  return html`<${ArrangedDeck} deck="ship" layout=${layout} tiles=${tiles} shortcuts=${nav?.shortcuts} />`;
+  return html`<${ArrangedDeck} deck="ship" layout=${layout} tiles=${tiles} shortcuts=${nav?.shortcuts} connection=${connection} />`;
 }
 
 function CodeScreen() {

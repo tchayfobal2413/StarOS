@@ -29,7 +29,7 @@
 //!   {"type":"powerLower","id":n,"system":...}, {"type":"powerShip","id":n,"ship":"<class name>","name":"...",
 //!   "max":[w,t,s],"model":"triangle"|"independent"}, {"type":"powerShipForget","id":n,"ship":"..."};
 //!   each answered by a result. The estimated levels come as {"type":"power","data":...}.
-//!   Tiles shown (see layout.rs): {"type":"layoutSave","id":n,"layout":{"ship"|"foot"|"power":[{"id":"gear","shown":bool}]}}
+//!   Tiles shown (see layout.rs): {"type":"layoutSave","id":n,"layout":{"ship"|"foot"|"power":[{"id":"gear","shown":bool,"size"?:"small"|"wide"|"large"}]}}
 //!   (the decks given replace the saved ones; an empty list is the default again), answered by a result;
 //!   the saved tiles come as {"type":"layout","data":{...}}.
 //! - server → app: {"type":"app","data":{"version":"0.2.28","update":"0.2.29"|null}} at connection

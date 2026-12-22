@@ -10,7 +10,7 @@ import { SPEEDS, POINTS, FavoritesSettings, SetupWizard } from './nav.js';
 import { POWER_SYSTEMS, MODELS, ShipLayout, Stepper, savePower } from './power.js';
 import { KeyField, keyLabel } from './keys.js';
 import { ShortcutEditor, ShortcutList } from './shortcuts.js';
-import { DECK_NAMES, SHORTCUT_DECKS, arrange } from './tiles.js';
+import { DECK_NAMES, SHORTCUT_DECKS, SIZES, arrange, arrangement, stored } from './tiles.js';
 import { autoNav } from './trip.js';
 
 const html = htm.bind(h);
@@ -176,7 +176,7 @@ function TileSettings({ connection, state: { layout, nav } }) {
   const tiles = arrange(deck, layout, nav.shortcuts);
   const canAdd = SHORTCUT_DECKS.some(([id]) => id === deck);
   const save = (list) => connection.request('layoutSave',
-    { layout: { [deck]: list.map(({ id, shown }) => ({ id, shown })) } }, 'Tuiles enregistrées');
+    { layout: { [deck]: list.map(stored) } }, 'Tuiles enregistrées');
   const move = (i, by) => {
     const list = [...tiles];
     [list[i], list[i + by]] = [list[i + by], list[i]];
@@ -184,15 +184,20 @@ function TileSettings({ connection, state: { layout, nav } }) {
   };
   const toggle = (i) => save(tiles.map((t, j) => (j === i ? { ...t, shown: !t.shown } : t)));
   const visible = tiles.filter((t) => t.shown);
-  const columns = Math.ceil(visible.length / Math.ceil(visible.length / 6)); // as in ArrangedDeck
+  // Auto, then the sizes, one after the other.
+  const resize = (i) => {
+    const sizes = [undefined, ...SIZES.map(([id]) => id)];
+    save(tiles.map((t, j) => (j === i ? { ...t, size: sizes[(sizes.indexOf(t.size) + 1) % sizes.length] } : t)));
+  };
+  const plan = arrangement(visible); // as on the page, in landscape
   return html`
-    <p class="set-intro">Choisis les tuiles du bas de l'écran et leur ordre. Le réglage est gardé sur le PC, le même pour tous tes iPad et tous tes vaisseaux.</p>
+    <p class="set-intro">Choisis les tuiles du bas de l'écran et leur ordre.${canAdd && " Sur la page, reste appuyé sur une tuile : elles se mettent à flotter, glisse-les pour les déplacer ou touche-en une pour changer sa taille."} Le réglage est gardé sur le PC, le même pour tous tes iPad et tous tes vaisseaux.</p>
     <div class="segmented set-decks">
       ${DECK_NAMES.map(([id, label]) => html`
         <button class="mode ${deck === id ? 'on' : ''}" aria-pressed=${deck === id} onClick=${() => setDeck(id)}>${label}</button>`)}
     </div>
     <${Card} title="Aperçu">
-      <div class="set-preview" style=${`--cols: ${columns}`}>${visible.map((t) => html`<span key=${t.id}>${t.name}</span>`)}</div>
+      <div class="set-preview ${plan.kind}" style=${plan.style}>${visible.map((t, i) => html`<span key=${t.id} style=${plan.tile(i)}>${t.name}</span>`)}</div>
     <//>
     <${Card} title="Tuiles">
       <ol class="set-list two">
@@ -201,11 +206,12 @@ function TileSettings({ connection, state: { layout, nav } }) {
             <button class="mode" aria-label=${`Monter ${t.name}`} disabled=${i === 0} onClick=${() => move(i, -1)}>↑</button>
             <button class="mode" aria-label=${`Descendre ${t.name}`} disabled=${i === tiles.length - 1} onClick=${() => move(i, 1)}>↓</button>
             <${Switch} label=${t.name} hint=${t.keys && `Raccourci : ${keyLabel(t.keys)}`} on=${t.shown} disabled=${t.shown && visible.length === 1} onChange=${() => toggle(i)} />
+            ${canAdd && html`<button class="mode set-size" aria-label=${`Taille de ${t.name}`} disabled=${!t.shown} onClick=${() => resize(i)}>${SIZES.find(([id]) => id === t.size)?.[1] ?? 'Auto'}</button>`}
           </li>`)}
       </ol>
       ${canAdd && html`<button class="mode" onClick=${() => setAdding(true)}>Ajouter un raccourci clavier</button>`}
       <button class="mode" disabled=${!layout?.[deck]} onClick=${() => connection.request('layoutSave', { layout: { [deck]: [] } }, 'Tuiles par défaut')}>
-        Rétablir l'ordre par défaut
+        Rétablir l'ordre et les tailles par défaut
       </button>
     <//>
     ${adding && html`<${ShortcutEditor} shortcut=${{}} deck=${deck} connection=${connection} nav=${nav} layout=${layout} onClose=${() => setAdding(false)} />`}`;
