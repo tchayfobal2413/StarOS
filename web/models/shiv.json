@@ -1,0 +1,27 @@
+{
+  "ramp": {
+    "node": "Ramp",
+    "axis": "x",
+    "angle": -64
+  },
+  "gear": [
+    {
+      "nodes": [
+        "Gear_FR",
+        "Gear_FL"
+      ],
+      "axis": "x",
+      "angle": 82
+    },
+    {
+      "node": "Gear_BR",
+      "axis": "z",
+      "angle": -165
+    },
+    {
+      "node": "Gear_BL",
+      "axis": "z",
+      "angle": 165
+    }
+  ]
+}
