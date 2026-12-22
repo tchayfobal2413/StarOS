@@ -5,7 +5,7 @@
 // Units: metres. Nose toward +Z, up = +Y, port = +X (starboard = −X). About 25.9 × 15.9 × 7.05 m landed.
 // Named nodes for the app: "Ramp" (airlock door on the port side, hinged at its front edge),
 // "Gear_RF/LF" (the two halves of the single nose skid), "Gear_RB/LB" (rear skids), "Foot_*" (kept
-// level), "GearDoor_R/L" (rear bays), "Nacelle_R/L" and "Duct_R/L" (point down for landing), and
+// level), "GearDoor_R/L" (rear bays), "Nacelle_R/L" and "Duct_R/L" (point down for VTOL), and
 // "OrePod_*". Materials named "EngineGlow" light up with engine power.
 
 import { panelTexture } from '../asgard/asgard.js';
@@ -474,7 +474,7 @@ export function buildProspector(THREE) {
     for (const x of [-0.5, 0.5]) box(0.14, 0.04, 2.2, x, 1.95, 7.0, M.lamp); box(1.2, 0.02, 1.6, 0.9, -0.88, 7.6, M.plate); box(0.9, 0.03, 0.1, 1.75, -0.87, 7.7, M.yellow);
   }
 
-  // MARK: Shoulders: round steel housings, grey ducts that swing down for landing.
+  // MARK: Shoulders: round steel housings, grey ducts that swing down for VTOL.
   both((side, s) => {
     const g = flank(side), a0 = 5.28, y0 = -0.45, r = 1.42;
     shell([...steps(Math.PI / 2, -Math.PI / 2, 14).map((a) => [a0 + Math.cos(a) * r, y0 + Math.sin(a) * r]), [3.0, -1.9], [2.72, -1.6], [2.72, 0.7], [3.0, 0.97]], (z) => 3.22 - 0.35 * clamp((3.4 - z) / 0.7), () => 2.62, M.hull, { parent: g, cell: 0.7, round: 0.26, crease: 40 });
@@ -665,7 +665,7 @@ export function buildProspector(THREE) {
   cylinder(0.05, 0.06, 0, 1.86, -12.2, M.lamp, 'y', { segments: 8 });
   box(0.95, 0.3, 0.9, 0, 1.05, -11.6, M.black);
 
-  // MARK: Nacelles on their round bridges; they tip up for landing.
+  // MARK: Nacelles on their round bridges; they tip up for VTOL.
   const PIVOT = -5.57;
   both((side, s) => {
     lathe([[1.75, 3.35], [1.72, 3.75], [1.62, 3.96], [1.5, 4.02], [1.36, 4.0], [1.32, 3.9]], 0, 0.05, PIVOT, M.hull, 'x', { parent: side, segments: 48 }).scale.set(0.8, 1, 1);

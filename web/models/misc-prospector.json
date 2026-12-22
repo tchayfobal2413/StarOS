@@ -5,7 +5,9 @@
     { "nodes": ["Foot_RF", "Foot_LF"], "axis": "x", "angle": -34 },
     { "nodes": ["Gear_RB", "Gear_LB"], "axis": "x", "angle": 68 },
     { "nodes": ["Foot_RB", "Foot_LB"], "axis": "x", "angle": -68 },
-    { "nodes": ["GearDoor_R", "GearDoor_L"], "axis": "z", "angle": -95 },
+    { "nodes": ["GearDoor_R", "GearDoor_L"], "axis": "z", "angle": -95 }
+  ],
+  "vtol": [
     { "nodes": ["Nacelle_R", "Nacelle_L"], "axis": "x", "angle": -90 },
     { "nodes": ["Duct_R", "Duct_L"], "axis": "x", "angle": 90 }
   ]

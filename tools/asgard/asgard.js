@@ -4,7 +4,7 @@
 // Units: metres. Nose toward +Z, up = +Y, port = +X (starboard = −X). About 48.7 × 34.1 × 14 m.
 // Named nodes for the app: "Ramp" (hinged at its front edge, closed = as built, turning −51° about X
 // lowers it), "Gear_*" (folded = as stored; turning +90° about X deploys them) and "Engine*" (the
-// four pods, turning −90° about X points them down, as when landed). Materials named "EngineGlow"
+// four pods, turning −90° about X points them down, for VTOL). Materials named "EngineGlow"
 // light up with engine power.
 
 import { detailKit, bake, curve, rounded, smooth, clamp } from './detail.js';
@@ -812,7 +812,7 @@ export function buildAsgard(THREE) {
     cylinder(0.24, 1.2, 1.35 * s, -1.1, -0.3, M.dark, 'z', { parent: chin });
   });
 
-  // MARK: Engine pods. They turn about their mount: level in flight, upright when landed.
+  // MARK: Engine pods. They turn about their mount: level in flight, upright in VTOL.
   const pod = (name, x, y, z, k, tall, lean) => {
     const g = group(name, x, y, z);
     g.rotation.z = lean;
