@@ -562,7 +562,3 @@ export function platform(material, lamp) {
   root.add(new THREE.Mesh(b.lights, signal));
   return { root, signal };
 }
-
-export function dropNumbers() {
-  for (const t of numbers.splice(0)) t?.dispose();
-}

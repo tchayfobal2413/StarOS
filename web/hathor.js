@@ -163,6 +163,22 @@ function placesOf(s, t, steps) {
 
 const PAUSE_KEY = 'staros.hathorPaused';
 
+const USED_KEY = 'staros.hathorUsed';
+let loaded = null; // the site, kept between two visits of the page
+const load = () => import('./hathor3d.js').then(({ hathorSite }) => (loaded = hathorSite()));
+
+/** Gets the 3D site ready before it is asked for: only its code for a player who has never opened it. */
+export function useHathorPreload(hathor) {
+  const s = hathor?.state, wanted = !!s && (!!s.firedAt || s.steps.some(Boolean));
+  useEffect(() => {
+    const used = wanted || localStorage.getItem(USED_KEY);
+    // Once the first page is up.
+    const timer = setTimeout(() => (used ? load().then((site) => site.ready) : import('./hathor3d.js')).catch((e) => console.warn('Hathor 3D', e)), PRELOAD_MS);
+    return () => clearTimeout(timer);
+  }, [wanted]);
+}
+const PRELOAD_MS = 5000;
+
 /** The site in 3D. One touch on a place flies to it; it never ticks a step. */
 export function HathorView({ hathor }) {
   const s = hathor?.state;
@@ -171,18 +187,27 @@ export function HathorView({ hathor }) {
   const steps = s?.steps ?? [false, false, false, false, false];
   const host = useRef(null), site = useRef(null);
   const [failed, setFailed] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [build, setBuild] = useState(0); // goes up when the site has to be built again
   const [picked, setPicked] = useState(null);
+  const [visited, setVisited] = useState(null); // the place of the step just ticked, while the camera shows it
   const [paused, setPaused] = useState(() => localStorage.getItem(PAUSE_KEY) === '1');
   const places = placesOf(s, t, steps);
 
   useEffect(() => {
     let gone = false;
-    import('./hathor3d.js').then(({ HathorSite }) => {
-      if (!gone) site.current = new HathorSite(host.current, { select: setPicked });
-      if (!gone) push.current();
-    }).catch((e) => { console.warn('Hathor 3D', e); if (!gone) setFailed(true); });
-    return () => { gone = true; site.current?.dispose(); site.current = null; };
-  }, []);
+    try { localStorage.setItem(USED_KEY, '1'); } catch { /* private browsing */ }
+    const show = (s) => {
+      if (gone) return undefined;
+      site.current = s;
+      s.attach(host.current, { select: setPicked, visit: setVisited, lost: () => { loaded = null; setReady(false); setBuild((n) => n + 1); } });
+      push.current();
+      return s.ready.then(() => { if (!gone) setReady(true); });
+    };
+    // Already there: shown in the same frame as the page.
+    (loaded && !loaded.renderer.getContext().isContextLost() ? show(loaded) : load().then(show))?.catch((e) => { console.warn('Hathor 3D', e); if (!gone) setFailed(true); });
+    return () => { gone = true; site.current?.detach(); site.current = null; };
+  }, [build]);
 
   const push = useRef(null);
   push.current = () => site.current?.update({
@@ -195,17 +220,18 @@ export function HathorView({ hathor }) {
     try { localStorage.setItem(PAUSE_KEY, paused ? '0' : '1'); } catch { /* private browsing */ }
   };
   if (failed) return html`<${DrawnView} hathor=${hathor} />`;
-  const place = picked && places[picked];
+  const place = places[visited ?? picked];
   return html`
-    <section class="viewport hx-view hx-3d ${t && !t.done ? 'fired' : ''}">
+    <section class="viewport hx-view hx-3d ${ready || loaded?.built ? 'ready' : ''} ${t && !t.done ? 'fired' : ''}">
       <div class="hx-stage" ref=${host}></div>
+      <p class="hx-loading" aria-hidden=${ready}><i></i>Projection du site…</p>
       <${Hud} s=${s} t=${t} steps=${steps} back=${picked && (() => setPicked(null))} />
       <div class="hx-tools">
         <button class="sm-btn" aria-label=${paused ? 'Relancer le mouvement' : 'Figer le mouvement'} onClick=${togglePause}>${paused ? '▶' : '❚❚'}</button>
         <button class="sm-btn" aria-label="Recentrer" onClick=${() => site.current?.recenter()}>⌖</button>
       </div>
       ${place && html`
-        <div class="hx-place ${place.on ? 'on' : ''}" key=${picked}>
+        <div class="hx-place ${place.on ? 'on' : ''}" key=${visited ?? picked}>
           <small>${place.kind}</small><b>${place.name}</b><span>${place.text}</span>
         </div>`}
     </section>`;
