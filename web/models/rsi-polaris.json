@@ -1,10 +1,17 @@
 {
   "ramp": [
-    { "node": "Ramp", "axis": "x", "angle": 28 },
-    { "node": "SideDoorR", "axis": "z", "angle": -110 },
-    { "node": "SideDoorL", "axis": "z", "angle": 110 },
-    { "node": "HangarDoorR", "axis": "z", "angle": -195 },
-    { "node": "HangarDoorL", "axis": "z", "angle": 195 }
+    { "node": "Ramp", "axis": "x", "angle": 19.3 },
+    { "node": "SideDoorR", "axis": "z", "angle": -71.3 },
+    { "node": "SideDoorL", "axis": "z", "angle": 71.3 },
+    { "nodes": ["SideDoorMidR", "SideDoorEndL"], "axis": "z", "angle": 180 },
+    { "nodes": ["SideDoorMidL", "SideDoorEndR"], "axis": "z", "angle": -180 },
+    { "node": "HangarDoorR", "axis": "z", "angle": -188 },
+    { "node": "HangarDoorL", "axis": "z", "angle": 188 }
   ],
-  "gear": { "nodes": ["Gear_RF", "Gear_LF", "Gear_RB", "Gear_LB"], "axis": "x", "angle": 90 }
+  "gear": [
+    { "nodes": ["Gear_RF", "Gear_LF", "Gear_RB", "Gear_LB"], "axis": "x", "angle": 90 },
+    { "nodes": ["GearDoorFrontR", "GearDoorRearROut", "GearDoorRearLIn"], "axis": "z", "angle": 90 },
+    { "nodes": ["GearDoorFrontL", "GearDoorRearRIn", "GearDoorRearLOut"], "axis": "z", "angle": -90 },
+    { "nodes": ["BoomTopR", "BoomTopL", "BoomBottomR", "BoomBottomL"], "axis": "y", "angle": 39 }
+  ]
 }
