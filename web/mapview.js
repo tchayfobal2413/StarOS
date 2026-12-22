@@ -9,11 +9,14 @@ import { Icon } from './icons.js';
 import { CatalogStatus, KINDS, PlaceSearch, isFolder, routable, useCatalog } from './explorer.js';
 import { focus, useFocus } from './navfocus.js';
 import { FavoritesBar, SetupWizard, favoriteTools, routeReady, useWizard } from './nav.js';
+import { forgetTrip, useTrip } from './trip.js';
+import { modelFor } from './models.js';
 import { openMap, viewFor } from './starmap.js';
 import { lookOf } from './worlds.js';
 
 const html = htm.bind(h);
 const BODIES = new Set(['system', 'planet', 'moon']);
+const PHASES = { planned: 'Route vers', aligning: 'Alignement vers', traveling: 'En route vers' };
 const PAUSE_KEY = 'staros.mapPaused';
 
 export function StarMapView({ state, connection }) {
@@ -22,7 +25,8 @@ export function StarMapView({ state, connection }) {
   const catalog = useCatalog(state.catalog);
   const latest = useRef(catalog);
   latest.current = catalog;
-  const { path, selected } = useFocus();
+  const { path, selected, trip: watching } = useFocus();
+  const trip = useTrip();
   const [paused, setPaused] = useState(() => localStorage.getItem(PAUSE_KEY) === '1');
   const nav = state.nav;
   const tools = favoriteTools(connection, nav, catalog);
@@ -51,8 +55,17 @@ export function StarMapView({ state, connection }) {
 
   useEffect(() => map.current?.setCatalog(catalog), [catalog]);
   useEffect(() => {
-    map.current?.update({ view, selected: picked, here, dest, favorites, paused });
-  }, [catalog, view, picked, here, dest, favorites, paused]);
+    map.current?.update({ view, selected: picked, here, dest, favorites, paused, trip, watching });
+  }, [catalog, view, picked, here, dest, favorites, paused, trip?.from, trip?.to, trip?.view, trip?.phase, watching]);
+  // The ship flown, drawn on its route: loaded once there is a trip to show.
+  const vehicle = state.snapshot?.vehicle;
+  const flown = trip && vehicle ? `${vehicle.name}|${vehicle.className}` : null;
+  useEffect(() => {
+    let cancelled = false;
+    if (flown) modelFor(vehicle).then((found) => { if (!cancelled) map.current?.setShip(found); });
+    return () => { cancelled = true; };
+  }, [flown]);
+  useEffect(() => map.current?.advance(trip?.progress ?? 0), [trip?.progress]);
 
   const togglePause = () => {
     setPaused(!paused);
@@ -63,13 +76,12 @@ export function StarMapView({ state, connection }) {
   const about = viewNode && viewNode.kind !== 'system' ? lookOf(viewNode).about : null;
   const trail = viewNode ? catalog.path(viewNode.id) : [];
   const up = () => focus.open(viewNode?.parent ?? null);
-  const node = picked ? catalog?.byId.get(picked) : null;
-  /** Centers the map on a place: enters a world, points at anything else. */
+  // Inside a planet or a moon with nothing picked, the card is about that world: a route can go there too.
+  const node = picked ? catalog?.byId.get(picked) : !watching && viewNode && viewNode.kind !== 'system' ? viewNode : null;
   const show = (n) => {
     const already = n.id === picked || (!selected && n.id === path);
-    if (already) map.current?.recenter(); // the view may have been moved away since
-    else if (BODIES.has(n.kind)) focus.open(n.id);
-    else focus.select(n);
+    if (already && !watching) map.current?.recenter(); // the view may have been moved away since
+    else focus.show(n);
   };
 
   return html`
@@ -98,11 +110,18 @@ export function StarMapView({ state, connection }) {
       </div>
       <div class="sm-bottom">
         <div class="sm-above">
-          ${node && html`<${PlaceCard} catalog=${catalog} node=${node} tools=${tools} nav=${nav} here=${node.id === here} dest=${node.id === dest} />`}
+          ${node && html`<${PlaceCard} catalog=${catalog} node=${node} tools=${tools} nav=${nav} here=${node.id === here} dest=${node.id === dest} world=${!picked} />`}
           <div class="sm-notes">
             ${nav?.running && html`<p class="sm-note running">Macro en cours : ne touche ni la souris ni le clavier du PC.</p>`}
             ${nav?.driver === 'unavailable' && html`<p class="sm-note">Tracer une route demande que le relais tourne sur le PC Windows du jeu.</p>`}
-            ${destination && html`<p class="sm-note dest">Destination quantum <b>${destination}</b></p>`}
+            ${trip ? html`
+              <div class="sm-note dest">
+                <button disabled=${watching} onClick=${() => focus.trip(trip.view)}>
+                  ${PHASES[trip.phase]} <b>${catalog?.byId.get(trip.to)?.name}</b>${!watching && ' · Voir le trajet ›'}
+                </button>
+                ${trip.phase === 'planned' && html`<button class="x" aria-label="Effacer le trajet de la carte" onClick=${forgetTrip}>✕</button>`}
+              </div>`
+              : destination && html`<p class="sm-note dest">Destination quantum <b>${destination}</b></p>`}
             ${wizard.missing && html`<button class="sm-note setup" onClick=${wizard.show}>Navigation à configurer <b>Configurer ›</b></button>`}
           </div>
         </div>
@@ -113,7 +132,7 @@ export function StarMapView({ state, connection }) {
 }
 
 /** The place picked: where it is, and what can be done with it. */
-function PlaceCard({ catalog, node, tools, nav, here, dest }) {
+function PlaceCard({ catalog, node, tools, nav, here, dest, world }) {
   const kind = KINDS[node.kind] ?? KINDS.poi;
   const where = catalog.path(node.id).slice(0, -1).reverse().map((n) => n.name).join(' · ');
   const favorite = tools.isFavorite(node);
@@ -126,7 +145,7 @@ function PlaceCard({ catalog, node, tools, nav, here, dest }) {
           <b>${node.name}</b>
           <small>${[node.detail || kind.label, node.lagrange && `Point de Lagrange L${node.lagrange}`, where].filter(Boolean).join(' · ')}</small>
         </div>
-        <button class="close" aria-label="Fermer" onClick=${() => focus.select(null)}>✕</button>
+        ${!world && html`<button class="close" aria-label="Fermer" onClick=${() => focus.select(null)}>✕</button>`}
       </div>
       ${(here || dest || node.alias) && html`
         <div class="sm-badges">
@@ -139,7 +158,7 @@ function PlaceCard({ catalog, node, tools, nav, here, dest }) {
           <button class="mode on" disabled=${!routeReady(nav)} onClick=${() => tools.goPlace(node)}>
             <${Icon} name="route" /> Tracer la route
           </button>`}
-        ${folder && html`<button class="mode" onClick=${() => focus.open(node.id)}>Ouvrir · ${catalog.below.get(node.id)}</button>`}
+        ${folder && !world && html`<button class="mode" onClick=${() => focus.open(node.id)}>Ouvrir · ${catalog.below.get(node.id)}</button>`}
         <button class="mode star ${favorite ? 'on-star' : ''}" aria-pressed=${favorite} onClick=${() => tools.toggleFavorite(node)}>
           <${Icon} name=${favorite ? 'star-on' : 'star'} /> ${favorite ? 'Favori' : 'Ajouter'}
         </button>

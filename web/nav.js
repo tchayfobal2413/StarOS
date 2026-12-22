@@ -9,6 +9,7 @@ import htm from 'htm';
 import { Icon } from './icons.js';
 import { viewResetAction } from './actions.js';
 import { KINDS, compact, isFolder, routable } from './explorer.js';
+import { plotted } from './trip.js';
 import { keyLabel } from './keys.js';
 const html = htm.bind(h);
 
@@ -55,7 +56,8 @@ export function favoriteTools(connection, nav, catalog) {
       : favorites.filter((d) => !matches(d, node));
     connection.request('navSave', { destinations: list }, added ? `${node.name} ajouté aux favoris` : `${node.name} retiré des favoris`);
   };
-  const goPlace = (node) => connection.request('navGoPlace', { node: node.id }, `Route vers ${node.name} envoyée`);
+  /** Plots the route in the game, and shows the trip on the map. */
+  const goPlace = (node) => plotted(node, connection.request('navGoPlace', { node: node.id }, `Route vers ${node.name} envoyée`));
   /** The place of the catalog a favorite stands for; one typed by hand is looked up by its name. */
   const placeOf = (d) => (catalog ? catalog.byId.get(d.node) ?? catalog.find(d.name) ?? catalog.find(d.query) : null);
   return { favorites, isFavorite, toggleFavorite, goPlace, placeOf };
@@ -75,16 +77,16 @@ export function useWizard(nav) {
   return { open, missing, show: () => setOpen(true), close };
 }
 
-/** Favorites across the bottom of the map: one tap plots the route and shows the place. */
+/** Favorites across the bottom of the map: one tap plots the route and shows the trip. */
 export function FavoritesBar({ nav, connection, tools, current, onShow }) {
   const canRoute = routeReady(nav);
   const press = (d) => {
     const node = tools.placeOf(d);
-    if (node) onShow(node);
-    if (!canRoute) return;
     // A starred planet or moon is a place too; a whole system can't be a route.
-    if (!d.folder) connection.request('navGo', { destination: d.id }, `Route vers ${d.name} envoyée`);
-    else if (node && routable(node)) tools.goPlace(node);
+    if (!canRoute || (node && !routable(node))) {
+      if (node) onShow(node);
+    } else if (d.folder) tools.goPlace(node);
+    else plotted(node, connection.request('navGo', { destination: d.id }, `Route vers ${d.name} envoyée`));
   };
   if (!tools.favorites.length) return html`<p class="fav-empty">Aucun favori : touche l'étoile d'un lieu pour l'ajouter ici.</p>`;
   return html`
@@ -92,73 +94,65 @@ export function FavoritesBar({ nav, connection, tools, current, onShow }) {
       ${tools.favorites.map((d) => {
         const node = tools.placeOf(d);
         return html`
-          <button key=${d.id} role="listitem" class="fav-tile ${isCurrent(d, current) ? 'on' : ''}" disabled=${!node && !canRoute} onClick=${() => press(d)}>
+          <button key=${d.id} role="listitem" class="fav-tile ${isCurrent(d, current) ? 'on' : ''}" disabled=${!node && (d.folder || !canRoute)} onClick=${() => press(d)}>
             <${Icon} name=${KINDS[node?.kind]?.icon ?? 'pin'} /><span>${d.name}</span>
           </button>`;
       })}
     </div>`;
 }
 
-/** Settings: the list of favorites, edited as a whole then saved. */
+/** Settings: the favorites, in the order of the Nav page. Each change is saved at once, on the PC. */
 export function FavoritesSettings({ nav, connection }) {
-  const [draft, setDraft] = useState(null);
-  if (draft) return html`<${Editor} draft=${draft} setDraft=${setDraft} connection=${connection} />`;
-  const count = nav.destinations.length;
-  return html`
-    <section class="panel">
-      <h2>Favoris de la Star Map</h2>
-      <p class="muted small">Pour ajouter ou retirer un lieu, touche son étoile sur la carte. Ici, tu peux renommer les favoris et changer leur ordre en bas de la page Nav.</p>
-      <button class="mode wide" disabled=${nav.running} onClick=${() => setDraft(nav.destinations.map((d) => ({ ...d })))}>
-        <${Icon} name="edit" /> Modifier les favoris (${count})
-      </button>
-    </section>`;
-}
-
-/** Add, rename, reorder and delete destinations; saved on the PC. */
-function Editor({ draft, setDraft, connection }) {
-  const [saving, setSaving] = useState(false);
-  const update = (i, patch) => setDraft(draft.map((d, j) => (j === i ? { ...d, ...patch } : d)));
+  const list = nav.destinations;
+  const [edit, setEdit] = useState(null); // { i, name, query }; i = list.length for a new one
+  const save = (next, message) => connection.request('navSave',
+    { destinations: next.map(({ id, name, query, node, folder }) => ({ id, name, query: query ?? '', node: node ?? '', folder: !!folder })) }, message);
   const move = (i, by) => {
-    const next = [...draft];
+    const next = [...list];
     [next[i], next[i + by]] = [next[i + by], next[i]];
-    setDraft(next);
+    save(next, 'Ordre enregistré');
   };
-  const remove = (i) => setDraft(draft.filter((_, j) => j !== i));
-  const add = () => setDraft([...draft, { id: null, name: '', query: '', node: '', folder: false }]);
-  const valid = draft.every((d) => d.name.trim());
-  const save = async () => {
-    setSaving(true);
-    const list = draft.map(({ id, name, query, node, folder }) => ({ id, name, query, node: node ?? '', folder: !!folder }));
-    const reply = await connection.request('navSave', { destinations: list }, 'Destinations enregistrées');
-    setSaving(false);
-    if (reply?.outcome === 'ok') setDraft(null);
+  const apply = async () => {
+    const next = [...list];
+    const old = list[edit.i], name = edit.name.trim();
+    // Without a search text the name is what gets typed in the game: a new name keeps the old one as search text.
+    const query = edit.query.trim() || (old && old.name !== name ? old.name : '');
+    next[edit.i] = { id: null, node: '', folder: false, ...old, name, query };
+    const reply = await save(next, 'Favori enregistré');
+    if (reply?.outcome === 'ok') setEdit(null);
   };
+  const form = () => html`
+    <form class="set-form" onSubmit=${(e) => { e.preventDefault(); apply(); }}>
+      <label><span>Nom affiché</span>
+        <input value=${edit.name} maxlength="48" placeholder="Everus Harbor" onInput=${(e) => setEdit({ ...edit, name: e.target.value })} /></label>
+      <label><span>Texte tapé dans la Star Map</span>
+        <input value=${edit.query} maxlength="64" placeholder="Le nom, si vide" onInput=${(e) => setEdit({ ...edit, query: e.target.value })} /></label>
+      <div class="set-actions">
+        <button type="button" class="mode" onClick=${() => setEdit(null)}>Annuler</button>
+        <button type="submit" class="mode on" disabled=${!edit.name.trim()}>Enregistrer</button>
+      </div>
+    </form>`;
   return html`
-    <section class="panel">
-      <h2>Modifier les favoris</h2>
-      <p class="muted small">Le nom s'affiche sur le bouton. La recherche est le texte tapé dans la Star Map (laisse vide pour utiliser le nom).</p>
-      <div class="dest-edit">
-        ${draft.map((d, i) => html`
-          <div class="dest-row" key=${d.id ?? `new-${i}`}>
-            <div class="dest-fields">
-              <input value=${d.name} maxlength="48" placeholder="Nom (ex. Everus Harbor)"
-                     onInput=${(e) => update(i, { name: e.target.value })} />
-              <input value=${d.query} maxlength="64" placeholder="Recherche (facultatif)"
-                     onInput=${(e) => update(i, { query: e.target.value })} />
-            </div>
-            <div class="dest-tools">
-              <button class="mode" aria-label="Monter" disabled=${i === 0} onClick=${() => move(i, -1)}>▲</button>
-              <button class="mode" aria-label="Descendre" disabled=${i === draft.length - 1} onClick=${() => move(i, 1)}>▼</button>
-              <button class="mode danger" aria-label="Supprimer" onClick=${() => remove(i)}>✕</button>
-            </div>
-          </div>`)}
-      </div>
-      <button class="mode wide" disabled=${draft.length >= 48} onClick=${add}>+ Ajouter un lieu à la main</button>
-      <div class="grid">
-        <button class="mode" onClick=${() => setDraft(null)}>Annuler</button>
-        <button class="mode on" disabled=${!valid || saving} onClick=${save}>Enregistrer</button>
-      </div>
-    </section>`;
+    ${list.length === 0 && html`<p class="muted small">Aucun favori : touche l'étoile d'un lieu sur la Star Map.</p>`}
+    <ol class="set-list">
+      ${list.map((d, i) => html`
+        <li key=${d.id}>
+          <div class="set-item">
+            <span>${d.name}${d.query && html`<small>Recherche : ${d.query}</small>`}</span>
+            <button class="mode" aria-label=${`Monter ${d.name}`} disabled=${i === 0 || nav.running} onClick=${() => move(i, -1)}>↑</button>
+            <button class="mode" aria-label=${`Descendre ${d.name}`} disabled=${i === list.length - 1 || nav.running} onClick=${() => move(i, 1)}>↓</button>
+            <button class="mode ${edit?.i === i ? 'on' : ''}" aria-label=${`Renommer ${d.name}`} disabled=${nav.running}
+                    onClick=${() => setEdit(edit?.i === i ? null : { i, name: d.name, query: d.query ?? '' })}><${Icon} name="edit" /></button>
+            <button class="mode danger" aria-label=${`Supprimer ${d.name}`} disabled=${nav.running}
+                    onClick=${() => { setEdit(null); save(list.filter((_, j) => j !== i), `${d.name} retiré des favoris`); }}>✕</button>
+          </div>
+          ${edit?.i === i && form()}
+        </li>`)}
+    </ol>
+    ${edit?.i === list.length ? form() : html`
+      <button class="mode wide" disabled=${list.length >= 48 || nav.running} onClick=${() => setEdit({ i: list.length, name: '', query: '' })}>
+        + Ajouter un lieu absent de la carte
+      </button>`}`;
 }
 
 // MARK: - Setup wizard

@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+import { LoadedModel, MODEL_SIZE, loadShip, studio } from './scene.js';
 import { jumpPoint, stationMesh } from './stations.js';
 import { Painter, globe, halo, hash, key, lookOf, lump, random, ringMesh, rocks, skyDome, starLook, sunMesh, unit } from './worlds.js';
 
@@ -113,7 +114,7 @@ const RIBBON = 64;
 /**
  * Quantum route: a band of light with arrows running from `a` to `b`, the same width on screen at any distance.
  * The curve is worked out by the GPU, so moving the ends costs nothing. `size`: {value}, of the screen.
- * `ground` > 0: radius of the world it follows.
+ * `ground` 1: it goes round the world at the center instead of through it. along() below is the same curve.
  */
 function ribbon(color, size, { width = 5, arch = 0.15, arrows = 1 } = {}) {
   const at = new Float32Array((RIBBON + 1) * 6), index = [];
@@ -136,7 +137,8 @@ function ribbon(color, size, { width = 5, arch = 0.15, arrows = 1 } = {}) {
         vec3 p;
         if (ground > 0.0) {
           vec3 na = normalize(a), nb = normalize(b);
-          p = normalize(mix(na, nb, t) + 1e-4) * ground * (1.02 + sin(3.14159 * t) * min(0.25, acos(clamp(dot(na, nb), -1.0, 1.0)) * 0.15));
+          float w = acos(clamp(dot(na, nb), -0.9999, 0.9999));
+          p = (na * sin((1.0 - t) * w) + nb * sin(t * w)) / sin(w) * mix(length(a), length(b), t) * (1.02 + sin(3.14159 * t) * min(0.25, w * 0.15));
         } else {
           p = mix(a, b, t) + vec3(0.0, 2.0 * t * (1.0 - t) * distance(a, b) * arch, 0.0);
         }
@@ -168,6 +170,33 @@ function ribbon(color, size, { width = 5, arch = 0.15, arrows = 1 } = {}) {
   }));
   mesh.frustumCulled = false;
   return mesh;
+}
+
+/** Point at `t` (0 to 1) of the curve drawn by a ribbon. */
+function along({ a, b, ground, arch }, t, out) {
+  const A = a.value, B = b.value;
+  if (!ground.value) {
+    out.lerpVectors(A, B, t);
+    out.y += 2 * t * (1 - t) * A.distanceTo(B) * arch.value;
+    return out;
+  }
+  const la = A.length(), lb = B.length(), w = Math.acos(THREE.MathUtils.clamp(A.dot(B) / (la * lb), -0.9999, 0.9999)), s = Math.sin(w);
+  out.copy(A).multiplyScalar(Math.sin((1 - t) * w) / s / la).addScaledVector(B, Math.sin(t * w) / s / lb);
+  return out.multiplyScalar((la + (lb - la) * t) * (1.02 + Math.sin(Math.PI * t) * Math.min(0.25, w * 0.15)));
+}
+
+/** The player's ship on its route while its model isn't there: a dart of light, in a group one ship long. */
+function shipMark() {
+  const group = new THREE.Group();
+  const dart = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.5, 4), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+  dart.geometry.rotateX(Math.PI / 2); // points to +Z, where lookAt() turns it
+  dart.scale.y = 0.45;
+  const mark = new THREE.Group();
+  mark.add(dart, glowSprite('#b478ff', 5.5, 0.9));
+  mark.scale.setScalar(0.17);
+  group.add(mark);
+  group.userData.mark = mark;
+  return group;
 }
 
 /** The plane the hologram stands on: spokes (and circles `step` apart) that fade out, and a wave going out from the middle. */
@@ -475,6 +504,8 @@ export class StarMap {
   dispose() {
     this.disposed = true;
     this.detach();
+    this.setShip(null);
+    this.studio?.dispose();
     this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDown);
     this.renderer.domElement.removeEventListener('pointerup', this.onPointerUp);
     this.clear();
@@ -529,23 +560,79 @@ export class StarMap {
 
   /**
    * view: node shown (null: universe); selected: place picked; here: where the player is;
-   * dest: the quantum destination; favorites: Set of starred ids; paused: orbits stopped.
+   * dest: the quantum destination; favorites: Set of starred ids; paused: orbits stopped;
+   * trip: the trip of trip.js; watching: the camera frames it.
    */
   update(state) {
     const previous = this.state;
     this.state = state;
     this.paused = !!state.paused;
     if (!this.catalog || !this.ready) return;
-    if (state.view !== this.viewId) this.go(state.view ?? null);
-    else if (state.selected !== previous.selected) this.aim();
+    const now = state.trip, before = previous.trip;
+    const other = state.watching && (!previous.watching || now?.to !== before?.to || now?.from !== before?.from || now?.phase !== before?.phase);
+    const moved = state.view !== this.viewId;
+    if (moved) this.go(state.view ?? null);
     this.mark();
+    if (!moved && (other || state.selected !== previous.selected)) this.aim();
+  }
+
+  /** The model that stands for the player's ship on its route ({url, options}; null: the dart of light). */
+  async setShip(found) {
+    if (found?.url === this.shipUrl) return;
+    this.shipUrl = found?.url;
+    if (this.hull) {
+      this.hull.root.removeFromParent();
+      this.hull.dispose();
+      this.hull = null;
+      this.dress();
+    }
+    if (!found) return;
+    try {
+      const gltf = await loadShip(found.url);
+      if (this.shipUrl !== found.url) return;
+      const hull = new LoadedModel(gltf, found.options);
+      hull.animate({ ramp: 0, gear: 0 }); // in flight: all closed, engines lit
+      hull.setEngines(true);
+      hull.root.scale.setScalar(1 / MODEL_SIZE);
+      this.studio ??= studio(this.renderer);
+      const dimmed = new Set();
+      hull.root.traverse((o) => {
+        for (const m of o.isMesh ? [o.material].flat() : []) if (m.isMeshStandardMaterial) {
+          m.envMap = this.studio;
+          m.envMapIntensity = 0.4;
+          if (!/glow|exhaust/i.test(m.name) && !dimmed.has(m)) m.color.multiplyScalar(0.5); // the map's lamps are strong
+          dimmed.add(m);
+        }
+      });
+      await this.renderer.compileAsync(hull.root, this.camera, this.scene).catch(() => {});
+      if (this.shipUrl !== found.url) return hull.dispose();
+      this.hull = hull;
+      this.dress();
+    } catch (error) {
+      console.warn('Modèle 3D du vaisseau indisponible sur la carte', error);
+      if (this.shipUrl === found.url) this.shipUrl = undefined; // asked for again on the next trip
+    }
+  }
+
+  /** Puts the ship's model on the route in place of the dart and its name. */
+  dress() {
+    if (!this.ship) return;
+    const { group, el } = this.ship;
+    if (this.hull) group.add(this.hull.root);
+    group.userData.mark.visible = !this.hull;
+    el.style.display = this.hull ? 'none' : '';
+  }
+
+  /** How far along the trip the ship is, 0 to 1. */
+  advance(progress) {
+    this.progress = progress;
   }
 
   /** Recenters the camera on the current view. */
   recenter() {
     this.track(null);
     if (this.view) this.fly(this.frameOf(), 1000);
-    if (this.state.selected) this.aim();
+    if (this.state.selected || this.state.watching) this.aim();
   }
 
   // MARK: Levels
@@ -553,6 +640,7 @@ export class StarMap {
   clear() {
     // The old level is freed once the new one is drawn: until then its shaders are shared, not compiled again.
     const old = new THREE.Group();
+    this.hull?.root.removeFromParent(); // kept for the next level
     while (this.world.children.length) old.add(this.world.children[0]);
     this.old.push(old);
     this.follow = null;
@@ -560,6 +648,7 @@ export class StarMap {
     this.items = [];
     this.byId = new Map();
     this.routeLine = null;
+    this.ship = null;
     this.flows = [];
     this.spinners = [];
     this.suns = [];
@@ -705,6 +794,7 @@ export class StarMap {
   add(node, { pos, kind = node.kind, label = node.name, sub = '', radius = 0, surface = null, pick = null, action = 'select', ghost = false, orbits = false, spin = null }) {
     const el = document.createElement('button');
     el.className = `sm-mark k-${kind}${ghost ? ' ghost' : ''}`;
+    if (node?.detail === 'Hathor') el.dataset.hathor = '';
     el.innerHTML = '<i class="sm-dot"></i><span class="lbl"><b></b><small></small></span>';
     el.querySelector('b').textContent = label;
     el.querySelector('small').textContent = sub;
@@ -724,6 +814,7 @@ export class StarMap {
   }
 
   activate(item) {
+    if (item.action === 'none') return;
     if (item.action === 'open') this.handlers.open(item.id);
     else this.handlers.select(item.id);
   }
@@ -1192,6 +1283,7 @@ export class StarMap {
 
   /** Brings the place picked into view (and keeps it there while it moves). */
   aim(ease) {
+    if (this.state.watching && this.view && this.aimTrip(ease)) return;
     const item = this.state.selected ? this.byId.get(this.state.selected) : null;
     if (!item || !this.view) {
       // Nothing picked any more: back from the station to the whole level.
@@ -1226,6 +1318,48 @@ export class StarMap {
     }
     dir.normalize();
     this.fly({ target: p, position: p.clone().add(dir.multiplyScalar(dist)) }, 1800, { ease, item });
+  }
+
+  /** Frames the whole trip; while traveling, goes along with the ship. */
+  aimTrip(ease) {
+    if (!this.routeLine) return false;
+    this.updateRoute();
+    const u = this.routeLine.material.uniforms, a = u.a.value, b = u.b.value, round = u.ground.value > 0;
+    this.track(null);
+    if (this.ship) {
+      const p = this.ship.pos(new THREE.Vector3()), way = this.ship.way.clone();
+      const dist = this.shipView() / Math.min(1, this.camera.aspect);
+      // Behind and above it, the destination ahead; round a world, from outside.
+      const dir = round ? p.clone().normalize().multiplyScalar(1.3).addScaledVector(way, -0.6) : way.multiplyScalar(-0.75);
+      dir.add(new THREE.Vector3(0, 0.55, 0)).normalize();
+      this.fly({ target: p, position: p.clone().addScaledVector(dir, dist) }, 2000, { ease, item: this.ship });
+      return true;
+    }
+    const half = THREE.MathUtils.degToRad(this.camera.fov / 2);
+    const fit = Math.min(half, Math.atan(Math.tan(half) * this.camera.aspect));
+    const target = new THREE.Vector3(), dir = new THREE.Vector3();
+    let reach;
+    if (round) {
+      reach = Math.max(this.view.radius * 1.5, a.length() * 1.15, b.length() * 1.15);
+      dir.copy(a).normalize().add(this.tmpB.copy(b).normalize());
+      if (dir.length() < 0.3) dir.crossVectors(b, UP);
+      dir.normalize().add(new THREE.Vector3(0, 0.3, 0));
+    } else {
+      target.lerpVectors(a, b, 0.5);
+      reach = Math.max(9, a.distanceTo(b) * 0.62);
+      // From the side the camera is on, so that the route crosses the screen.
+      dir.subVectors(b, a).setY(0).normalize().cross(UP);
+      if (dir.dot(this.tmpB.copy(this.camera.position).sub(target)) < 0) dir.negate();
+      dir.multiplyScalar(0.8).add(new THREE.Vector3(0, 0.62, 0));
+    }
+    this.fly({ target: target.clone(), position: target.clone().addScaledVector(dir.normalize(), reach / Math.sin(fit)) }, 1700, { ease });
+    return true;
+  }
+
+  /** How far from the ship the camera goes along with it. */
+  shipView() {
+    const { a, b, ground } = this.routeLine.material.uniforms, long = a.value.distanceTo(b.value);
+    return ground.value ? Math.max(this.view.radius * 1.1, long * 0.7) : THREE.MathUtils.clamp(long * 0.55, 16, 48);
   }
 
   /** Keeps a moving thing in the middle from now on (null: stop). */
@@ -1278,8 +1412,11 @@ export class StarMap {
       }
       return null;
     };
-    const here = rep(s.here);
-    const dest = rep(s.dest);
+    const trip = s.trip?.view === (this.view?.id ?? null) ? s.trip : null;
+    const traveling = trip?.phase === 'traveling';
+    const here = traveling ? null : rep(s.here);
+    const dest = rep(s.trip?.to ?? s.dest);
+    this.route(trip ? rep(trip.from) : here, dest, !!trip, traveling);
     this.marks = { here, dest };
     for (const item of this.items) {
       const flags = [
@@ -1296,23 +1433,9 @@ export class StarMap {
         this.measure = true; // a badge changes its width
       }
       item.priority = (PRIORITY[item.kind.split(' ')[0]] ?? 2)
-        + (item.id === s.selected ? 100 : 0) + (item.id === here || item.id === dest ? 50 : 0) + (flags.includes('fav') ? 10 : 0);
+        + (item.id === s.selected || item === this.ship ? 100 : 0) + (item.id === here || item.id === dest ? 50 : 0) + (flags.includes('fav') ? 10 : 0);
     }
     this.sorted = [...this.items].sort((a, b) => b.priority - a.priority);
-    // The route to the quantum destination, when both ends are in this level.
-    if (this.routeLine) {
-      this.world.remove(this.routeLine);
-      this.free(this.routeLine);
-      this.routeLine = null;
-    }
-    if (here && dest && here !== dest) {
-      const line = ribbon('#b478ff', this.screen, { width: 6 });
-      const from = this.byId.get(here), to = this.byId.get(dest);
-      line.userData = { from, to };
-      line.material.uniforms.ground.value = from.surface && to.surface ? this.view.radius : 0;
-      this.routeLine = line;
-      this.world.add(line);
-    }
     if (this.byId.get(s.selected) !== this.framed) {
       this.framed = this.byId.get(s.selected) ?? null;
       this.reticle.className = 'sm-reticle';
@@ -1323,12 +1446,64 @@ export class StarMap {
     }
   }
 
-  updateRoute() {
+  /** The route between two things of this level, and the ship on it. `vague`: the start may be unknown. */
+  route(here, dest, vague, traveling) {
+    const drawn = dest && here !== dest && (here || vague) ? `${here}>${dest}` : null;
+    if (this.routeLine && this.routeLine.userData.key !== drawn) {
+      this.world.remove(this.routeLine);
+      this.free(this.routeLine);
+      this.routeLine = null;
+    }
+    if (drawn && !this.routeLine) {
+      const line = ribbon('#b478ff', this.screen, { width: 6 });
+      line.userData = { key: drawn, from: here ? this.byId.get(here) : null, to: this.byId.get(dest) };
+      line.material.uniforms.ground.value = this.view.sunny ? 1 : 0;
+      this.routeLine = line;
+      this.world.add(line);
+      this.updateRoute();
+    }
+    const sails = !!this.routeLine && traveling;
+    if (this.ship && !sails) {
+      this.world.remove(this.ship.group);
+      this.hull?.root.removeFromParent();
+      this.free(this.ship.group);
+      this.ship.el.remove();
+      this.items = this.items.filter((i) => i !== this.ship);
+      if (this.follow === this.ship) this.follow = null;
+      if (this.tween?.item === this.ship) this.tween = null;
+      this.ship = null;
+    } else if (sails && !this.ship) {
+      const group = shipMark(), way = new THREE.Vector3(0, 0, 1);
+      this.world.add(group);
+      const item = this.add(null, { pos: (v) => v.copy(group.position), kind: 'ship', label: 'Votre vaisseau', radius: 0.5, action: 'none', orbits: !!this.view.sunny });
+      this.ship = Object.assign(item, { group, way });
+      this.sailed = this.progress ?? 0;
+      this.dress();
+      this.updateRoute();
+    }
+  }
+
+  updateRoute(dt = 0) {
     if (!this.routeLine) return;
-    const { from, to } = this.routeLine.userData, { a, b, time } = this.routeLine.material.uniforms;
-    from.pos(a.value);
-    to.pos(b.value);
-    time.value = this.seconds;
+    const { from, to } = this.routeLine.userData, u = this.routeLine.material.uniforms, a = u.a.value, b = u.b.value;
+    to.pos(b);
+    if (from) from.pos(a);
+    else if (this.view.sunny) a.copy(b).applyAxisAngle(UP, 1.3).setY(b.y * 0.4).setLength(this.view.radius * 2); // somewhere in orbit
+    else a.copy(b).setY(0).applyAxisAngle(UP, 1.1).setLength(this.view.fit.reach * 0.8); // somewhere in the system
+    u.time.value = this.seconds ?? 0;
+    if (!this.ship) return;
+    // The distance left comes a few times a second: glide in between.
+    this.sailed += ((this.progress ?? 0) - this.sailed) * (1 - Math.exp(-dt * 5));
+    const { group, way } = this.ship, t = Math.min(0.995, this.sailed);
+    along(u, t, group.position);
+    along(u, t + 0.005, way);
+    if (u.ground.value) group.up.copy(group.position).normalize(); // belly to the ground
+    group.lookAt(way);
+    way.sub(group.position).normalize();
+    // A size of its own, so that zooming in shows it better, but never lost from afar.
+    const length = Math.max(this.shipView() * 0.2, this.camera.position.distanceTo(group.position) * 0.07);
+    group.scale.setScalar(length);
+    this.ship.radius = length * 0.5;
   }
 
   // MARK: Taps
@@ -1365,6 +1540,7 @@ export class StarMap {
     this.painter.step(this.rate.slow ? 1.5 : 3);
     this.seconds = (now / 1000) % 3600; // kept small: the GPU's numbers are short
     if (this.view) this.view.update(this.time, this.paused ? 0 : dt);
+    this.updateRoute(dt);
     for (const f of this.flows ?? []) f.uniforms.time.value = this.seconds;
     for (const s of this.spinners ?? []) {
       if (s.pulse) s.pulse.scale.setScalar(s.base * (1 + Math.sin(now / 900 + s.phase) * 0.04));
@@ -1391,7 +1567,6 @@ export class StarMap {
     if (!this.tween) this.keepInReach();
     this.controls.update();
     this.pinched(now);
-    this.updateRoute();
     this.renderer.render(this.scene, this.camera);
     for (const world of this.old.splice(0)) this.free(world);
     this.layout();
