@@ -247,7 +247,7 @@ function ShipDeck({ vehicle: v, actions, layout, nav, onViewReset }) {
     lights: html`<${Tile} key="lights" label=${lights ? 'Lumières allumées' : 'Lumières éteintes'} value=${lights ? 'Éteindre' : 'Allumer'} on=${!!lights}
       enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />`,
   };
-  return html`<${ArrangedDeck} deck="ship" layout=${layout} tiles=${tiles} shortcuts=${nav?.shortcuts} />`;
+  return html`<${ArrangedDeck} deck="ship" layout=${layout} tiles=${tiles} shortcuts=${nav?.shortcuts} connection=${connection} />`;
 }
 
 function CodeScreen() {
@@ -415,6 +415,7 @@ function Viewport({ state, vehicle }) {
       ${model.state === 'loading' && html`<div class="generic">Chargement du modèle 3D ${model.file}…</div>`}
       ${model.state === 'error' && html`<div class="generic warning">Impossible de charger ${model.file} : forme stylisée affichée.</div>`}
       ${vehicle && html`<${FlightHero} vehicle=${vehicle} />`}
+      ${vehicle && html`<${FuelAlerts} vehicle=${vehicle} />`}
     </section>`;
 }
 
@@ -444,6 +445,33 @@ function FlightHero({ vehicle: v }) {
       </div>
       ${(i.boostEngaged || i.boostCritical) && html`<div class="hero-flag ${i.boostCritical ? 'red' : ''}">${i.boostCritical ? 'Boost critique' : 'Boost'}</div>`}
       ${q && ['aligning', 'traveling'].includes(q.state) && html`<${QuantumBanner} quantum=${q} />`}
+    </div>`;
+}
+
+const FUEL_LOW = 0.25, FUEL_CRITICAL = 0.1;
+const fuelSeen = {}; // the alerts closed: ship and fuel → the level of alert closed (1 low, 2 critical)
+
+/** Pop-ups of the Vol page when a tank runs low. A tap closes one until it gets critical, or until the next time. */
+function FuelAlerts({ vehicle: v }) {
+  const [, redraw] = useState(0);
+  // Without instruments the bridge gives 0 hydrogen and no quantum fuel: that isn't an empty tank.
+  const hydrogen = v.hydrogenFuel === 0 && v.quantumFuel == null ? null : v.hydrogenFuel;
+  const low = [['Quantum', v.quantumFuel], ['Hydrogène', hydrogen]].filter(([name, value]) => {
+    const key = `${v.name}|${name}`;
+    if (value == null) return false;
+    if (value > FUEL_LOW + 0.02) delete fuelSeen[key]; // refuelled
+    return value <= FUEL_LOW && (fuelSeen[key] ?? 0) < (value <= FUEL_CRITICAL ? 2 : 1);
+  });
+  const close = (name, value) => { fuelSeen[`${v.name}|${name}`] = value <= FUEL_CRITICAL ? 2 : 1; redraw((n) => n + 1); };
+  if (!low.length) return null;
+  return html`
+    <div class="fuel-pops" role="alert">
+      ${low.map(([name, value]) => html`
+        <button key=${name} class="fuel-pop ${value <= FUEL_CRITICAL ? 'critical' : ''}" aria-label=${`${name} bas, fermer l'alerte`} onClick=${() => close(name, value)}>
+          <${Icon} name="warning" />
+          <span><b>${name} ${value <= FUEL_CRITICAL ? 'critique' : 'bas'} : ${F.percent(value)}</b><small>Pense à faire le plein</small></span>
+          <i>✕</i>
+        </button>`)}
     </div>`;
 }
 

@@ -1,6 +1,8 @@
 // The player's character in 3D, shown in place of the ship when out of it: a soldier in Antium armour
 // modelled by hand (tools/antium/), playing idle clips from the Microsoft Rocketbox library (MIT, see
 // characters/README.md). Nothing is taken from the game.
+// Its posture and armour follow the vitals (character-pose.js, character-effects.js); helmet and torch follow
+// character-gear.js.
 // The ring on the floor follows the vitals: its colour by health, a red pulse on low oxygen.
 
 import * as THREE from 'three';
@@ -9,6 +11,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import { bleed, watch } from './bleed.js';
+import { Pose, condition } from './character-pose.js';
+import { Effects } from './character-effects.js';
+import { gear, onGear } from './character-gear.js';
 
 const CHARACTER = 'characters/antium.glb';
 /** Idle variations played now and then over the base idle. */
@@ -68,6 +73,12 @@ export class CharacterScene {
     this.scene.add(this.figure);
     this.build();
     this.pilot = null;
+    this.gear = gear();
+    this.stopGear = onGear((shown, gesture) => {
+      this.gear = shown;
+      if (gesture === 'visor') this.pose?.playWipe();
+      if (gesture === 'mobiglas') this.pose?.playWrist();
+    });
     this.timer = new THREE.Timer();
     this.loadCharacter().catch((error) => console.warn('Personnage 3D indisponible', error));
 
@@ -104,6 +115,8 @@ export class CharacterScene {
       if (o.isSkinnedMesh) o.frustumCulled = false; // its bounds don't follow the animation
     });
     this.figure.add(root);
+    this.pose = new Pose(root);
+    this.effects = new Effects(root, this.scene);
     this.mixer = new THREE.AnimationMixer(root);
     const clip = (name) => character.animations.find((c) => c.name === name);
     this.idle = this.mixer.clipAction(clip('idle'));
@@ -139,19 +152,31 @@ export class CharacterScene {
   }
 
   frame() {
-    const t = performance.now() / 1000;
     this.timer.update();
-    const dt = this.timer.getDelta();
+    this.step(Math.min(this.timer.getDelta(), 0.1)); // no jump after a pause
+    this.draw();
+  }
+
+  /** Moves everything on by dt seconds. */
+  step(dt) {
+    const t = performance.now() / 1000;
     if (this.mixer) {
+      this.pose.restore();
       this.mixer.update(dt);
-      if (t > this.nextVariation) this.playVariation();
+      const now = condition(this.pilot);
+      // Looking around calmly is for the healthy.
+      if (t > this.nextVariation && !now.hurt && !now.breathless && !this.pose.busy) this.playVariation();
+      this.pose.apply(now, this.gear.helmet, dt);
+      this.effects.update(this.pose, this.gear.light, this.pilot, t, dt);
     }
     this.ring.rotation.z = t * 0.2;
     const oxygen = ratio(this.pilot?.oxygen);
     // Floor ring: health colour, pulsing red when oxygen runs low.
     if (oxygen < 0.25) this.ringMaterial.color.copy(red).multiplyScalar(0.5 + 0.5 * Math.abs(Math.sin(t * 4)));
     else this.ringMaterial.color.copy(this.health ?? green);
+  }
 
+  draw() {
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
   }
@@ -162,6 +187,7 @@ export class CharacterScene {
 
   dispose() {
     this.disposed = true;
+    this.stopGear();
     this.mixer?.stopAllAction();
     this.renderer.setAnimationLoop(null);
     this.observer.disconnect();

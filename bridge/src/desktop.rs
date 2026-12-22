@@ -31,7 +31,7 @@ const ICON_32: &[u8] = include_bytes!("../assets/icon-32.rgba");
 const ICON_64: &[u8] = include_bytes!("../assets/icon-64.rgba");
 
 /// How often the app looks for a newer version on GitHub (60 requests an hour are allowed).
-const UPDATE_EVERY: Duration = Duration::from_secs(30 * 60);
+const UPDATE_EVERY: Duration = Duration::from_secs(5 * 60);
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "StarOS";
@@ -150,7 +150,7 @@ pub fn main(args: Args) {
         update: Default::default(),
         proxy: proxy.clone(),
     };
-    // Look for a newer version at start, then every 30 minutes; installing waits for the player's click.
+    // Look for a newer version at start, then every 5 minutes; installing waits for the player's click.
     app.check_update();
     let update_proxy = proxy.clone();
     std::thread::spawn(move || loop {

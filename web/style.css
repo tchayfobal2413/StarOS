@@ -1069,7 +1069,7 @@ aside.context { width: 380px; }
 /* Action tiles along the bottom: a small label above, the action below, brackets on two corners. */
 .deck { flex: none; display: flex; flex-wrap: wrap; --gap: 12px; gap: var(--gap); padding: 4px 32px 16px; }
 /* --cols tiles a row; a shorter last row's tiles grow to fill it. */
-.deck > .tile { flex: 1 1 calc((100% - (var(--cols, 4) - 1) * var(--gap)) / var(--cols, 4)); min-width: 0; }
+.tile-slot { display: flex; flex: 1 1 calc((100% - (var(--cols, 4) - 1) * var(--gap)) / var(--cols, 4)); min-width: 0; }
 .tile {
   min-height: 74px; padding: 12px 16px; text-align: left;
   display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; gap: 8px;
@@ -1234,3 +1234,81 @@ main > .starmap:only-child { flex: 1; height: auto; }
   .set-grid, .set-list.two { grid-template-columns: minmax(0, 1fr); }
   .set-form { grid-template-columns: 1fr; }
 }
+
+/* Low fuel, on the Vol page */
+.fuel-pops { position: absolute; left: 32px; bottom: 18px; z-index: 2; display: flex; flex-wrap: wrap; gap: 10px; }
+.fuel-pop {
+  all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 10px 16px;
+  color: #ffd1d6; background: rgba(48, 8, 16, 0.88); border: 1px solid var(--red); border-left-width: 4px;
+  animation: fuel-in 0.35s cubic-bezier(.2, .8, .2, 1), fuel-pulse 1.6s ease-in-out 0.35s infinite;
+}
+.fuel-pop svg.icon { font-size: 24px; color: var(--red); }
+.fuel-pop span { display: flex; flex-direction: column; gap: 3px; }
+.fuel-pop b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fuel-pop small { font-size: 12px; color: #e59aa4; }
+.fuel-pop i { font-style: normal; color: #e59aa4; }
+.fuel-pop.critical { animation-duration: 0.35s, 0.7s; background: rgba(90, 10, 24, 0.92); }
+@keyframes fuel-in { from { opacity: 0; transform: translateY(16px); } }
+@keyframes fuel-pulse { 50% { box-shadow: 0 0 26px color-mix(in srgb, var(--red) 70%, transparent); } }
+@media (max-width: 900px) { .fuel-pops { left: 16px; right: 16px; } }
+
+/* Shields in NAV: the game turns them off */
+.pw-col.off { --pw: #8fa5ae; }
+.pw-col.off button:disabled { opacity: 0.45; }
+.pw-col.off .pw-value { font-size: clamp(20px, 4cqh, 30px); line-height: clamp(40px, 9cqh, 72px); font-weight: 400; animation: none; white-space: nowrap; }
+.pw-col.off .pw-value small { font-size: 12px; margin-left: 8px; }
+.pw-col.off .pw-pip { border-style: dashed; }
+
+/* Character: put the 3D soldier right (display only, character.js GearFix) */
+.gear-fixes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 14px 0; }
+.gear-fixes span, .gear-fixes small { grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
+.gear-fixes span { letter-spacing: 0.22em; text-transform: uppercase; }
+.gear-fix {
+  min-height: 44px; padding: 0 8px; font: inherit; font-size: 13px; color: var(--muted);
+  background: rgba(8, 14, 22, 0.55); border: 1px solid rgba(140, 170, 200, 0.28); cursor: pointer;
+}
+.gear-fix.on { color: var(--text); border-color: var(--accent); }
+/* End of character display fix */
+
+/* Tiles: moved and resized on the page (tile-edit.js) */
+.tile-slot > .tile { flex: 1; width: 100%; min-width: 0; }
+.deck { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.deck .tile:disabled, .deck.editing .tile { pointer-events: none; } /* the slot gets the touch: a long press works on a tile that is off too */
+.deck.sized { display: grid; grid-template-columns: repeat(var(--grid), minmax(0, 1fr)); grid-auto-rows: 74px; }
+.deck.tall { max-height: 296px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.deck.tall::-webkit-scrollbar { display: none; }
+.sized > .wide b { font-size: 19px; }
+.sized > .large .tile { padding: 18px 20px; }
+.sized > .large span { font-size: 12px; }
+.sized > .large b { font-size: 26px; line-height: 1.15; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.deck.editing .tile-slot { cursor: grab; touch-action: none; }
+.deck.editing .tile { opacity: 1; animation: tile-float 1.5s ease-in-out calc(var(--i) * -0.37s) infinite alternate; border-style: dashed; border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.deck.editing .tile:disabled > * { opacity: 0.45; }
+.deck.editing .picked .tile { border-style: solid; border-color: var(--accent); box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 40%, transparent); }
+.deck.editing .held { position: relative; z-index: 3; cursor: grabbing; }
+/* Opaque over the others. */
+.deck.editing .held .tile:not(.primary) { --fill: linear-gradient(180deg, #14303b, #0b1920); }
+.deck.editing .held .tile { animation: none; transform: scale(1.05); border-style: solid; border-color: var(--accent);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.65), 0 0 26px color-mix(in srgb, var(--accent) 45%, transparent); }
+@keyframes tile-float { from { transform: translateY(-1.5px) rotate(-0.55deg); } to { transform: translateY(1.5px) rotate(0.55deg); } }
+.tile-bar { position: relative; z-index: 4; height: 0; flex: none; }
+.tile-bar > div { position: absolute; left: 32px; right: 32px; bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 16px; animation: fuel-in 0.25s ease-out; }
+.tile-bar p { padding: 8px 12px; font-size: 13px; color: var(--text); background: rgba(4, 10, 15, 0.86); }
+.tile-bar p.gone { visibility: hidden; }
+.tile-bar .mode { flex: none; min-height: 46px; padding: 0 22px; background-color: #06101a; }
+.tile-sizes { position: fixed; z-index: 58; display: flex; gap: 6px; padding: 8px; background: rgba(8, 15, 21, 0.97); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6); }
+.tile-sizes .mode { min-width: 92px; min-height: 46px; padding: 0 12px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 14px; }
+.tile-sizes .shape { flex: none; width: 10px; height: 8px; border: 1.5px solid currentColor; }
+.tile-sizes .shape.wide { width: 20px; }
+.tile-sizes .shape.large { width: 20px; height: 17px; }
+.set-preview.sized { display: grid; grid-template-columns: repeat(var(--grid), minmax(0, 1fr)); grid-auto-rows: 40px; }
+.set-item .set-size { flex: none; min-width: 74px; }
+@media (max-width: 900px) {
+  .deck.sized { grid-auto-rows: 60px; }
+  .deck.tall { max-height: 356px; }
+  .deck.sized > .large b { font-size: 21px; }
+  .deck.sized > .large .tile { padding: 14px 16px; }
+  .tile-bar > div { left: 16px; right: 16px; }
+}
+/* End of the tiles' block */

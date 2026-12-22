@@ -8,7 +8,7 @@ import htm from 'htm';
 
 import { Portal } from './nav.js';
 import { KeyPicker, keyLabel, keyProblem } from './keys.js';
-import { Tile, SHORTCUT_DECKS, arrange } from './tiles.js';
+import { Tile, SHORTCUT_DECKS, arrange, stored } from './tiles.js';
 
 const html = htm.bind(h);
 
@@ -75,7 +75,7 @@ export function ShortcutEditor({ shortcut, deck = 'ship', connection, nav, layou
         const now = tiles.find((t) => t.id === id);
         const saved = layout?.[row]?.some((t) => t.id === id);
         if (now ? now.shown !== shownOn.includes(row) : saved) {
-          rows[row] = tiles.map((t) => ({ id: t.id, shown: t.id === id ? shownOn.includes(row) : t.shown }));
+          rows[row] = tiles.map((t) => stored(t.id === id ? { ...t, shown: shownOn.includes(row) } : t));
         }
       }
       if (Object.keys(rows).length) await connection.request('layoutSave', { layout: rows });

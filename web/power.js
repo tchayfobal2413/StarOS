@@ -54,25 +54,29 @@ export function PowerView({ connection, power, nav }) {
           : 'Aucun vaisseau piloté : valeurs par défaut'}</p>
       </header>
       <div class="pw-columns" style=${`--n: ${top}`}>
-        ${SYSTEMS.map(([id, label, icon], i) => html`
-          <div class="pw-col pw-${id}">
+        ${SYSTEMS.map(([id, label, icon], i) => {
+          const off = id === 'shields' && power.mode === 'nav'; // the game has no shields in NAV
+          return html`
+          <div class="pw-col pw-${id} ${off ? 'off' : ''}">
             <div class="pw-label"><${Icon} name=${icon} /><span>${label}</span></div>
-            <b class="pw-value"><${Count} value=${levels[i]} /><small>/${max[i]}</small></b>
-            <div class="pw-pips" role="group" aria-label=${`${label} : ${levels[i]} sur ${max[i]}`}>
+            ${off ? html`<b class="pw-value">Désactivés<small>en mode NAV</small></b>`
+              : html`<b class="pw-value"><${Count} value=${levels[i]} /><small>/${max[i]}</small></b>`}
+            <div class="pw-pips" role="group" aria-label=${off ? `${label} : désactivés en mode NAV` : `${label} : ${levels[i]} sur ${max[i]}`}>
               ${Array.from({ length: top }, (_, k) => top - k).map((n) => n > max[i]
                 ? html`<span class="pw-pip none"></span>`
-                : html`<button class="pw-pip ${n <= levels[i] ? 'on' : ''}" disabled=${busy}
+                : html`<button class="pw-pip ${!off && n <= levels[i] ? 'on' : ''}" disabled=${busy || off}
                           aria-label=${`${label} au niveau ${n}`} onClick=${() => send('powerLevel', { system: id, level: n })}></button>`)}
-              <button class="pw-zero ${levels[i] === 0 ? 'on' : ''}" disabled=${busy}
+              <button class="pw-zero ${!off && levels[i] === 0 ? 'on' : ''}" disabled=${busy || off}
                       aria-label=${`${label} au niveau 0`} onClick=${() => send('powerLevel', { system: id, level: 0 })}>0</button>
             </div>
             <div class="pw-step">
-              <button class="system pw-btn" disabled=${busy} aria-label=${`${label} moins`}
+              <button class="system pw-btn" disabled=${busy || off} aria-label=${`${label} moins`}
                       onClick=${() => send('powerLower', { system: id })}>−<small>${s.downKeys[i] ? keyLabel(s.downKeys[i]) : 'auto'}</small></button>
-              <button class="system pw-btn" disabled=${busy} aria-label=${`${label} plus`}
+              <button class="system pw-btn" disabled=${busy || off} aria-label=${`${label} plus`}
                       onClick=${() => send('powerRaise', { system: id })}>+<small>${keyLabel(s.keys[i])}</small></button>
             </div>
-          </div>`)}
+          </div>`;
+        })}
       </div>
     </section>`;
 }
