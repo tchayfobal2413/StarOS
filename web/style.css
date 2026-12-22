@@ -654,7 +654,7 @@ div.sm-note { padding: 0; display: flex; pointer-events: auto; }
 .badge.here { color: var(--green); border-color: rgba(61, 220, 132, 0.5); }
 .badge.dest { color: var(--purple); border-color: rgba(180, 140, 255, 0.5); }
 .sm-card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.sm-card-actions .mode { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.sm-card-actions .mode { flex: 1 0 auto; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 /* No route possible yet: clearly off, whatever its colour. */
 .sm-card-actions .mode:disabled { opacity: 0.4; }
 .sm-card-actions .mode.star { flex: none; }
@@ -1336,3 +1336,21 @@ main.floating .hx-hud { right: var(--panel); }
 main.floating .hx-tools { right: calc(var(--panel) + 16px); }
 main.floating .hx-place { max-width: calc(100% - var(--panel) - 150px); }
 @media (orientation: portrait) { main.floating { --panel: 290px; } }
+
+/* A quantum destination missing from the map: asked on arrival, without covering the flight. */
+.place-ask { position: fixed; left: 50%; top: 72px; transform: translateX(-50%); z-index: 65; width: min(560px, 94vw); display: flex; flex-direction: column; gap: 12px; padding: 16px 18px;
+  background: rgba(7, 14, 20, 0.96); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6); animation: hx-in 0.3s ease-out; }
+.place-ask header { display: flex; align-items: flex-start; gap: 12px; }
+.place-ask header > svg.icon { font-size: 24px; color: var(--accent); margin-top: 4px; }
+.place-ask header > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.place-ask header small { color: var(--muted); font-size: 12px; }
+.place-ask header b { font-size: 19px; overflow-wrap: anywhere; }
+.place-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.place-row > span { color: var(--muted); min-width: 84px; }
+.place-row .mode { min-height: 44px; padding: 0 14px; font-size: 14px; }
+.place-ask footer { display: flex; gap: 10px; }
+.place-ask footer .mode { flex: 1; min-height: 48px; }
+.place-sel { min-height: 44px; padding: 0 12px; font: inherit; font-size: 14px; color: var(--text); background: rgba(12, 22, 30, 0.95); border: 1px solid var(--line); border-radius: 0; max-width: 100%; }
+.place-drop, .sm-card-actions .place-drop { color: var(--red); }
+.place-list .set-item { flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: 6px 0; }
+.place-list .set-item > span { flex: 1 1 200px; overflow-wrap: anywhere; }

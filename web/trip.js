@@ -74,10 +74,11 @@ export class TripTracker {
     const state = quantum?.state, traveling = state === 'traveling';
     if (here && !traveling) this.here = here;
     const name = traveling || state === 'aligning' ? quantum.destination : null;
-    if (name !== this.name) {
+    if (name !== this.name || catalog !== this.map) {
       this.name = name;
+      this.map = catalog;
       const system = catalog.path(this.here ?? here ?? '')[0]?.id;
-      this.target = name ? (system && catalog.find(name, system)) || catalog.find(name) : null;
+      this.target = name ? catalog.target(quantum, system).node : null;
     }
     const to = this.target?.id ?? null;
     this.pending = false;

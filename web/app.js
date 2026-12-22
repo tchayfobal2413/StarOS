@@ -13,6 +13,7 @@ import { modelFor } from './models.js';
 import { Icon } from './icons.js';
 import { CharacterViewport, CharacterContext, CharacterDeck } from './character.js';
 import { Portal, viewReset } from './nav.js';
+import { Discovery } from './discover.js';
 import { StarMapView } from './mapview.js';
 import { useCatalog } from './explorer.js';
 import { autoNav, useTripTracking } from './trip.js';
@@ -106,6 +107,7 @@ function App() {
       <${TabBar} state=${state} screen=${screen} onPage=${openPage} vehicle=${vehicle} actions=${actions} onFoot=${onFoot}
                  onHathor=${toggleHathor} onSettings=${toggleSettings} />
       <${HathorAlert} alert=${alert} onClose=${closeAlert} />
+      <${Discovery} state=${state} connection=${connection} />
       <${PowerShipSetup} power=${state.power} connection=${connection} />
       <${Toast} feedback=${state.feedback} />
     </div>`;

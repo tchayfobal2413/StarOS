@@ -11,6 +11,7 @@ import { focus, useFocus } from './navfocus.js';
 import { FavoritesBar, SetupWizard, favoriteTools, routeReady, useWizard } from './nav.js';
 import { forgetTrip, useTrip } from './trip.js';
 import { modelFor } from './models.js';
+import { forgetPlace } from './discover.js';
 import { openMap, viewFor } from './starmap.js';
 import { lookOf } from './worlds.js';
 
@@ -48,8 +49,9 @@ export function StarMapView({ state, connection }) {
   const view = catalog ? viewFor(catalog, picked) ?? viewFor(catalog, path) : null;
   const location = state.snapshot?.pilot?.location;
   const here = useMemo(() => catalog?.locate(location)?.id ?? null, [catalog, location?.join('|')]);
-  const destination = state.snapshot?.vehicle?.quantum?.destination ?? null;
-  const dest = useMemo(() => (catalog && destination ? catalog.find(destination)?.id ?? null : null), [catalog, destination]);
+  const quantum = state.snapshot?.vehicle?.quantum;
+  const destination = quantum?.destination ?? null;
+  const dest = useMemo(() => catalog?.target(quantum).node?.id ?? null, [catalog, destination, quantum?.destinationId]);
   const favorites = useMemo(
     () => new Set(catalog ? catalog.nodes.filter(tools.isFavorite).map((n) => n.id) : []),
     [catalog, nav?.destinations],
@@ -131,7 +133,8 @@ export function StarMapView({ state, connection }) {
       <div class="sm-bottom">
         <div class="sm-above">
           ${chosen && !place ? html`<${FavoriteCard} favorite=${chosen} canRoute=${canRoute} onRoute=${route} onClose=${() => setPick(null)} />`
-            : node && html`<${PlaceCard} catalog=${catalog} node=${node} tools=${tools} canRoute=${canRoute} onRoute=${route} here=${node.id === here} dest=${node.id === dest} world=${!picked} />`}
+            : node && html`<${PlaceCard} catalog=${catalog} node=${node} tools=${tools} canRoute=${canRoute} onRoute=${route} here=${node.id === here} dest=${node.id === dest} world=${!picked}
+                                       onForget=${node.mine && (() => { forgetPlace(connection, node); focus.select(null); })} />`}
           <div class="sm-notes">
             ${nav?.running && html`<p class="sm-note running">Macro en cours : ne touche ni la souris ni le clavier du PC.</p>`}
             ${nav?.driver === 'unavailable' && html`<p class="sm-note">Tracer une route demande que le relais tourne sur le PC Windows du jeu.</p>`}
@@ -153,7 +156,8 @@ export function StarMapView({ state, connection }) {
 }
 
 /** The place picked: where it is, and what can be done with it. */
-function PlaceCard({ catalog, node, tools, canRoute, onRoute, here, dest, world }) {
+function PlaceCard({ catalog, node, tools, canRoute, onRoute, here, dest, world, onForget }) {
+  const [asking, setAsking] = useState(null); // the place whose removal waits for a second tap
   const kind = KINDS[node.kind] ?? KINDS.poi;
   const where = catalog.path(node.id).slice(0, -1).reverse().map((n) => n.name).join(' · ');
   const favorite = tools.isFavorite(node);
@@ -183,6 +187,10 @@ function PlaceCard({ catalog, node, tools, canRoute, onRoute, here, dest, world 
         <button class="mode star ${favorite ? 'on-star' : ''}" aria-pressed=${favorite} onClick=${() => tools.toggleFavorite(node)}>
           <${Icon} name=${favorite ? 'star-on' : 'star'} /> ${favorite ? 'Favori' : 'Ajouter'}
         </button>
+        ${onForget && html`
+          <button class="mode place-drop" onClick=${() => (asking === node.id ? onForget() : setAsking(node.id))}>
+            <${Icon} name="trash" /> ${asking === node.id ? 'Confirmer' : 'Retirer'}
+          </button>`}
       </div>
     </div>`;
 }

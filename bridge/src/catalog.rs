@@ -10,7 +10,7 @@ use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, RwLock,
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -19,6 +19,11 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::watch;
+
+use crate::{
+    hub::TriggerReply,
+    places::{Edit, Places, PLACES_FILE},
+};
 
 pub const CATALOG_FILE: &str = "staros-catalog.json";
 /// The documented host first, then the older one.
@@ -56,6 +61,15 @@ pub struct Node {
     /// For a jump point: the system it leads to.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub gateway: String,
+    /// The game's own id, for a place the player added or linked (see places.rs).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub game: String,
+    /// Other names the game gives it, linked by the player.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<String>,
+    /// Added by the player.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mine: bool,
 }
 
 impl Node {
@@ -81,6 +95,18 @@ pub struct Catalog {
 impl Catalog {
     pub fn find(&self, id: &str) -> Option<&Node> {
         self.nodes.iter().find(|n| n.id == id)
+    }
+
+    /// The system a place is in.
+    pub fn system_of(&self, id: &str) -> Option<&str> {
+        let mut node = self.find(id)?;
+        for _ in 0..8 {
+            match node.parent.as_deref().and_then(|p| self.find(p)) {
+                Some(parent) => node = parent,
+                None => break,
+            }
+        }
+        Some(&node.id)
     }
 }
 
@@ -416,6 +442,13 @@ async fn download() -> Result<Catalog, String> {
 
 pub struct Store {
     path: PathBuf,
+    /// As downloaded, without the player's places.
+    base: RwLock<Catalog>,
+    places: RwLock<Places>,
+    places_path: PathBuf,
+    /// Goes up at each change, so the web app loads the catalog again.
+    revision: AtomicU64,
+    /// With the player's places.
     catalog: RwLock<Arc<Catalog>>,
     /// The catalog serialized once, served at /catalog.json.
     json: RwLock<Arc<str>>,
@@ -433,14 +466,22 @@ impl Store {
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
         complete(&mut catalog); // saved by an earlier version
+        let places_path = path.with_file_name(PLACES_FILE);
+        let places = std::fs::read_to_string(&places_path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let store = Arc::new(Self {
             path,
-            json: RwLock::new(Arc::from(serde_json::to_string(&catalog).unwrap_or_default())),
-            catalog: RwLock::new(Arc::new(catalog)),
+            base: RwLock::new(catalog),
+            places: RwLock::new(places),
+            places_path,
+            revision: AtomicU64::new(now),
+            json: RwLock::new(Arc::from("")),
+            catalog: RwLock::default(),
             refreshing: AtomicBool::new(false),
             error: RwLock::new(None),
             status: watch::channel(Arc::from("")).0,
         });
+        store.rebuild();
         store.publish();
         store
     }
@@ -474,6 +515,8 @@ impl Store {
                 "updatedAt": catalog.updated_at,
                 "source": catalog.source,
                 "error": *self.error.read().unwrap(),
+                "revision": self.revision.load(Ordering::SeqCst),
+                "places": *self.places.read().unwrap(),
             }
         });
         self.status.send_replace(Arc::from(message.to_string()));
@@ -485,8 +528,37 @@ impl Store {
         if let Err(error) = std::fs::write(&self.path, &json) {
             tracing::warn!(%error, "impossible d'enregistrer {}", self.path.display());
         }
-        *self.json.write().unwrap() = Arc::from(json);
+        *self.base.write().unwrap() = catalog;
+        self.rebuild();
+    }
+
+    /// The catalog with the player's places on it.
+    fn rebuild(&self) {
+        let mut catalog = self.base.read().unwrap().clone();
+        self.places.read().unwrap().apply(&mut catalog);
+        *self.json.write().unwrap() = Arc::from(serde_json::to_string(&catalog).unwrap_or_default());
         *self.catalog.write().unwrap() = Arc::new(catalog);
+        self.revision.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// The player adds, links, ignores or forgets a place.
+    pub fn edit(&self, edit: Edit) -> TriggerReply {
+        let saved = {
+            let catalog = self.catalog.read().unwrap().clone();
+            let mut places = self.places.write().unwrap();
+            let mut next = places.clone();
+            if let Err(message) = next.edit(edit, &catalog) {
+                return TriggerReply::new("notAllowed", message);
+            }
+            *places = next;
+            serde_json::to_string_pretty(&*places).unwrap_or_default()
+        };
+        self.rebuild();
+        self.publish();
+        match std::fs::write(&self.places_path, saved) {
+            Ok(()) => TriggerReply::new("ok", ""),
+            Err(e) => TriggerReply::new("error", format!("Impossible d'enregistrer {} : {e}", self.places_path.display())),
+        }
     }
 
     /// Downloads the catalog again; keeps the saved copy if UEX can't be reached.
@@ -676,5 +748,51 @@ mod tests {
         let hurston = catalog.find(everus.parent.as_deref().unwrap()).unwrap();
         println!("Everus Harbor › {} › {}", hurston.name, catalog.find(hurston.parent.as_deref().unwrap()).unwrap().name);
         assert!(catalog.nodes.iter().all(|n| n.parent.as_ref().is_none_or(|p| catalog.find(p).is_some())));
+    }
+
+    #[test]
+    fn the_player_adds_places() {
+        let dir = std::env::temp_dir().join(format!("staros-places-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(CATALOG_FILE);
+        let store = Store::load(path.clone());
+        store.replace(build(&sample(), 1));
+        let add = |game: &str, name: &str, kind: &str, parent: &str| {
+            store.edit(Edit::PlaceAdd { id: 1, game: game.into(), name: name.into(), kind: kind.into(), parent: parent.into() }).outcome
+        };
+        let id = crate::places::node_id("g1");
+        assert!(crate::nav::is_node_id(&id), "can be a favorite");
+        assert_eq!(add("g1", " Comptoir perdu ", "poi", "m1"), "ok");
+        assert_eq!(add("g2", "Autre", "poi", "o9"), "notAllowed", "not a world");
+        assert_eq!(add("g2", "Autre", "planet", "m1"), "notAllowed");
+        assert_eq!(add("", "Autre", "poi", "m1"), "notAllowed");
+        let place = store.find(&id).unwrap();
+        assert_eq!((place.name.as_str(), place.parent.as_deref(), place.mine), ("Comptoir perdu", Some("m1"), true));
+        // Changed, not doubled.
+        assert_eq!(add("g1", "Comptoir perdu", "station", "p116"), "ok");
+        assert_eq!(store.find(&id).unwrap().kind, "station");
+        assert_eq!(store.places.read().unwrap().added.len(), 1);
+        // Linked to a place known under another name.
+        assert_eq!(store.edit(Edit::PlaceLink { id: 1, game: "g3".into(), name: "Port Everus".into(), node: "st4".into() }).outcome, "ok");
+        let everus = store.find("st4").unwrap();
+        assert_eq!((everus.game.as_str(), everus.names), ("g3", vec!["Port Everus".to_owned()]));
+        assert_eq!(store.edit(Edit::PlaceIgnore { id: 1, game: "g4".into(), name: "Épave".into() }).outcome, "ok");
+        // Kept after a restart and a download, and the catalog's file stays as downloaded.
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("Comptoir"));
+        let again = Store::load(path.clone());
+        assert!(again.find(&id).is_some());
+        // The catalog learns about it: once only.
+        let mut lists = sample();
+        lists.get_mut("poi").unwrap().push(place_json(77, "Comptoir Perdu"));
+        again.replace(build(&lists, 2));
+        assert!(again.find(&id).is_none());
+        assert_eq!(again.find("i77").unwrap().game, "g1");
+        assert_eq!(store.edit(Edit::PlaceForget { id: 1, game: "g1".into() }).outcome, "ok");
+        assert!(store.find(&id).is_none());
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    fn place_json(id: i64, name: &str) -> Value {
+        place(id, name, 68, 116, 0)
     }
 }

@@ -12,6 +12,7 @@ import { KeyField, keyLabel } from './keys.js';
 import { ShortcutEditor, ShortcutList } from './shortcuts.js';
 import { DECK_NAMES, SHORTCUT_DECKS, SIZES, arrange, arrangement, stored } from './tiles.js';
 import { autoNav } from './trip.js';
+import { PlacesSettings } from './discover.js';
 import { showGear, useGear } from './character-gear.js';
 
 const html = htm.bind(h);
@@ -80,7 +81,7 @@ function Switch({ label, hint, on, disabled = false, onChange }) {
     </button>`;
 }
 
-function NavSettings({ connection, state: { nav } }) {
+function NavSettings({ connection, state: { nav, catalog: status } }) {
   const [wizard, setWizard] = useState(false);
   const [auto, setAuto] = useState(autoNav.get);
   const usable = nav.driver !== 'unavailable', calibrated = ready(nav), s = nav.settings;
@@ -112,6 +113,9 @@ function NavSettings({ connection, state: { nav } }) {
       <//>
       <${Card} wide title="Favoris" note="Dans l'ordre de la rangée en bas de la page Nav. L'étoile d'un lieu, sur la carte, l'ajoute ou le retire.">
         <${FavoritesSettings} nav=${nav} connection=${connection} />
+      <//>
+      <${Card} wide title="Lieux découverts" note="Quand un quantum t'amène à un lieu absent de la carte, StarOS te propose de l'ajouter. Le jeu ne donne pas sa position exacte : seul l'astre le plus proche est connu.">
+        <${PlacesSettings} status=${status} connection=${connection} />
       <//>
     </div>
     ${wizard && html`<${SetupWizard} nav=${nav} connection=${connection} onClose=${() => setWizard(false)} />`}`;
