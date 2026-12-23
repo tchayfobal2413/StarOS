@@ -1,0 +1,100 @@
+# Serveur StarOS
+
+Le petit serveur commun aux joueurs qui utilisent StarOS : la carte partagée, les amis et les groupes. Il est facultatif, StarOS marche sans lui. Une API en Rust, une base SQLite, un conteneur Docker (environ 120 Mo, quelques Mo de mémoire).
+
+## Ce qu'il reçoit
+
+- Un lieu, quand un joueur appuie pour le partager : nom, type, planète et système.
+- Un pseudo, des amis et un groupe, si le joueur crée un profil. Pas de mot de passe, pas de compte RSI ; seule l'empreinte de la clé du profil est gardée.
+- Dans un groupe, les étapes cochées et les minuteurs lancés dans StarOS (Hathor et hangar exécutif), et si StarOS est ouvert.
+
+Jamais la télémétrie du jeu : ni position, ni vaisseau, ni identifiant du jeu. Les adresses IP servent à limiter les abus, une heure au plus et en mémoire. La page `/privacy` l'explique aux joueurs.
+
+## Installation derrière Apache
+
+Il faut Docker, Apache et un sous-domaine qui pointe vers le VPS. Remplace partout `staros.exemple.fr` par le tien.
+
+1. Récupérer le dossier `server` :
+
+   ```sh
+   git clone --depth 1 --filter=blob:none --sparse -b feature/alexis https://github.com/tchayfobal2413/StarOS.git
+   cd StarOS && git sparse-checkout set server && cd server
+   ```
+
+   (`-b PROD` une fois le serveur passé en production.)
+
+2. Créer les réglages, puis renseigner `CONTACT` dans `.env` (une adresse mail visible des joueurs, pas forcément la tienne) :
+
+   ```sh
+   cp .env.example .env && chmod 600 .env
+   sed -i "s/^ADMIN_TOKEN=.*/ADMIN_TOKEN=$(openssl rand -hex 32)/" .env
+   nano .env
+   ```
+
+   `ADMIN_TOKEN` est la clé de la page d'administration : garde-la pour toi.
+
+3. Démarrer (la première construction prend quelques minutes) :
+
+   ```sh
+   docker compose up -d --build
+   curl http://127.0.0.1:8090/health
+   ```
+
+   La réponse doit être `ok`. Si le port 8090 est déjà pris, change le premier `8090` dans `docker-compose.yml` et dans l'hôte Apache.
+
+4. Déclarer le site dans Apache, dans `/etc/apache2/sites-available/staros.conf` :
+
+   ```apache
+   <VirtualHost *:80>
+       ServerName staros.exemple.fr
+       ProxyPreserveHost On
+       ProxyPass        / http://127.0.0.1:8090/ flushpackets=on timeout=120
+       ProxyPassReverse / http://127.0.0.1:8090/
+   </VirtualHost>
+   ```
+
+   ```sh
+   sudo a2enmod proxy proxy_http && sudo a2ensite staros
+   sudo apache2ctl configtest && sudo systemctl reload apache2
+   ```
+
+5. Certificat HTTPS (StarOS refuse une adresse sans `https`) :
+
+   ```sh
+   sudo certbot --apache -d staros.exemple.fr
+   ```
+
+   Accepte la redirection vers HTTPS. Certbot renouvelle ensuite le certificat tout seul.
+
+6. Vérifier `https://staros.exemple.fr/privacy`, puis mettre l'adresse dans StarOS : *Réglages › En ligne › Adresse*.
+
+Si un autre proxy (Cloudflare, par exemple) se trouve devant Apache, les limites par adresse porteront sur ce proxy : active `mod_remoteip` dans Apache.
+
+## Valider les lieux
+
+`https://staros.exemple.fr/admin`, avec la clé de `.env`. Une proposition n'est visible des autres joueurs qu'une fois publiée ; tu peux corriger son nom, son type ou sa planète avant. Un lieu refusé le reste s'il est proposé de nouveau. StarOS relit la carte toutes les 2 minutes.
+
+## Entretien
+
+```sh
+# Mise à jour
+git pull && docker compose up -d --build
+# Sauvegarde (à copier ailleurs que sur le VPS)
+docker compose exec staros staros-server --backup /data/sauvegarde.db
+docker compose cp staros:/data/sauvegarde.db "./staros-$(date +%F).db"
+# Journal
+docker compose logs -f
+```
+
+Ne garde pas les sauvegardes indéfiniment : elles contiennent les profils supprimés depuis. `docker compose down` arrête le serveur sans perdre la base ; `docker compose down -v` l'efface.
+
+Un profil inutilisé depuis un an est effacé, et un groupe disparaît avec son dernier membre.
+
+## Développement
+
+```sh
+cargo test
+ADMIN_TOKEN=$(openssl rand -hex 32) CONTACT=moi@exemple.fr cargo run
+```
+
+`src/store.rs` : les lieux. `src/social.rs` : joueurs, amis, groupes. `src/live.rs` : les requêtes des joueurs et `GET /v1/events`, qui leur envoie chaque changement. StarOS accepte `http://127.0.0.1:8090` pour les essais sur la même machine. Côté PC, tout passe par `bridge/src/online.rs`.

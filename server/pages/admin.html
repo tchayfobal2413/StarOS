@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>StarOS · Lieux partagés</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+  <h1>Lieux partagés</h1>
+  <form id="login"><input id="token" type="password" autocomplete="current-password" placeholder="Clé d'administration" aria-label="Clé d'administration"><button class="ok">Ouvrir</button></form>
+  <p id="note" role="status"></p>
+  <main id="main" hidden>
+    <h2>À valider <span id="n-pending"></span></h2><div id="pending"></div>
+    <h2>Ajouter un lieu</h2><div id="new"></div>
+    <h2>Sur la carte <span id="n-approved"></span></h2><div id="approved"></div>
+    <h2>Refusés <span id="n-rejected"></span></h2><div id="rejected"></div>
+  </main>
+  <script src="/admin.js" type="module"></script>
+</body>
+</html>
