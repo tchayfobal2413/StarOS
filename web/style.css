@@ -1505,3 +1505,9 @@ main.floating > .hw { padding-right: calc(var(--panel) + 16px); }
 .hw-open li { padding: 5px 0; max-width: 80ch; }
 .hx-guide { width: 100%; }
 @media (orientation: portrait) { .hw-table thead th { font-size: 10px; padding: 4px 2px; } .hw-table tbody > tr > * { padding: 8px 2px; } .hw-table td.x, .hw-table thead th:last-child { padding-left: 8px; } }
+
+/* Bug report (settings.js) */
+.bug-text { width: 100%; min-height: 300px; padding: 12px; font: 16px/1.5 var(--mono); color: var(--text); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); border-radius: 0; resize: vertical; user-select: text; -webkit-user-select: text; }
+.bug-text:focus { outline: none; border-color: var(--accent); }
+.bug-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.bug-actions .mode { min-height: 46px; padding: 0 16px; display: grid; place-items: center; text-decoration: none; }

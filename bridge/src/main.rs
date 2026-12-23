@@ -24,6 +24,7 @@ mod model;
 mod nav;
 mod places;
 mod power;
+mod report;
 #[cfg(windows)]
 mod update;
 mod web;
@@ -142,6 +143,10 @@ pub struct Bridge {
 }
 
 impl Bridge {
+    pub fn report(&self) -> report::Report {
+        report::Report { config_path: self.config_path.clone(), source: self.source.clone(), status: self.status.clone(), access_code: self.access_code.subscribe() }
+    }
+
     /// The web app's address on the local network, with the access code.
     pub fn url(&self) -> String {
         let host = local_ip().map_or_else(|| "localhost".to_owned(), |ip| ip.to_string());
@@ -284,7 +289,7 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     let bridge = Bridge { port, access_code, status, clients: clients.clone(), config_path, source, passphrase_note, update };
     let models = bridge.models_dir();
     let _ = std::fs::create_dir_all(&models);
-    let app = web::router(hub, nav, catalog, hathor, layouts, power, fleet, blueprints, code_rx, update_rx, models, clients, on_show);
+    let app = web::router(hub, nav, catalog, hathor, layouts, power, fleet, blueprints, bridge.report(), code_rx, update_rx, models, clients, on_show);
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await {
             tracing::error!(%error, "serveur web arrêté");

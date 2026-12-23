@@ -65,6 +65,7 @@ use crate::{
     hathor::Hathor,
     places,
     layout::{Layout, Layouts},
+    report::Report,
     power::{Model as PowerModel, Power, Settings as PowerSettings},
     hub::{Command, Hub, TriggerReply},
     nav::{DestinationIn, Nav, Shortcut},
@@ -87,6 +88,7 @@ struct AppState {
     power: Arc<Power>,
     fleet: Arc<fleet::Store>,
     blueprints: Arc<blueprints::Store>,
+    report: Report,
     /// Can change while running ("new code" in the desktop window).
     access_code: watch::Receiver<Arc<str>>,
     /// A newer version on offer (desktop app's update check).
@@ -107,6 +109,7 @@ pub fn router(
     power: Arc<Power>,
     fleet: Arc<fleet::Store>,
     blueprints: Arc<blueprints::Store>,
+    report: Report,
     access_code: watch::Receiver<Arc<str>>,
     update: watch::Receiver<Option<Arc<str>>>,
     models: PathBuf,
@@ -121,7 +124,7 @@ pub fn router(
         .route("/models/{file}", get(model_file))
         .route("/local/show", post(show))
         .fallback(static_file)
-        .with_state(AppState { hub, nav, catalog, hathor, layouts, power, fleet, blueprints, access_code, update, models: Arc::new(models), clients, on_show })
+        .with_state(AppState { hub, nav, catalog, hathor, layouts, power, fleet, blueprints, report, access_code, update, models: Arc::new(models), clients, on_show })
 }
 
 /// From this PC only: another copy of the bridge asks this one to show its window, then quits.
@@ -227,7 +230,7 @@ async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, 
         if authorized {
             state.clients.fetch_add(1, Ordering::Relaxed);
         }
-        client(socket, state.hub, state.nav, state.catalog, state.hathor, state.layouts, state.power, state.fleet, state.blueprints, state.update, authorized).await;
+        client(socket, state.hub, state.nav, state.catalog, state.hathor, state.layouts, state.power, state.fleet, state.blueprints, state.report, state.update, authorized).await;
         if authorized {
             state.clients.fetch_sub(1, Ordering::Relaxed);
         }
@@ -276,6 +279,7 @@ async fn client(
     power: Arc<Power>,
     fleet: Arc<fleet::Store>,
     blueprints: Arc<blueprints::Store>,
+    report: Report,
     mut update: watch::Receiver<Option<Arc<str>>>,
     authorized: bool,
 ) {
@@ -376,6 +380,13 @@ async fn client(
                             let _ = replies_tx.send((edit.id(), catalog.edit(edit))).await;
                             continue;
                         }
+                        if let Ok(ReportIn::BugReport { id }) = serde_json::from_str(&body) {
+                            let (report, replies) = (report.clone(), replies_tx.clone());
+                            tokio::task::spawn_blocking(move || {
+                                let _ = replies.blocking_send((id, TriggerReply::new("ok", report.text())));
+                            });
+                            continue;
+                        }
                         if let Ok(edit) = serde_json::from_str::<fleet::Edit>(&body) {
                             let _ = replies_tx.send(fleet.edit(edit)).await;
                             continue;
@@ -431,6 +442,13 @@ fn hathor_message(hathor: &Hathor, message: HathorIn) -> (u64, TriggerReply) {
             (id, hathor.settings(site, duration_min, respawn_min, warn_min))
         }
     }
+}
+
+/// The text of a bug report, for the player to read (see report.rs): the result's message.
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum ReportIn {
+    BugReport { id: u64 },
 }
 
 /// Tiles shown (see layout.rs).

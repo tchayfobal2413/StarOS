@@ -2,7 +2,7 @@
 // (menu on the left), so the other pages only hold controls.
 
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
@@ -160,7 +160,46 @@ const powerSaver = (connection, settings) => (patch) => {
   return savePower(connection, { ...rest, ...patch });
 };
 
-function About({ state: { app } }) {
+const NEW_ISSUE = 'https://github.com/tchayfobal2413/StarOS/issues/new?title=&body=';
+/** GitHub refuses longer addresses. */
+const MAX_URL = 7000;
+
+/** A new issue filled in with the report: the oldest lines of the log go when it is too long. */
+export function issueUrl(text) {
+  const [head, log = ''] = text.split('```text\n');
+  const lines = log.split('\n');
+  const url = () => NEW_ISSUE + encodeURIComponent(log ? `${head}\`\`\`text\n${lines.join('\n')}` : head);
+  while (url().length > MAX_URL && lines.length > 4) lines.shift();
+  return url().length > MAX_URL ? NEW_ISSUE + encodeURIComponent(head.slice(0, 1500)) : url();
+}
+
+function BugReport({ connection }) {
+  const [text, setText] = useState(null);
+  const area = useRef(null);
+  const prepare = async () => {
+    const reply = await connection.request('bugReport', {});
+    if (reply?.outcome === 'ok') setText(reply.message);
+  };
+  // The page is served over plain HTTP: the modern clipboard isn't available there.
+  const copy = () => {
+    area.current.focus();
+    area.current.setSelectionRange(0, text.length);
+    connection.showFeedback(document.execCommand('copy') ? 'Rapport copié' : 'Copie impossible : sélectionne le texte', false);
+  };
+  return html`
+    <${Card} wide title="Signaler un bug" note="StarOS prépare un rapport (versions, état de la connexion, fin du journal), sans passphrase, code d'accès ni nom d'utilisateur. Tu le relis, tu le complètes, et c'est toi qui l'envoies.">
+      ${text == null ? html`<button class="mode on" onClick=${prepare}>Préparer un rapport</button>` : html`
+        <textarea class="bug-text" ref=${area} value=${text} spellcheck="false" aria-label="Rapport de bug" onInput=${(e) => setText(e.target.value)}></textarea>
+        <div class="bug-actions">
+          <a class="mode on" href=${issueUrl(text)} target="_blank" rel="noopener noreferrer">Ouvrir sur GitHub</a>
+          <button class="mode" onClick=${copy}>Copier</button>
+          <button class="mode" onClick=${() => setText(null)}>Fermer</button>
+        </div>
+        <p class="muted small">Sur GitHub (compte gratuit), la page est publique : relis avant d'envoyer. Sans compte, copie le rapport et transmets-le à l'équipe.</p>`}
+    <//>`;
+}
+
+function About({ connection, state: { app } }) {
   return html`
     <div class="set-grid">
       <${Card} title="Application">
@@ -171,8 +210,9 @@ function About({ state: { app } }) {
       <//>
       <${Card} title="Projet non officiel">
         <p class="muted small">StarOS est gratuit et n'est pas affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
-        <p class="muted small">La télémétrie reste entre ton PC et tes iPad. Les lieux viennent de la base communautaire UEX.</p>
+        <p class="muted small">La télémétrie reste entre ton PC et tes iPad. Les lieux viennent de la base communautaire UEX, les blueprints du Star Citizen Wiki.</p>
       <//>
+      <${BugReport} connection=${connection} />
     </div>`;
 }
 

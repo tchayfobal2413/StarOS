@@ -58,6 +58,8 @@ Chaque raccourci se change d'un appui : une fenêtre propose les touches à main
 
 **Mes raccourcis** (dans *Touches du jeu*, ou *Ajouter un raccourci clavier* dans *Affichage*) : jusqu'à 24 raccourcis à toi, chacun avec un nom, ses touches (3 au plus), un appui court ou long (1 s) et les rangées où il s'affiche (Vol, À pied). Ce sont ensuite des tuiles comme les autres, à masquer ou à déplacer. Un appui sur la tuile presse les touches une seule fois, si Star Citizen est au premier plan. Les clics de souris ne sont pas possibles, et les raccourcis qui quittent le jeu (Alt+F4, Alt+Tab, Ctrl+Échap…) sont refusés. Ils sont gardés sur le PC avec les réglages de navigation (`staros-nav.json`).
 
+**Signaler un bug** : dans *Réglages › À propos* sur l'iPad, ou en bas de la fenêtre StarOS du PC. StarOS prépare un rapport (versions, canal du jeu, état de la connexion, 50 dernières lignes du journal) où la passphrase, le code d'accès, le nom d'utilisateur Windows et les adresses du réseau sont masqués. Tu le relis et le modifies, puis tu ouvres une issue GitHub pré-remplie ou tu le copies : rien n'est envoyé tout seul.
+
 ## Bouton « Réinit. vue »
 
 Le jeu ne propose pas d'action pour réinitialiser la caméra : un appui sur « Réinit. vue » (vue vaisseau et vue personnage) fait presser au relais le raccourci du jeu, F4 + `*` du pavé numérique, avec les mêmes entrées clavier que la macro Star Map. Star Citizen doit être au premier plan. Si tu as changé ce raccourci dans le jeu, règle-le dans les *Réglages*.
