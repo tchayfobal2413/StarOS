@@ -26,6 +26,7 @@
 //   node tools/asgard/export.mjs lightning  → web/models/lightning.glb (tools/lightning/lightning.js)
 //   node tools/asgard/export.mjs eclipse    → web/models/eclipse.glb (tools/eclipse/eclipse.js)
 //   node tools/asgard/export.mjs mantis     → web/models/mantis.glb (tools/mantis/mantis.js)
+//   node tools/asgard/export.mjs redeemer   → web/models/redeemer.glb (tools/redeemer/redeemer.js)
 //   node tools/asgard/export.mjs hull-a     → web/models/hull-a.glb (tools/hull-a/hull-a.js)
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
@@ -61,6 +62,7 @@ const SHIPS = {
   lightning: { module: '/tools/lightning/lightning.js', build: 'buildLightning', file: 'lightning.glb' },
   eclipse: { module: '/tools/eclipse/eclipse.js', build: 'buildEclipse', file: 'eclipse.glb' },
   mantis: { module: '/tools/mantis/mantis.js', build: 'buildMantis', file: 'mantis.glb' },
+  redeemer: { module: '/tools/redeemer/redeemer.js', build: 'buildRedeemer', file: 'redeemer.glb' },
   'hull-a': { module: '/tools/hull-a/hull-a.js', build: 'buildHullA', file: 'hull-a.glb' },
 };
 const ship = SHIPS[process.argv[2] ?? 'asgard'];
