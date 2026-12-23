@@ -1088,6 +1088,7 @@ aside.context { width: 380px; }
 .tabs::-webkit-scrollbar { display: none; }
 .tab-marker { top: 0; width: var(--w, 0); transform: translateX(var(--x, 0)); transition: transform 0.45s cubic-bezier(.5, 0, .2, 1), width 0.45s cubic-bezier(.5, 0, .2, 1); }
 .tabs button { flex: none; justify-content: flex-start; font-weight: 400; color: #4f818c; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tabs button em { flex: none; min-width: 18px; margin-left: -2px; padding: 0 5px; font-size: 11px; font-style: normal; font-weight: 700; line-height: 18px; letter-spacing: 0; text-align: center; color: #1a1206; background: #ffb21e; }
 .tabs button.green { color: var(--green); }
 .tabs button.orange { color: var(--orange); }
 .tabs button.purple { color: var(--purple); }
@@ -1525,7 +1526,9 @@ main.floating > .hw { padding-right: calc(var(--panel) + 16px); }
   .tabbar { flex-direction: column-reverse; align-items: stretch; gap: 0; min-height: 0; padding: 0 12px env(safe-area-inset-bottom); }
   .tabbar::before { left: 12px; right: 12px; bottom: calc(46px + env(safe-area-inset-bottom)); margin: 0; }
   .tabs { height: 46px; gap: 8px; justify-content: space-between; align-self: auto; }
-  .tabs button { padding: 0; font-size: clamp(9px, 2.65vw, 11.5px); letter-spacing: 0; }
+  .tabs button { padding: 0; font-size: clamp(8px, 2.3vw, 11.5px); letter-spacing: 0; position: relative; }
+  .tab-split { display: none; }
+  .tabs button em { position: absolute; top: 3px; right: -7px; min-width: 14px; margin: 0; padding: 0 3px; font-size: 10px; line-height: 14px; }
   .modesw { width: 100%; margin: 0 0 8px; }
   .portal .afk-menu { bottom: calc(112px + env(safe-area-inset-bottom)); }
   .toast { bottom: calc(112px + env(safe-area-inset-bottom)); max-width: 92vw; }
@@ -1758,6 +1761,9 @@ main.floating > .hw { padding-right: calc(var(--panel) + 16px); }
 .grp-field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .grp-field .mode { min-height: 46px; min-width: 104px; padding: 0 14px; font-size: 14px; }
 .grp-field small { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+.modal.grp-welcome { width: min(560px, 100%); }
+.grp-welcome > p { margin: 0; font-size: 15px; line-height: 1.5; }
+.grp-welcome .grp-list { max-height: 30vh; overflow-y: auto; }
 .grp-list:empty { display: none; }
 .set-card h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
 .set-item > .wide-btn { padding: 0 14px; font-size: 14px; }

@@ -22,8 +22,8 @@ import { HathorGuide } from './hathor-wiki.js';
 import { HathorView, HathorPanel, HathorAlert, useHathorAlert, useHathorPreload } from './hathor.js';
 import { ActivityMenu, ActivityPage, ActivityTimer } from './activities.js';
 import { PowerView, PowerContext, PowerDeck, PowerShipSetup } from './power.js';
-import { GroupNews } from './online.js';
-import { SettingsPage, openSection } from './settings.js';
+import { GroupNews, GroupPage, Welcome, pending, useWelcome } from './online.js';
+import { SettingsPage } from './settings.js';
 import { HangarPage, ShipQuestion, useNewShip } from './hangar.js';
 import { sweep, wave, centerOf, useTween, installTapFx } from './fx.js';
 import { shortcutTiles } from './shortcuts.js';
@@ -49,6 +49,8 @@ function App() {
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [hangarOpen, setHangarOpen] = useState(false);
+  const [groupOpen, setGroupOpen] = useState(false);
+  const [welcome, endWelcome] = useWelcome(state.online);
   const [newShip, askLater] = useNewShip(state.fleet);
   const choose = (id) => {
     setPage(id);
@@ -66,14 +68,16 @@ function App() {
     setActivity(next);
     try { localStorage.setItem(HATHOR_KEY, next === 'hathor' ? '1' : '0'); } catch { /* private browsing */ }
   };
-  // An activity, the hangar and the settings: opening one closes the others.
-  const openActivity = (id, at) => { setSettingsOpen(false); setHangarOpen(false); setPart(at ? { id: at } : null); showActivity(id); };
+  // The group, an activity, the hangar and the settings: opening one closes the others.
+  const closeAll = () => { setSettingsOpen(false); setHangarOpen(false); setGroupOpen(false); showActivity(null); };
+  const openActivity = (id, at) => { closeAll(); setPart(at ? { id: at } : null); showActivity(id); };
   const closeActivity = () => showActivity(null);
   const openMenu = () => setMenuOpen(true);
-  const toggleHangar = () => { setSettingsOpen(false); showActivity(null); setHangarOpen(!hangarOpen); };
-  const toggleSettings = () => { setHangarOpen(false); showActivity(null); setSettingsOpen(!settingsOpen); };
-  const openGroup = () => { openSection('online'); setHangarOpen(false); showActivity(null); setSettingsOpen(true); };
-  const wide = settingsOpen || hangarOpen || (activity && !hathorOpen); // they take the whole width
+  const toggleHangar = () => { closeAll(); setHangarOpen(!hangarOpen); };
+  const toggleSettings = () => { closeAll(); setSettingsOpen(!settingsOpen); };
+  const toggleGroup = () => { closeAll(); setGroupOpen(!groupOpen); };
+  const openGroup = () => { closeAll(); setGroupOpen(true); };
+  const wide = settingsOpen || hangarOpen || groupOpen || (activity && !hathorOpen); // they take the whole width
   const [alert, closeAlert] = useHathorAlert(state.hathor);
   useHathorPreload(state.hathor);
   const vehicle = state.snapshot?.vehicle ?? null;
@@ -81,14 +85,14 @@ function App() {
   const onFoot = !vehicle && !!state.snapshot?.pilot;
   if (onFoot) boarded = null;
   // Tabs close all of them: the tab bar stays the way to every page.
-  const openPage = (id) => { setSettingsOpen(false); setHangarOpen(false); showActivity(null); choose(id); };
+  const openPage = (id) => { closeAll(); choose(id); };
   // A jump starts: the map follows it (trip.js); this device may also open the Nav page by itself.
   useTripTracking(state, useCatalog(state.catalog), () => { if (autoNav.get() && !wide) openPage('nav'); });
   // On foot the pages are the character and the Star Map.
   const person = onFoot && page !== 'nav';
   const tone = hathorOpen ? 'hx' : onFoot ? 'foot' : vehicle?.masterMode === 'scm' ? 'scm' : 'nav';
   useTone(tone);
-  const screen = activity ?? (settingsOpen ? 'settings' : hangarOpen ? 'hangar' : person ? 'foot' : page);
+  const screen = activity ?? (settingsOpen ? 'settings' : hangarOpen ? 'hangar' : groupOpen ? 'group' : person ? 'foot' : page);
   useSweep(screen);
   if (state.link === 'needCode') return html`<${CodeScreen} />`;
   const actions = state.actions;
@@ -97,6 +101,7 @@ function App() {
   // Left: the big view of the screen. Below it, the screen's action tiles.
   const left = settingsOpen ? html`<${SettingsPage} key="settings" connection=${connection} state=${state} onClose=${toggleSettings} />`
     : hangarOpen ? html`<${HangarPage} key="hangar" connection=${connection} state=${state} onClose=${toggleHangar} onMap=${() => openPage('nav')} />`
+    : groupOpen ? html`<${GroupPage} key="group" connection=${connection} state=${state} onClose=${toggleGroup} />`
     : activity && !hathorOpen ? html`<${ActivityPage} key="exec" part=${part} connection=${connection} state=${state} onMenu=${openMenu} onGroup=${openGroup} onClose=${closeActivity} />`
     : hathorOpen && guideOpen ? html`<${HathorGuide} key="guide" onClose=${() => setGuideOpen(false)} />`
     : hathorOpen ? html`<${HathorView} key="hathor" hathor=${state.hathor} />`
@@ -128,16 +133,17 @@ function App() {
       <main class=${hathorOpen ? 'floating' : ''}>${left}${right}</main>
       ${deck}
       <${TabBar} state=${state} screen=${screen} onPage=${openPage} vehicle=${vehicle} actions=${actions} onFoot=${onFoot}
-                 activity=${activity} onActivities=${openMenu} onHangar=${toggleHangar} onSettings=${toggleSettings} />
+                 activity=${activity} onGroup=${toggleGroup} onActivities=${openMenu} onHangar=${toggleHangar} onSettings=${toggleSettings} />
       ${menuOpen && html`<${ActivityMenu} state=${state} current=${activity} onChoose=${openActivity} onGroup=${openGroup} onClose=${() => setMenuOpen(false)} />`}
       <${HathorAlert} alert=${alert} onClose=${closeAlert} />
-      <div class="asks">
+      ${!welcome && html`<div class="asks">
         ${newShip && html`<${ShipQuestion} key=${newShip.id} ship=${newShip} connection=${connection} onLater=${askLater} />`}
         <${GroupNews} state=${state} connection=${connection} />
         <${Onward} state=${state} connection=${connection} />
         <${Discovery} state=${state} connection=${connection} />
-      </div>
-      <${PowerShipSetup} power=${state.power} connection=${connection} wait=${!!newShip} />
+      </div>`}
+      <${PowerShipSetup} power=${state.power} connection=${connection} wait=${!!newShip || welcome} />
+      ${welcome && html`<${Welcome} online=${state.online} connection=${connection} onClose=${endWelcome} onGroup=${openGroup} />`}
       <${Toast} feedback=${state.feedback} />
     </div>`;
 }
@@ -169,9 +175,9 @@ function useSweep(screen) {
   }, [screen]);
 }
 
-/** Bottom bar: the pages, then the activities, the hangar, the anti-AFK and the settings, with a sliding marker; the SCM / NAV selector. */
-function TabBar({ state, screen, onPage, vehicle, actions, onFoot, activity, onActivities, onHangar, onSettings }) {
-  const pages = onFoot ? FOOT_PAGES : PAGES;
+/** Bottom bar: the pages, then the group, the activities, the hangar, the anti-AFK and the settings, with a sliding marker; the SCM / NAV selector. */
+function TabBar({ state, screen, onPage, vehicle, actions, onFoot, activity, onGroup, onActivities, onHangar, onSettings }) {
+  const pages = onFoot ? FOOT_PAGES : PAGES, asks = pending(state.online);
   const tabs = useRef(null);
   // The marker takes the place and the width of the open tab: labels change (timers), so it is measured.
   useLayoutEffect(() => {
@@ -193,6 +199,7 @@ function TabBar({ state, screen, onPage, vehicle, actions, onFoot, activity, onA
             <span>${label}</span>
           </button>`)}
         <i class="tab-split"></i>
+        <button class=${screen === 'group' ? 'on' : ''} aria-pressed=${screen === 'group'} onClick=${onGroup}><span>Groupe</span>${asks > 0 && html`<em aria-label="en attente">${asks}</em>`}</button>
         <button class=${activity ? 'on' : ''} aria-haspopup="dialog" onClick=${onActivities}><span>Activités</span></button>
         <button class=${screen === 'hangar' ? 'on' : ''} aria-pressed=${screen === 'hangar'} onClick=${onHangar}><span>Hangar</span></button>
         <${AfkTab} afk=${state.nav?.afk} mapKey=${state.nav?.settings?.openKey ?? 'F2'} />

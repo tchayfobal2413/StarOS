@@ -14,7 +14,6 @@ import { DECK_NAMES, SHORTCUT_DECKS, SIZES, arrange, arrangement, stored } from 
 import { autoNav } from './trip.js';
 import { PlacesSettings } from './discover.js';
 import { Card, Switch } from './settings-parts.js';
-import { OnlineSettings } from './online.js';
 import { GameKeys } from './game-keys.js';
 import { showGear, useGear } from './character-gear.js';
 
@@ -38,13 +37,11 @@ const SECTIONS = [
   ['power', 'Énergie', 'power', ({ power }) => { const n = Object.keys(power?.settings?.ships ?? {}).length; return n ? `${n} vaisseau${n > 1 ? 'x' : ''}` : 'Aucun vaisseau configuré'; }],
   ['keys', 'Touches du jeu', 'gimbal', ({ nav }) => { const n = nav.shortcuts?.length ?? 0; return n ? `${n} raccourci${n > 1 ? 's' : ''} à toi` : 'Raccourcis pressés sur le PC'; }],
   ['gamekeys', 'Aide-mémoire', 'search', () => 'Retrouver une touche du jeu'],
-  ['online', 'En ligne', 'group', ({ online }) => online?.group?.name ?? (online?.me ? online.me.name : 'Amis, groupes et carte partagée')],
   ['afk', 'Anti-AFK', 'refresh', ({ nav }) => (nav.afk?.until ? 'Actif' : 'Arrêté')],
   ['about', 'À propos', 'view', ({ app }) => (app?.update ? `Version ${app.update} disponible` : `Version ${app?.version ?? '—'}`)],
 ];
 const ready = (nav) => POINTS.every((id) => nav.calibrated[id]);
 let lastSection = 'display'; // reopened where it was left
-export const openSection = (id) => { lastSection = id; };
 
 /** The whole screen: the sections on the left, the one chosen on the right. */
 export function SettingsPage({ connection, state, onClose }) {
@@ -359,4 +356,4 @@ function AfkSettings({ connection, state: { nav } }) {
     </div>`;
 }
 
-const BODIES = { display: TileSettings, character: CharacterSettings, nav: NavSettings, power: PowerTuning, keys: KeySettings, gamekeys: GameKeysSettings, afk: AfkSettings, about: About, online: OnlineSettings };
+const BODIES = { display: TileSettings, character: CharacterSettings, nav: NavSettings, power: PowerTuning, keys: KeySettings, gamekeys: GameKeysSettings, afk: AfkSettings, about: About };
