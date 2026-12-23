@@ -132,18 +132,6 @@ export function HathorAlert({ alert, onClose }) {
     </div>`;
 }
 
-// MARK: - Top bar button
-
-/** The tracker's button in the bottom bar: the time left once the laser was fired. */
-export function HathorTab({ hathor, open, onToggle }) {
-  const t = timer(hathor);
-  useTick(1000, !!t && !t.done);
-  const label = !t ? 'Hathor' : t.done ? 'Hathor · fini' : `Hathor · ${clock(t.left)}`;
-  const tone = !t ? '' : t.done ? 'orange' : t.respawnIn <= 0 ? 'green' : 'purple';
-  return html`
-    <button class="${tone} ${open ? 'on' : ''}" aria-pressed=${open} onClick=${onToggle}><span>${label}</span></button>`;
-}
-
 // MARK: - Left: the site
 
 /** What is said of each place, on its label and on its card. */
@@ -461,7 +449,7 @@ function rock(x, y, r, i) {
 
 // MARK: - Over the scene, on the right: steps, laser, timer
 
-export function HathorPanel({ hathor, connection, guide, onGuide, onClose }) {
+export function HathorPanel({ hathor, connection, guide, onGuide, onMenu, onClose }) {
   const s = hathor?.state;
   const t = timer(hathor);
   useTick(1000, !!t && !t.done);
@@ -474,7 +462,8 @@ export function HathorPanel({ hathor, connection, guide, onGuide, onClose }) {
   return html`
     <section class="panel hx-panel">
       <div class="hx-head">
-        <h2>Suivi Hathor</h2>
+        <button class="mode" onClick=${onMenu}>‹ Activités</button>
+        <h2>Hathor</h2>
         <button class="close" aria-label="Fermer le suivi Hathor" onClick=${onClose}>✕</button>
       </div>
       <button class="mode hx-guide ${guide ? 'on' : ''}" aria-pressed=${guide} onClick=${onGuide}>${guide ? 'Revenir au site en 3D' : 'Guide et minerais'}</button>

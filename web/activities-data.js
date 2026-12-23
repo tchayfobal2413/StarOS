@@ -44,13 +44,13 @@ export const SIGHTS = [
 
 export const ACTIVITIES = [
   {
-    id: 'exec', name: 'Hangar exécutif', place: 'PYAM-EXHANG-0-1, au sud-ouest de Pyro',
+    id: 'exec', name: 'Hangar exécutif', icon: 'hangar', short: 'Réunis les 7 cartes et récupère un vaisseau « Executive ».', place: 'PYAM-EXHANG-0-1, au sud-ouest de Pyro',
     about: "Réunis les 7 cartes (comp-boards) des zones contestées, puis récupère un vaisseau « Executive » quand le hangar est alimenté.",
     data: 'Wiki du 17 novembre 2026, mis à jour pour la 4.8.3',
     source: 'https://starcitizen.tools/Guide:Executive_Hangars',
     timers: [
-      { id: 'cycle', kind: 'hangar', name: 'Cycle du hangar', note: "Une seule des trois bases est active à la fois. Va voir les 5 lumières dans la zone EVA et indique le changement que tu viens de voir : StarOS suit le cycle à partir de là." },
-      { id: 'printer', kind: 'countdown', name: 'Imprimante de cartes', start: 'Carte imprimée', length: 30 * MIN, end: 'Imprimante de nouveau prête', note: '30 minutes entre deux cartes.' },
+      { id: 'cycle', kind: 'hangar', chip: ['Hangar ouvre', 'Hangar ferme'], name: 'Cycle du hangar', note: "Une seule des trois bases est active à la fois. Va voir les 5 lumières dans la zone EVA et indique le changement que tu viens de voir : StarOS suit le cycle à partir de là." },
+      { id: 'printer', kind: 'countdown', chip: ['Imprimante'], name: 'Imprimante de cartes', start: 'Carte imprimée', length: 30 * MIN, end: 'Imprimante de nouveau prête', note: '30 minutes entre deux cartes.' },
     ],
     groups: [
       ['Checkmate', [
@@ -82,12 +82,12 @@ export const ACTIVITIES = [
     ],
   },
   {
-    id: 'ruin', name: 'Vault de Ruin Station', place: 'Ruin Station, Ghost Arena',
+    id: 'ruin', name: 'Vault de Ruin Station', icon: 'vault', short: 'Trois cartes à trouver, puis la porte à minuterie.', place: 'Ruin Station, Ghost Arena',
     about: 'Les cartes de la Crypte, des Wastelands et de Last Resort, puis la porte à minuterie du Vault.',
     data: 'Wiki du 17 novembre 2026, mis à jour pour la 4.8.3',
     source: 'https://starcitizen.tools/Guide:Executive_Hangars',
     timers: [
-      { id: 'vault', kind: 'vault', name: 'Porte du Vault', start: "La porte vient de s'ouvrir", open: MIN, length: 20 * MIN, note: "Ouverte 1 minute, puis fermée 20 minutes. Le wiki dit aussi « toutes les 20 minutes » : sois devant dès la 19e minute." },
+      { id: 'vault', kind: 'vault', chip: ['Vault ouvre', 'Vault ferme'], name: 'Porte du Vault', start: "La porte vient de s'ouvrir", open: MIN, length: 20 * MIN, note: "Ouverte 1 minute, puis fermée 20 minutes. Le wiki dit aussi « toutes les 20 minutes » : sois devant dès la 19e minute." },
     ],
     groups: [
       ['Cartes de la Ghost Arena', [
