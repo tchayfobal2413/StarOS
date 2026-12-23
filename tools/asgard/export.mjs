@@ -21,6 +21,7 @@
 //   node tools/asgard/export.mjs vanguard   → web/models/vanguard.glb (tools/vanguard/vanguard.js)
 //   node tools/asgard/export.mjs arrow      → web/models/arrow.glb (tools/arrow/arrow.js)
 //   node tools/asgard/export.mjs nomad      → web/models/nomad.glb (tools/nomad/nomad.js)
+//   node tools/asgard/export.mjs mustang    → web/models/mustang.glb (tools/mustang/mustang.js)
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -50,6 +51,7 @@ const SHIPS = {
   vanguard: { module: '/tools/vanguard/vanguard.js', build: 'buildVanguard', file: 'vanguard.glb' },
   arrow: { module: '/tools/arrow/arrow.js', build: 'buildArrow', file: 'arrow.glb' },
   nomad: { module: '/tools/nomad/nomad.js', build: 'buildNomad', file: 'nomad.glb' },
+  mustang: { module: '/tools/mustang/mustang.js', build: 'buildMustang', file: 'mustang.glb' },
 };
 const ship = SHIPS[process.argv[2] ?? 'asgard'];
 if (!ship) throw new Error(`modèle inconnu : ${process.argv[2]} (${Object.keys(SHIPS).join(', ')})`);

@@ -1,0 +1,18 @@
+{
+  "ramp": [
+    { "node": "Canopy", "axis": "x", "angle": 42 },
+    { "node": "Step", "axis": "z", "angle": -165 },
+    { "node": "Step_Low", "axis": "z", "angle": 178 },
+    { "node": "CargoArm", "axis": "x", "angle": 104 },
+    { "node": "CargoRack", "axis": "x", "angle": -120.9 },
+    { "node": "CargoHatch", "axis": "x", "angle": 48 }
+  ],
+  "gear": [
+    { "nodes": ["Gear_R", "Gear_L"], "axis": "x", "angle": -112 },
+    { "node": "Gear_F", "axis": "x", "angle": -92 },
+    { "nodes": ["GearDoor_R", "GearDoor_IL", "GearDoor_FR"], "axis": "z", "angle": 96 },
+    { "nodes": ["GearDoor_L", "GearDoor_IR", "GearDoor_FL"], "axis": "z", "angle": -96 },
+    { "node": "Wing_R", "axis": "z", "angle": 112 },
+    { "node": "Wing_L", "axis": "z", "angle": -112 }
+  ]
+}
