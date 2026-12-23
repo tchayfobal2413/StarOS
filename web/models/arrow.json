@@ -1,0 +1,11 @@
+{
+  "ramp": { "node": "Canopy", "axis": "x", "angle": -42 },
+  "gear": [
+    { "node": "Gear_F", "axis": "x", "angle": -98 },
+    { "nodes": ["Gear_R", "Gear_L"], "axis": "x", "angle": 104 },
+    { "node": "Wing_R", "axis": "z", "angle": 105 },
+    { "node": "Wing_L", "axis": "z", "angle": -105 },
+    { "node": "Fin_R", "axis": "z", "angle": 62 },
+    { "node": "Fin_L", "axis": "z", "angle": -62 }
+  ]
+}

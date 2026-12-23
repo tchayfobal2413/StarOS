@@ -1,0 +1,14 @@
+{
+  "ramp": [
+    { "node": "Ramp", "axis": "x", "angle": -24.48 },
+    { "node": "Ramp_Lift", "axis": "x", "angle": 24.48 }
+  ],
+  "gear": [
+    { "nodes": ["Gear_RF", "Gear_LF"], "axis": "x", "angle": -88 },
+    { "nodes": ["Foot_RF", "Foot_LF"], "axis": "x", "angle": 88 },
+    { "nodes": ["Gear_RB", "Gear_LB"], "axis": "x", "angle": -62 },
+    { "nodes": ["Foot_RB", "Foot_LB"], "axis": "x", "angle": 62 },
+    { "node": "GearDoor_R", "axis": "z", "angle": 122 },
+    { "node": "GearDoor_L", "axis": "z", "angle": -122 }
+  ]
+}

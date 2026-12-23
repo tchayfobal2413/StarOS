@@ -1,0 +1,13 @@
+{
+  "ramp": [
+    { "node": "RampDoor", "axis": "z", "angle": 105 },
+    { "node": "Ramp", "axis": "z", "angle": -142 },
+    { "node": "Ramp_Low", "axis": "z", "angle": 180 },
+    { "node": "CargoRamp", "axis": "x", "angle": 146 }
+  ],
+  "gear": [
+    { "node": "Gear_R", "axis": "z", "angle": -51 },
+    { "node": "Gear_L", "axis": "z", "angle": 51 },
+    { "nodes": ["Foot_R", "Foot_L"], "axis": "z", "angle": 42 }
+  ]
+}
