@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StarOS: your Star Citizen cockpit on iPad</title>
+  <meta name="claude:search" content="Website of StarOS, a free companion app for Star Citizen that shows your ship in 3D on an iPad and triggers its controls. Dark cockpit-style page with app screenshots, features, three-step install, transparency notes and FAQ. Also called landing page, second screen, companion app.">
+  <meta name="description" content="StarOS turns your iPad into a cockpit for Star Citizen: 3D ship, power, Star Map, Hathor tracker, hangar. Free, open source, built on the official telemetry SDK.">
+  <meta property="og:title" content="StarOS: your Star Citizen cockpit on iPad">
+  <meta property="og:description" content="3D ship, power, Star Map, Hathor, hangar. Free and open source.">
+  <meta property="og:image" content="https://tchayfobal2413.github.io/StarOS/img/og.jpg">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="alternate" hreflang="fr" href="../">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&family=Inter:wght@400;600&display=swap">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="logo" href="#top"><img src="../icon.svg" alt="">StarOS</a>
+    <nav aria-label="Sections">
+      <a href="#fonctions">Features</a>
+      <a href="#installation">Install</a>
+      <a href="#transparence">Transparency</a>
+      <a href="#faq">FAQ</a>
+      <a href="#communaute">Community</a>
+    </nav>
+    <a class="lang" href="../" hreflang="fr" lang="fr">FR</a>
+    <a class="btn main" href="https://github.com/tchayfobal2413/StarOS/releases/latest/download/StarOS-Setup.exe">Download</a>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <h1>Your Star Citizen cockpit, on your iPad.</h1>
+        <p class="lead">StarOS shows <b>your ship in 3D</b> next to your screen and controls it with one finger: power, doors, landing gear, lights, SCM / NAV, Star Map, Hathor tracker. <b>Free</b>, no account, built on CIG's <b>official telemetry SDK</b>.</p>
+        <div class="cta">
+          <a class="btn main" href="https://github.com/tchayfobal2413/StarOS/releases/latest/download/StarOS-Setup.exe">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>
+            Download for Windows</a>
+          <a class="btn" href="#fonctions">See the features</a>
+        </div>
+        <ul class="facts">
+          <li>Free, forever</li>
+          <li>Open source</li>
+          <li>Everything stays on your network</li>
+          <li>Windows 10 / 11 + iPad</li>
+        </ul>
+      </div>
+      <div class="device"><img src="../img/vol.webp" width="1600" height="1200" alt="StarOS Flight page on iPad: the Anvil Asgard in 3D, speed, shields, power and control tiles"></div>
+    </div>
+  </section>
+
+  <section id="fonctions">
+    <div class="wrap">
+      <div class="head">
+        <h2>Everything your ship has to say, at your fingertips.</h2>
+        <p>The iPad becomes a second screen that follows the game live. Each page has its colour: cyan in NAV, red in SCM, green on foot, amber for Hathor.</p>
+      </div>
+      <div class="strip">
+        <a href="#vol" style="--c: var(--cyan)"><b>Flight</b><span>3D ship and controls</span></a>
+        <a href="#energie" style="--c: var(--orange)"><b>Power</b><span>Weapons, engines, shields</span></a>
+        <a href="#nav" style="--c: var(--cyan)"><b>Nav</b><span>3D Star Map and routes</span></a>
+        <a href="#hathor" style="--c: var(--amber)"><b>Hathor</b><span>Steps and timer</span></a>
+        <a href="#hangar" style="--c: var(--cyan)"><b>Hangar</b><span>Ships and blueprints</span></a>
+        <a href="#pied" style="--c: var(--green)"><b>On foot</b><span>Health and gear</span></a>
+        <a href="#minage" style="--c: var(--red)"><b>Mining</b><span>Decoded scans (testing)</span></a>
+      </div>
+
+      <article class="feature" id="vol" style="--c: var(--cyan)">
+        <div class="shot frame"><img src="../img/vol.webp" width="1600" height="1200" loading="lazy" alt="Flight page: 3D ship and control tiles"></div>
+        <div>
+          <span class="tag">Flight</span>
+          <h3>Your ship in 3D, alive.</h3>
+          <p>Speed, heading, altitude, G-force, shields, hull, hydrogen and quantum fuel at a glance. The 3D model opens its doors, lowers its gear and raises its shield in step with the game.</p>
+          <ul>
+            <li>Big tiles: power, doors, locks, gear, VTOL, lights, SCM / NAV</li>
+            <li>Hexagonal shield that weakens on the side that takes hits</li>
+            <li>Up to 24 keyboard shortcuts of your own, as tiles</li>
+            <li>Long-press to move and resize tiles</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="feature" id="energie" style="--c: var(--orange)">
+        <div class="shot frame"><img src="../img/energie.webp" width="1600" height="1200" loading="lazy" alt="Power page: weapons, engines and shields gauges with presets"></div>
+        <div>
+          <span class="tag">Power</span>
+          <h3>Shift power without letting go of the stick.</h3>
+          <p>Three big weapons / engines / shields gauges, − and + buttons, and Attack, Escape, Defence, Balanced presets. StarOS keeps one split for SCM and one for NAV, like the game.</p>
+          <p class="warn">The game does not expose power: StarOS presses your game keys and estimates the levels (simulated keyboard input, see Transparency).</p>
+        </div>
+      </article>
+
+      <article class="feature" id="nav" style="--c: var(--cyan)">
+        <div class="shot frame"><img src="../img/nav.webp" width="1600" height="1200" loading="lazy" alt="Nav page: holographic 3D Star Map of Stanton, Pyro and Nyx"></div>
+        <div>
+          <span class="tag">Nav</span>
+          <h3>A 3D Star Map, and your route in one tap.</h3>
+          <p>Stanton, Pyro and Nyx as a hologram: systems, planets, moons, stations and points of interest. Search a place, star it, and <b>Set route</b> plots it in the game's Star Map.</p>
+          <ul>
+            <li>Quantum jumps followed live on the map</li>
+            <li>Route to the jump point when the destination is in another system</li>
+            <li>Places you discover in game added to your map</li>
+          </ul>
+          <p class="warn">Set route replays your keyboard and mouse moves on the PC (macro, see Transparency).</p>
+        </div>
+      </article>
+
+      <article class="feature" id="hathor" style="--c: var(--amber)">
+        <div class="shot frame"><img src="../img/hathor.webp" width="1600" height="1200" loading="lazy" alt="Hathor tracker: 3D laser site with the PAF-I to III, OLP and bunker steps"></div>
+        <div>
+          <span class="tag">Hathor</span>
+          <h3>The Hathor laser site, step by step.</h3>
+          <p>Tick PAF-I, II, III, the OLP and the bunker on a site rebuilt in 3D, then start the timer when the laser fires: an alert when the first rocks come back and before the end.</p>
+          <ul>
+            <li>Guide: walkthrough, cave ores, trades, gear</li>
+            <li>Progress kept on the PC, even if the iPad goes to sleep</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="feature" id="hangar" style="--c: var(--cyan)">
+        <div class="shot frame"><img src="../img/hangar.webp" width="1600" height="1200" loading="lazy" alt="Hangar: ship list with last known place and state"></div>
+        <div>
+          <span class="tag">Hangar</span>
+          <h3>Where is your ship? StarOS remembers.</h3>
+          <p>Every ship you fly joins your hangar with the last place and state you left it in: hull, hydrogen, quantum. And the blueprints you received are found in the game's log.</p>
+        </div>
+      </article>
+
+      <article class="feature" id="pied" style="--c: var(--green)">
+        <div class="shot frame"><img src="../img/pied.webp" width="1600" height="1200" loading="lazy" alt="On foot: 3D character, health, oxygen, hunger, thirst and tracked contract"></div>
+        <div>
+          <span class="tag">On foot</span>
+          <h3>Out of the seat, your character takes over.</h3>
+          <p>Big health readout, oxygen, hunger, thirst, temperature, tracked contract and objectives. Gear becomes tiles: mobiGlas, helmet, flashlight, inventory.</p>
+        </div>
+      </article>
+
+      <article class="feature" id="minage" style="--c: var(--red)">
+        <div class="shot frame"><img src="../img/minage.webp" width="1600" height="1200" loading="lazy" alt="Mining page: signature 17,080 decoded as 4 iron rocks, composition and refineries"></div>
+        <div>
+          <span class="tag">Mining <em>Testing</em></span>
+          <h3>Your scan, decoded before you even mine.</h3>
+          <p>At the mining seat, StarOS reads the signature the game shows and tells you what it is: rock type, number of rocks, composition, resistance, instability, where to refine and where to sell.</p>
+          <p class="warn">Reads the PC screen (capture + Windows OCR), without sending anything to the game. Coming in a future version.</p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section id="installation" class="alt">
+    <div class="wrap">
+      <div class="head">
+        <h2>Ready in a few minutes.</h2>
+        <p>A small program runs on your gaming PC and the iPad connects to it over your home Wi-Fi. Nothing leaves your network.</p>
+      </div>
+      <ol class="steps">
+        <li><h3>Turn on telemetry</h3><p>In Star Citizen's options, turn on <b>Game Telemetry</b> and <b>Game Telemetry Actions</b>. Access can stay on “Local Only”.</p></li>
+        <li><h3>Install StarOS on the PC</h3><p>Run the setup. StarOS sits next to the clock, finds the game's passphrase by itself and updates in one click.</p></li>
+        <li><h3>Scan the QR code</h3><p>With the iPad on the same Wi-Fi, scan the QR code in the StarOS window, then add it to the Home Screen.</p></li>
+      </ol>
+      <p class="need">You need: Windows 10 or 11 with Star Citizen, and an iPad (or any recent browser on the same network). The app is in French for now; English is on the way. <a href="https://github.com/tchayfobal2413/StarOS/releases">All versions</a></p>
+    </div>
+  </section>
+
+  <section id="transparence">
+    <div class="wrap">
+      <div class="head">
+        <h2>What StarOS does, and what it doesn't.</h2>
+        <p>We would rather be clear: here is exactly how StarOS talks to the game, and which features go beyond the official framework.</p>
+      </div>
+      <div class="honest">
+        <div style="--c: var(--green)" class="frame">
+          <h3>Through the official SDK</h3>
+          <ul>
+            <li>Your ship and character displays come from the game's <b>official telemetry</b></li>
+            <li>Controls (doors, gear, lights, SCM / NAV…) go through the <b>official actions</b>, only when you tap</li>
+            <li>Game files are <b>read only</b>, never changed</li>
+            <li>Telemetry stays on <b>your local network</b></li>
+          </ul>
+        </div>
+        <div style="--c: var(--orange)" class="frame">
+          <h3>Outside the SDK framework</h3>
+          <ul>
+            <li><b>Set route</b>, <b>Power</b>, <b>Reset view</b> and your shortcuts: StarOS presses game keys on your PC (simulated input), only when you tap</li>
+            <li><b>Anti-AFK</b>: automation that opens and closes the mobiGlas, against CIG's rules</li>
+            <li><b>Mining</b>: reads the PC screen</li>
+          </ul>
+          <p style="margin-top:12px;color:var(--muted);font-size:15px">Use these features knowingly, at your own risk.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" class="alt">
+    <div class="wrap">
+      <div class="head"><h2>FAQ</h2></div>
+      <div class="faq">
+        <details><summary>Is it really free?</summary><p>Yes, and it will stay free: no paid version, no ads, no account. It is a fan project made in our spare time.</p></details>
+        <details><summary>Does it put my account at risk?</summary><p>Displays and the basic controls go through CIG's official SDK. The simulated-input features and Anti-AFK go beyond it: we cannot guarantee anything for them. They are listed above, and you choose whether to use them.</p></details>
+        <details><summary>Do I need an iPad?</summary><p>StarOS is designed for the iPad, but the web app opens in any recent browser on the same network: Android tablet, phone, another PC.</p></details>
+        <details><summary>Does it work on Mac or Linux?</summary><p>The PC program is for Windows 10 and 11, where Star Citizen runs.</p></details>
+        <details><summary>Does StarOS slow the game down?</summary><p>The relay is light: it reads local telemetry and serves a web page. The 3D rendering happens on the iPad, not on your PC.</p></details>
+        <details><summary>Where do the 3D models and the map come from?</summary><p>They are original creations made from public images, with no file or asset extracted from the game. Places come from the community UEX API.</p></details>
+        <details><summary>How do I report a bug or suggest an idea?</summary><p>On the <a href="https://github.com/tchayfobal2413/StarOS/issues">project's GitHub</a>, and soon on our Discord.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section id="communaute" class="join">
+    <div class="wrap">
+      <div>
+        <h2>Join the crew.</h2>
+        <p>StarOS is made by two players, for players. Your ideas decide what comes next: Hathor speedruns, Pyro activities, a phone version…</p>
+      </div>
+      <div class="cta">
+        <a class="btn main" id="discord" href="#communaute" data-discord="">Discord (soon)</a>
+        <a class="btn" href="https://github.com/tchayfobal2413/StarOS">Code on GitHub</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <nav aria-label="Links"><a href="https://github.com/tchayfobal2413/StarOS">GitHub</a><a href="https://github.com/tchayfobal2413/StarOS/releases">Releases</a><a href="https://github.com/tchayfobal2413/StarOS/issues">Report a bug</a><a href="../" hreflang="fr">Français</a></nav>
+    <p>StarOS is an independent, non-commercial fan project. It is neither endorsed nor supported by Cloud Imperium Games or Roberts Space Industries. Star Citizen is a trademark of Cloud Imperium Games.</p>
+  </div>
+</footer>
+<script>
+{
+  // Fill in the invite link once the server exists: the button turns into a real link.
+  const discord = document.getElementById('discord');
+  const url = discord.dataset.discord;
+  if (url) { discord.href = url; discord.textContent = 'Join the Discord'; }
+}
+</script>
+</body>
+</html>

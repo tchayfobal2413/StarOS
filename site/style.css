@@ -1,0 +1,158 @@
+/* StarOS website: the app's own look (dark cockpit, cyan NAV, red SCM, amber Hathor, green on foot),
+   corner brackets, real screenshots. Plain CSS, no build step. */
+:root {
+  --bg: #04080c;
+  --bg2: #071118;
+  --panel: #0a161e;
+  --line: rgba(95, 243, 255, 0.16);
+  --ink: #dff9ff;
+  --muted: #86aeb8;
+  --cyan: #5ff3ff;
+  --red: #ff3355;
+  --amber: #ffb000;
+  --green: #38f2a0;
+  --orange: #ff8a3d;
+  --tone: var(--cyan);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); overflow-x: clip;
+  font: 17px/1.6 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+img { display: block; max-width: 100%; height: auto; }
+a { color: var(--cyan); }
+h1, h2, h3 { font-family: "Chakra Petch", "Inter", sans-serif; font-weight: 600; line-height: 1.08; margin: 0; }
+h1 { font-size: clamp(38px, 6vw, 64px); }
+h2 { font-size: clamp(30px, 4vw, 44px); }
+h3 { font-size: 24px; }
+p { margin: 0; }
+.wrap { width: min(1240px, 100% - 40px); margin-inline: auto; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
+
+/* Buttons: angular, like the app's tiles */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 22px;
+  font: 600 16px/1 "Chakra Petch", sans-serif; letter-spacing: 0.04em; text-decoration: none; color: var(--ink);
+  border: 1px solid var(--line); background: rgba(95, 243, 255, 0.04);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  transition: background 0.2s, border-color 0.2s;
+}
+.btn:hover { background: rgba(95, 243, 255, 0.1); border-color: var(--cyan); }
+.btn:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.btn.main { background: var(--cyan); color: #031015; border-color: var(--cyan); }
+.btn.main:hover { background: #a9f8ff; }
+.btn svg { width: 20px; height: 20px; flex: none; }
+
+/* Header */
+header {
+  position: sticky; top: 0; z-index: 10; background: rgba(4, 8, 12, 0.86); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+header .wrap { display: flex; align-items: center; gap: 22px; min-height: 64px; }
+.logo { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font: 600 22px/1 "Chakra Petch", sans-serif; letter-spacing: 0.06em; }
+.logo img { width: 32px; height: 32px; }
+header nav { display: flex; gap: 22px; margin-left: auto; overflow-x: auto; scrollbar-width: none; }
+header nav a { flex: none; color: var(--muted); text-decoration: none; font-size: 15px; }
+header nav a:hover { color: var(--ink); }
+header .btn { min-height: 40px; padding: 0 16px; font-size: 15px; flex: none; }
+.lang { flex: none; color: var(--muted); font-size: 14px; text-decoration: none; border: 1px solid var(--line); padding: 6px 9px; }
+@media (max-width: 860px) { header nav { display: none; } header .logo { margin-right: auto; } }
+
+/* Hero: the iPad is the picture */
+.hero {
+  position: relative; padding: 56px 0 72px; overflow: hidden;
+  background:
+    radial-gradient(60% 70% at 72% 45%, rgba(95, 243, 255, 0.14), transparent 70%),
+    linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%);
+}
+.hero::before { /* faint HUD grid */
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.35;
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 56px 56px; mask-image: radial-gradient(80% 80% at 60% 40%, #000, transparent);
+}
+.hero .wrap { position: relative; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: center; }
+.hero p.lead { margin-top: 20px; font-size: 19px; color: var(--muted); max-width: 34em; }
+.hero p.lead b { color: var(--ink); font-weight: 600; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 22px; padding: 0; list-style: none; font-size: 14px; color: var(--muted); }
+.facts li::before { content: "◆"; color: var(--cyan); font-size: 9px; margin-right: 8px; vertical-align: 2px; }
+@media (max-width: 960px) { .hero .wrap { grid-template-columns: minmax(0, 1fr); } }
+
+/* Device frame around screenshots */
+.device {
+  position: relative; padding: 14px; border-radius: 30px; background: #0b0f13;
+  border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: 0 30px 90px -20px rgba(95, 243, 255, 0.28), 0 0 0 1px #000 inset;
+}
+.device img { border-radius: 16px; aspect-ratio: 4 / 3; width: 100%; object-fit: cover; }
+.hero .device { transform: perspective(1600px) rotateY(-9deg) rotateX(3deg); }
+@media (max-width: 960px) { .hero .device { transform: none; } }
+
+/* Bracketed panel */
+.frame { position: relative; }
+.frame::before, .frame::after { content: ""; position: absolute; width: 18px; height: 18px; border: 2px solid var(--tone); pointer-events: none; }
+.frame::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+.frame::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+
+/* Sections */
+section { padding: 88px 0; }
+section.alt { background: var(--bg2); border-block: 1px solid var(--line); }
+.head { max-width: 46em; margin-bottom: 44px; }
+.head p { margin-top: 14px; color: var(--muted); font-size: 18px; }
+
+/* Feature strip: the pages of the app, each with its colour */
+.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 64px; }
+.strip a { --tone: var(--c); display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; text-decoration: none; color: var(--ink); background: var(--panel); border: 1px solid var(--line); }
+.strip a b { font: 600 18px/1.1 "Chakra Petch", sans-serif; color: var(--c); }
+.strip a span { font-size: 14px; color: var(--muted); line-height: 1.35; }
+.strip a:hover { border-color: var(--c); }
+
+.feature { --tone: var(--c, var(--cyan)); display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 52px; align-items: center; padding: 40px 0; }
+.feature + .feature { border-top: 1px solid var(--line); }
+.feature:nth-of-type(even) { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+.feature:nth-of-type(even) .shot { order: 2; }
+.feature .shot img { aspect-ratio: 4 / 3; width: 100%; object-fit: cover; border: 1px solid var(--line); }
+.feature .tag { display: inline-block; font-size: 14px; font-weight: 600; color: var(--c, var(--cyan)); margin-bottom: 10px; }
+.feature .tag em { font-style: normal; color: #031015; background: var(--c, var(--cyan)); padding: 2px 8px; margin-left: 8px; font-size: 12px; }
+.feature h3 { font-size: clamp(26px, 3vw, 34px); }
+.feature p { margin-top: 14px; color: var(--muted); }
+.feature ul { margin: 16px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.feature li { padding-left: 22px; position: relative; }
+.feature li::before { content: ""; position: absolute; left: 0; top: 0.62em; width: 9px; height: 9px; transform: rotate(45deg); border: 2px solid var(--c, var(--cyan)); }
+.feature .warn { margin-top: 14px; font-size: 14px; color: var(--orange); }
+@media (max-width: 900px) { .feature, .feature:nth-of-type(even) { grid-template-columns: minmax(0, 1fr); gap: 24px; } .feature:nth-of-type(even) .shot { order: 0; } }
+
+/* Install steps */
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; padding: 0; margin: 0; list-style: none; counter-reset: s; }
+.steps li { counter-increment: s; padding: 26px 24px 24px; background: var(--panel); border: 1px solid var(--line); }
+.steps li::before { content: counter(s); display: block; font: 600 46px/1 "Chakra Petch", sans-serif; color: var(--cyan); margin-bottom: 14px; }
+.steps h3 { font-size: 21px; }
+.steps p { margin-top: 8px; color: var(--muted); font-size: 16px; }
+.need { margin-top: 26px; color: var(--muted); font-size: 15px; }
+
+/* Transparency */
+.honest { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.honest div { --tone: var(--c); padding: 26px; background: var(--panel); border: 1px solid var(--line); }
+.honest h3 { font-size: 21px; color: var(--c); }
+.honest ul { margin: 12px 0 0; padding-left: 20px; color: var(--muted); font-size: 16px; display: grid; gap: 6px; }
+.honest b { color: var(--ink); font-weight: 600; }
+
+/* FAQ */
+.faq { display: grid; gap: 10px; max-width: 900px; }
+.faq details { background: var(--panel); border: 1px solid var(--line); padding: 0 22px; }
+.faq summary { cursor: pointer; padding: 18px 0; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+.faq summary::after { content: "+"; color: var(--cyan); font-size: 22px; line-height: 1; }
+.faq details[open] summary::after { content: "−"; }
+.faq details p { padding-bottom: 18px; color: var(--muted); }
+
+/* Community band */
+.join { background: linear-gradient(120deg, rgba(95, 243, 255, 0.12), rgba(255, 51, 85, 0.08)); }
+.join .wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 30px; align-items: center; }
+.join p { margin-top: 12px; color: var(--muted); max-width: 40em; }
+@media (max-width: 760px) { .join .wrap { grid-template-columns: minmax(0, 1fr); } }
+
+footer { padding: 40px 0 56px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+footer .wrap { display: grid; gap: 14px; }
+footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+footer a { color: var(--muted); }

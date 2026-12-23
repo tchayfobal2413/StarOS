@@ -56,4 +56,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v$env:STAROS_VERSION" "installer/output/StarOS-Setup-$env:STAROS_VERSION.exe" --target $env:GITHUB_SHA --title "StarOS $env:STAROS_VERSION" --notes "Build de PROD ($env:GITHUB_SHA). Projet non officiel, non affilié à Cloud Imperium Games."
+          # Same installer under a fixed name too: the website links to releases/latest/download/StarOS-Setup.exe.
+          Copy-Item "installer/output/StarOS-Setup-$env:STAROS_VERSION.exe" "installer/output/StarOS-Setup.exe"
+          gh release create "v$env:STAROS_VERSION" "installer/output/StarOS-Setup-$env:STAROS_VERSION.exe" "installer/output/StarOS-Setup.exe" --target $env:GITHUB_SHA --title "StarOS $env:STAROS_VERSION" --notes "Build de PROD ($env:GITHUB_SHA). Projet non officiel, non affilié à Cloud Imperium Games."
