@@ -22,7 +22,8 @@ import { HathorGuide } from './hathor-wiki.js';
 import { HathorView, HathorPanel, HathorAlert, useHathorAlert, useHathorPreload } from './hathor.js';
 import { ActivityMenu, ActivityPage, ActivityTimer } from './activities.js';
 import { PowerView, PowerContext, PowerDeck, PowerShipSetup } from './power.js';
-import { SettingsPage } from './settings.js';
+import { GroupNews } from './online.js';
+import { SettingsPage, openSection } from './settings.js';
 import { HangarPage, ShipQuestion, useNewShip } from './hangar.js';
 import { sweep, wave, centerOf, useTween, installTapFx } from './fx.js';
 import { shortcutTiles } from './shortcuts.js';
@@ -71,6 +72,7 @@ function App() {
   const openMenu = () => setMenuOpen(true);
   const toggleHangar = () => { setSettingsOpen(false); showActivity(null); setHangarOpen(!hangarOpen); };
   const toggleSettings = () => { setHangarOpen(false); showActivity(null); setSettingsOpen(!settingsOpen); };
+  const openGroup = () => { openSection('online'); setHangarOpen(false); showActivity(null); setSettingsOpen(true); };
   const wide = settingsOpen || hangarOpen || (activity && !hathorOpen); // they take the whole width
   const [alert, closeAlert] = useHathorAlert(state.hathor);
   useHathorPreload(state.hathor);
@@ -95,7 +97,7 @@ function App() {
   // Left: the big view of the screen. Below it, the screen's action tiles.
   const left = settingsOpen ? html`<${SettingsPage} key="settings" connection=${connection} state=${state} onClose=${toggleSettings} />`
     : hangarOpen ? html`<${HangarPage} key="hangar" connection=${connection} state=${state} onClose=${toggleHangar} onMap=${() => openPage('nav')} />`
-    : activity && !hathorOpen ? html`<${ActivityPage} key="exec" part=${part} connection=${connection} state=${state} onMenu=${openMenu} onClose=${closeActivity} />`
+    : activity && !hathorOpen ? html`<${ActivityPage} key="exec" part=${part} connection=${connection} state=${state} onMenu=${openMenu} onGroup=${openGroup} onClose=${closeActivity} />`
     : hathorOpen && guideOpen ? html`<${HathorGuide} key="guide" onClose=${() => setGuideOpen(false)} />`
     : hathorOpen ? html`<${HathorView} key="hathor" hathor=${state.hathor} />`
     : person ? html`<${CharacterViewport} key="foot" state=${state} />`
@@ -111,7 +113,7 @@ function App() {
   const right = wide ? null
     : hathorOpen ? html`
       <${Context} key="hathor">
-        <${HathorPanel} hathor=${state.hathor} connection=${connection} guide=${guideOpen} onGuide=${() => setGuideOpen(!guideOpen)} onMenu=${openMenu} onClose=${closeActivity} />
+        <${HathorPanel} hathor=${state.hathor} online=${state.online} onGroup=${openGroup} connection=${connection} guide=${guideOpen} onGuide=${() => setGuideOpen(!guideOpen)} onMenu=${openMenu} onClose=${closeActivity} />
       <//>`
     : person ? html`<${CharacterContext} key="foot" state=${state} onTrigger=${trigger} />`
     : page === 'power' ? html`<${PowerContext} key="power" connection=${connection} power=${state.power} nav=${state.nav} />`
@@ -127,10 +129,11 @@ function App() {
       ${deck}
       <${TabBar} state=${state} screen=${screen} onPage=${openPage} vehicle=${vehicle} actions=${actions} onFoot=${onFoot}
                  activity=${activity} onActivities=${openMenu} onHangar=${toggleHangar} onSettings=${toggleSettings} />
-      ${menuOpen && html`<${ActivityMenu} state=${state} current=${activity} onChoose=${openActivity} onClose=${() => setMenuOpen(false)} />`}
+      ${menuOpen && html`<${ActivityMenu} state=${state} current=${activity} onChoose=${openActivity} onGroup=${openGroup} onClose=${() => setMenuOpen(false)} />`}
       <${HathorAlert} alert=${alert} onClose=${closeAlert} />
       <div class="asks">
         ${newShip && html`<${ShipQuestion} key=${newShip.id} ship=${newShip} connection=${connection} onLater=${askLater} />`}
+        <${GroupNews} state=${state} connection=${connection} />
         <${Onward} state=${state} connection=${connection} />
         <${Discovery} state=${state} connection=${connection} />
       </div>

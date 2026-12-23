@@ -30,6 +30,7 @@ export function saveAccessCode(code) {
  * - feedback: {text, isError, id} after an action, or null
  * - nav: destination shortcuts and Star Map macro state (see bridge/src/nav.rs), or null
  * - catalog: Star Map catalog status ({state, count, updatedAt, error}); the list is at /catalog.json
+ * - online: friends, group and server (see bridge/src/online.rs)
  * - fleet, blueprints: the player's ships and blueprints (see bridge/src/fleet.rs, blueprints.rs)
  */
 export class Connection {
@@ -136,6 +137,9 @@ export class Connection {
         break;
       case 'layout':
         this.set({ layout: message.data });
+        break;
+      case 'online':
+        this.set({ online: message.data });
         break;
       case 'catalog':
         this.set({ catalog: message.data });

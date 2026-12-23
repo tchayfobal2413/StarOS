@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
-import { Card } from './settings.js';
+import { Card } from './settings-parts.js';
 import { ago, useCatalog } from './explorer.js';
 import { focus } from './navfocus.js';
 import { Sessions } from './sessions.js';

@@ -7,6 +7,7 @@ import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Icon } from './icons.js';
+import { GroupChip } from './online.js';
 
 const html = htm.bind(h);
 
@@ -449,7 +450,7 @@ function rock(x, y, r, i) {
 
 // MARK: - Over the scene, on the right: steps, laser, timer
 
-export function HathorPanel({ hathor, connection, guide, onGuide, onMenu, onClose }) {
+export function HathorPanel({ hathor, online, connection, guide, onGroup, onGuide, onMenu, onClose }) {
   const s = hathor?.state;
   const t = timer(hathor);
   useTick(1000, !!t && !t.done);
@@ -466,6 +467,7 @@ export function HathorPanel({ hathor, connection, guide, onGuide, onMenu, onClos
         <h2>Hathor</h2>
         <button class="close" aria-label="Fermer le suivi Hathor" onClick=${onClose}>✕</button>
       </div>
+      <${GroupChip} online=${online} onOpen=${onGroup} />
       <button class="mode hx-guide ${guide ? 'on' : ''}" aria-pressed=${guide} onClick=${onGuide}>${guide ? 'Revenir au site en 3D' : 'Guide et minerais'}</button>
       <ol class="hx-steps">
         ${STEPS.map((step, i) => html`
@@ -490,7 +492,7 @@ export function HathorPanel({ hathor, connection, guide, onGuide, onMenu, onClos
       <div class="hx-actions">
         ${confirmReset ? html`
           <button class="mode" onClick=${() => setConfirmReset(false)}>Annuler</button>
-          <button class="mode hx-danger" onClick=${() => { setConfirmReset(false); send('hathorReset', {}, 'Suivi Hathor remis à zéro'); }}>Confirmer</button>` : html`
+          <button class="mode hx-danger" onClick=${() => { setConfirmReset(false); send('hathorReset', {}, 'Suivi Hathor remis à zéro'); }}>${online?.group ? 'Confirmer pour le groupe' : 'Confirmer'}</button>` : html`
           <button class="mode" onClick=${() => setConfirmReset(true)}>Nouveau site / remettre à zéro</button>`}
       </div>
     </section>`;
