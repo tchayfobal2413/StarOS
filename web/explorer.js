@@ -54,6 +54,14 @@ export function indexCatalog(raw) {
   };
   const search = raw.nodes.map((n) => [fold([n.name, n.alias, ...(n.names ?? [])].filter(Boolean).join(' ')), n]);
 
+  /** The places whose name holds what is typed, those starting with it first. */
+  const lookup = (query, max) => {
+    const q = fold(query.trim());
+    const hits = search.filter(([name]) => name.includes(q)).map(([name, n]) => [name.startsWith(q) || fold(n.alias ?? '').startsWith(q) ? 0 : 1, n]);
+    hits.sort((a, b) => a[0] - b[0] || byName(a[1], b[1]));
+    return hits.slice(0, max).map(([, n]) => n);
+  };
+
   // By name, to find the places the game names (location, quantum destination).
   const byKey = new Map();
   for (const n of raw.nodes) {
@@ -130,7 +138,7 @@ export function indexCatalog(raw) {
     }
     return found;
   };
-  return { ...raw, byId, children, below, path, search, find, target, locate, systemOf, via };
+  return { ...raw, byId, children, below, path, lookup, find, target, locate, systemOf, via };
 }
 
 // One download per version, shared by the map and the explorer.
@@ -164,7 +172,7 @@ export const isFolder = (catalog, node) => (catalog.children.get(node.id)?.lengt
 /** A route can't target a whole system: it needs a jump first. */
 export const routable = (node) => node.kind !== 'system';
 
-function ago(seconds) {
+export function ago(seconds) {
   if (!seconds) return '';
   const minutes = Math.max(0, Math.round((Date.now() / 1000 - seconds) / 60));
   if (minutes < 2) return "à l'instant";
@@ -210,12 +218,8 @@ export function PlaceSearch({ catalog, tools, canRoute, onShow }) {
   const [query, setQuery] = useState('');
   const input = useRef(null);
   const results = useMemo(() => {
-    const q = fold(query.trim());
-    if (!catalog || q.length < 2) return null;
-    const hits = catalog.search.filter(([name]) => name.includes(q))
-      .map(([name, n]) => [name.startsWith(q) || fold(n.alias ?? '').startsWith(q) ? 0 : 1, n]);
-    hits.sort((a, b) => a[0] - b[0] || byName(a[1], b[1]));
-    return hits.slice(0, MAX_RESULTS).map(([, n]) => n);
+    if (!catalog || query.trim().length < 2) return null;
+    return catalog.lookup(query, MAX_RESULTS);
   }, [catalog, query]);
   const close = () => { setQuery(''); input.current?.blur(); };
   const show = (node) => { close(); onShow(node); };

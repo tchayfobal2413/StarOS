@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { BUNKER, EMITTER, FEED, JOINT, LIVERY, MOON, OLP_AT, PAFS, PIT, bunker, deposit, dropNumbers, grainTexture, ground, groundGeometry, paf, platform, stones } from './hathor-models.js';
+import { BUNKER, EMITTER, FEED, JOINT, LIVERY, MOON, OLP_AT, PAFS, PIT, bunker, deposit, grainTexture, ground, groundGeometry, paf, platform, stones } from './hathor-models.js';
 
 const { PI, abs, atan2, cos, exp, hypot, max, min, sin } = Math;
 const clamp = (v, a, b) => min(b, max(a, v));
@@ -33,6 +33,10 @@ const ABERDEEN = {
 };
 /** The moon a site name belongs to, as typed by the player; Daymar's look when unknown. */
 const moonOf = (site) => (/ruptura|vivere|aberdeen/i.test(site ?? '') ? ABERDEEN : DAYMAR);
+
+/** The place of each step, and how long the camera still looks at it once it has come alive. */
+const STEP_PLACES = ['paf1', 'paf2', 'paf3', 'olp', 'bunker'];
+const VISIT_MS = 1800, VISIT_MAX_MS = 11000;
 
 const HOME = { x: 0, y: 36, z: 0, from: [0.5, 0.13, 0.86], distance: 134 };
 
@@ -239,10 +243,9 @@ function skyMesh(grain) {
 /** Colors shown as they are (sky and haze are not tone mapped). */
 const display = (target, hex) => target.setStyle(hex, THREE.LinearSRGBColorSpace);
 
-export class HathorSite {
-  constructor(host, handlers) {
-    this.host = host;
-    this.handlers = handlers;
+class HathorSite {
+  constructor() {
+    this.handlers = {};
     const renderer = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }));
     this.ratio = min(window.devicePixelRatio || 1, 1.75);
     renderer.setPixelRatio(this.ratio);
@@ -252,13 +255,11 @@ export class HathorSite {
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false; // only when a dish moves or the cave opens
     renderer.info.autoReset = true;
-    host.append(renderer.domElement);
     this.layer = document.createElement('div');
     this.layer.className = 'sm-labels hx-labels';
     this.reticle = document.createElement('i');
     this.reticle.className = 'sm-reticle';
     this.layer.append(this.reticle);
-    host.append(this.layer);
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2('#000', 0.004);
@@ -267,22 +268,62 @@ export class HathorSite {
     c.enableDamping = true; c.dampingFactor = 0.08; c.rotateSpeed = 0.6; c.zoomSpeed = 0.9; c.screenSpacePanning = true;
     c.minDistance = 5; c.maxDistance = 170; c.maxPolarAngle = PI * 0.97;
     c.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
-    this.state = null; this.moon = null; this.shot = null; this.view = null; this.tween = null;
+    this.state = null; this.wanted = null; this.moon = null; this.selected = null; this.visit = null; this.shot = null; this.view = null; this.tween = null;
     this.film = -1; this.shake = 0; this.spin = 0;
     this.time = 0; this.open = 0; this.charge = 0; this.busy = 0; this.slow = 0; this.count = 0; this.touched = 0;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.v = new THREE.Vector3(); this.w = new THREE.Vector3();
-    this.build();
+    this.watch = new ResizeObserver(() => this.resize());
+    this.ready = this.prepare();
+  }
+
+  // MARK: In and out of the page
+
+  /** Builds the site in short steps, so that the screen never freezes meanwhile, then warms the GPU up. */
+  async prepare() {
+    await this.build();
     this.listen();
-    this.resize();
-    this.place(HOME, true);
-    this.last = performance.now();
-    renderer.setAnimationLoop(() => this.frame());
+    this.place(HOME);
+    this.dress('');
+    await this.breathe();
+    await Promise.race([this.renderer.compileAsync(this.scene, this.camera), new Promise((done) => { setTimeout(done, 5000); })]);
+    this.built = true;
+    if (this.host) { this.resize(); this.start(); return; }
+    // Not shown yet: a first picture, tiny, sends the shapes, the textures and the shadows to the GPU.
+    this.paint(DAYMAR); this.pose();
+    this.renderer.setSize(16, 16);
+    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.render(this.scene, this.camera);
+  }
+  /** Lets the page draw between two steps; with nobody waiting, it takes its time. */
+  breathe() { return new Promise((done) => { setTimeout(done, this.host ? 0 : 50); }); }
+
+  /** Puts the site in the page; detach() takes it out and keeps it, so that it comes back at once. */
+  attach(host, handlers) {
+    this.host = host;
+    this.handlers = handlers;
+    host.append(this.renderer.domElement, this.layer);
+    this.state = this.wanted = null; this.shot = null; this.fingers = 0; this.down = null; this.visit = null; this.tween = null; this.film = -1; this.shake = 0;
+    this.controls.enabled = true;
+    this.watch.observe(host);
+    if (this.built) { this.resize(); this.start(); }
+  }
+  start() {
+    this.last = performance.now(); this.slow = this.count = 0;
+    if (this.wanted) this.update(this.wanted);
+    this.renderer.setAnimationLoop(() => this.frame());
+  }
+  detach() {
+    this.renderer.setAnimationLoop(null);
+    this.watch.disconnect();
+    this.renderer.domElement.remove(); this.layer.remove();
+    this.host = null; this.handlers = {};
+    if (this.built) this.renderer.setSize(16, 16); // gives the memory of the picture back
   }
 
   // MARK: Scene
 
-  build() {
+  async build() {
     const { scene } = this, grain = (this.grain = grainTexture());
     this.sunDir = new THREE.Vector3(0.78, 0.5, 0.36).normalize();
     this.sky = skyMesh(grain);
@@ -298,6 +339,7 @@ export class HathorSite {
     this.fire.position.set(0, 3, 0);
     scene.add(this.sky, this.sun, this.hemi, this.fire);
 
+    await this.breathe();
     // Ground: relief from the mesh, grain, strata and burns from the shader.
     const g = (this.groundUniforms = { grain: { value: grain }, opened: { value: 0 }, heat: { value: 0 }, wave: { value: -1 }, time: { value: 0 }, dust: { value: new THREE.Color() }, rock: { value: new THREE.Color() }, dark: { value: new THREE.Color() } });
     const soil = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
@@ -331,7 +373,9 @@ export class HathorSite {
         totalEmissiveRadiance += vec3(1.0, 0.3, 0.06) * heat * (hole * (0.15 + crack * 2.6 * (0.8 + 0.2 * sin(time * 2.0 + far))) + exp(-far * 0.7) * 0.8);
         if (wave >= 0.0) totalEmissiveRadiance += vec3(1.0, 0.55, 0.22) * (exp(-pow((far - wave) * 0.7, 2.0)) + 0.4 * exp(-pow((far - wave * 0.55) * 0.9, 2.0))) * exp(-wave * 0.05) * 1.6;`);
     };
-    const land = new THREE.Mesh(groundGeometry(), soil);
+    const relief = groundGeometry();
+    await this.breathe();
+    const land = new THREE.Mesh(relief, soil);
     land.receiveShadow = land.castShadow = true; land.frustumCulled = false;
     const stone = (this.stone = new THREE.MeshStandardMaterial({ roughness: 1 }));
     stone.onBeforeCompile = (shader) => {
@@ -346,12 +390,14 @@ export class HathorSite {
     };
     scene.add(land, ...stones(stone));
 
+    await this.breathe();
     // What the laser opens.
     const { blocks, crystals } = deposit(stone);
     this.cave = new THREE.Group(); this.cave.add(blocks, crystals); this.cave.visible = false;
     this.crystals = crystals;
     scene.add(this.cave);
 
+    await this.breathe();
     // Buildings: concrete with stains and joints, metal with plates.
     const wear = (scale, fogged) => {
       const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.05, side: THREE.DoubleSide, fog: fogged });
@@ -381,7 +427,9 @@ export class HathorSite {
     this.hull = hull; this.spaceLamp = spaceLamp;
     this.concrete = concrete;
     const glow = (this.glow = glowTexture());
-    this.pafs = PAFS.map(([x, z, yaw, tilt], i) => {
+    this.pafs = [];
+    for (const [i, [x, z, yaw, tilt]] of PAFS.entries()) {
+      await this.breathe();
       const y = ground(x, z), base = (u, v) => ground(x + u, z + v) - y;
       const model = paf(i, concrete, metal, lamp, base);
       model.root.position.set(x, y, z);
@@ -391,15 +439,18 @@ export class HathorSite {
       const beam = beamMesh('#4f9dff', 1.7, 0, 1), tip = glowSprite(glow, '#7cc4ff', 5);
       beam.material.uniforms.b.value.set(OLP_AT.x, OLP_AT.y + 1.4, OLP_AT.z);
       scene.add(beam, tip);
-      return { ...model, yaw, tilt, aim, lean: atan2(hypot(dx, dz), dy), value: 0, want: 0, beam, tip, x, y, z };
-    });
+      this.pafs.push({ ...model, id: `paf${i + 1}`, yaw, tilt, aim, lean: atan2(hypot(dx, dz), dy), value: 0, want: 0, beam, tip, x, y, z });
+    }
+    await this.breathe();
     const [bx, bz] = BUNKER, by = ground(bx, bz), face = 0.35;
     this.bunker = bunker(concrete, lamp, (u, v) => ground(bx + u * cos(face) + v * sin(face), bz - u * sin(face) + v * cos(face)) - by);
     this.bunker.root.position.set(bx, by, bz); this.bunker.root.rotation.y = face;
     this.beacon = glowSprite(glow, '#ff5030', 3); this.beacon.position.set(bx, by + 2.4, bz);
+    await this.breathe();
     this.station = new THREE.Group(); this.station.position.copy(OLP_AT); this.station.rotation.y = 0.5;
     scene.add(this.bunker.root, this.beacon, this.station);
 
+    await this.breathe();
     // The laser.
     this.muzzle = new THREE.Vector3(OLP_AT.x, OLP_AT.y - EMITTER, OLP_AT.z);
     this.laser = beamMesh('#ff7a24', 5, 0.14);
@@ -465,14 +516,23 @@ export class HathorSite {
   // MARK: State
 
   /** `shot`: seconds since the shot, or null. Places move to their new state; at first they are simply there. */
-  update({ steps, shot, done, respawned, site, paused, selected, notes }) {
-    const first = !this.state;
+  update(next) {
+    this.wanted = next;
+    if (!this.built || !this.host) return;
+    const { steps, shot, done, respawned, site, paused, selected, notes } = next;
+    const first = !this.state, before = this.state?.steps;
     this.paint(moonOf(site)); this.dress(site);
     this.paused = paused;
     this.state = { steps, done, respawned };
     const now = performance.now();
     if (shot === null) { this.shot = null; if (this.film >= 0) this.cut(); }
     else if (this.shot === null || abs((now - this.shot) / 1000 - shot) > 0.6) { if (!first && shot < 3 && this.shot === null && !this.still && !paused) { this.film = 0; this.touched = 0; } this.shot = now - shot * 1000; }
+    // A step just ticked: the camera goes and sees its place come alive, then steps back.
+    const ticked = before && shot === null ? STEP_PLACES.findLast((id, i) => steps[i] && !before[i]) : null;
+    if (first || selected !== this.selected) { this.selected = selected; this.visit = null; if (selected !== this.view || first) this.go(selected, first); }
+    if (this.visit && shot !== null) { this.visit = null; this.handlers.visit?.(null); } // the shot has its own film
+    if (this.visit && !steps[STEP_PLACES.indexOf(this.visit.id)]) this.leave();
+    if (ticked) this.visitTo(ticked);
     this.pafs.forEach((p, i) => { p.want = steps[i] ? 1 : 0; if (first) p.value = p.want; });
     for (const item of this.items) {
       const note = notes[item.id];
@@ -480,7 +540,7 @@ export class HathorSite {
       item.el.classList.toggle('done', note.on);
     }
     if (first) { this.open = this.wantOpen(); this.power = steps[3] ? 1 : 0; this.renderer.shadowMap.needsUpdate = true; this.pose(); }
-    if (selected !== this.view) this.go(selected, first);
+    if (first) this.frame(); // the first picture is there at once
   }
 
   elapsed() { return this.shot === null ? null : (performance.now() - this.shot) / 1000; }
@@ -535,6 +595,31 @@ export class HathorSite {
   }
   cut() { this.film = -1; if (this.tween) { this.tween = null; this.controls.enabled = true; } }
 
+  /** Shows the place of the step just ticked, until it has come alive (`from`: the arrival). */
+  visitTo(id) {
+    this.visit = { id, from: null, until: null };
+    if (this.view !== id) this.go(id, false);
+    this.handlers.visit?.(id);
+  }
+  /** What the step moves there is in place. */
+  settled(id) {
+    const paf = this.pafs.find((p) => p.id === id);
+    return paf ? paf.value === paf.want : id !== 'olp' || this.power >= 1;
+  }
+  /** Back to where the camera was: the whole site, or the place the player had chosen. */
+  leave() {
+    this.visit = null;
+    if (this.view !== this.selected) this.go(this.selected, false);
+    this.handlers.visit?.(null);
+  }
+  /** The player takes over during a visit: the camera stays there. */
+  stay() {
+    const { id } = this.visit;
+    this.visit = null; this.selected = id;
+    this.handlers.visit?.(null);
+    this.handlers.select(id);
+  }
+
   /** Turns round, slides and zooms at once; high in between when it goes from one place on the ground to another. */
   fly(place) {
     const end = this.frameOf(place), start = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
@@ -568,16 +653,14 @@ export class HathorSite {
 
   listen() {
     const el = this.renderer.domElement;
-    this.fingers = 0;
     this.off = new AbortController();
     const on = (target, type, fn) => target.addEventListener(type, fn, { signal: this.off.signal });
-    on(el, 'pointerdown', (e) => { this.fingers++; if (this.film >= 0) this.cut(); this.touched = performance.now(); this.down = this.fingers === 1 ? { x: e.clientX, y: e.clientY } : null; });
+    on(el, 'pointerdown', (e) => { this.fingers++; if (this.film >= 0) this.cut(); this.touched = performance.now(); if (this.visit && !this.tween) this.stay(); this.down = this.fingers === 1 ? { x: e.clientX, y: e.clientY } : null; });
     on(window, 'pointerup', (e) => { this.fingers = max(0, this.fingers - 1); this.touched = performance.now(); if (e.target === el) this.tap(e); this.down = null; });
     on(window, 'pointercancel', () => { this.fingers = max(0, this.fingers - 1); this.down = null; });
-    on(el, 'wheel', () => { if (this.film >= 0) this.cut(); this.touched = performance.now(); });
-    on(el, 'webglcontextrestored', () => { this.renderer.shadowMap.needsUpdate = true; });
-    this.watch = new ResizeObserver(() => this.resize());
-    this.watch.observe(this.host);
+    on(el, 'wheel', () => { if (this.film >= 0) this.cut(); this.touched = performance.now(); if (this.visit && !this.tween) this.stay(); });
+    // iPadOS took the GPU back while the page was away: some of the pictures drawn at the start are lost, so it is built again.
+    on(el, 'webglcontextlost', () => { if (kept === this) kept = null; this.handlers.lost?.(); });
     this.ray = new THREE.Raycaster();
   }
   tap(e) {
@@ -598,6 +681,7 @@ export class HathorSite {
     if (best) this.handlers.select(best.id);
   }
   resize() {
+    if (!this.host || !this.built) return;
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
     const before = this.camera.aspect;
@@ -629,6 +713,11 @@ export class HathorSite {
       this.controls.autoRotateSpeed = this.film >= 0 ? 0.9 : this.view ? 0.35 : 0.22;
       this.controls.update(dt);
     }
+    if (this.visit && !this.tween) {
+      this.visit.from ??= now;
+      if (this.settled(this.visit.id)) this.visit.until ??= now + VISIT_MS;
+      if (now > (this.visit.until ?? this.visit.from + VISIT_MAX_MS)) this.leave();
+    }
     this.direct(this.elapsed());
     this.keepIn();
     this.animate(dt);
@@ -656,7 +745,8 @@ export class HathorSite {
     const { steps, done, respawned } = this.state, time = this.time, t = this.elapsed();
     let moved = false;
     for (const p of this.pafs) {
-      if (p.value !== p.want) { p.value = this.still ? p.want : p.want > p.value ? min(p.want, p.value + dt / ALIGN) : max(p.want, p.value - dt / REST); moved = true; }
+      const wait = this.tween && this.visit?.id === p.id && performance.now() - this.tween.t0 < this.tween.ms * 0.4; // seen from close
+      if (p.value !== p.want && !wait) { p.value = this.still ? p.want : p.want > p.value ? min(p.want, p.value + dt / ALIGN) : max(p.want, p.value - dt / REST); moved = true; }
       const lit = smooth(0.94, 1, p.value) * (done ? 0 : 1), u = p.beam.material.uniforms;
       p.beam.visible = p.tip.visible = lit > 0;
       u.end.value = max(0.02, lit); u.time.value = time; u.power.value = lit * (1.1 + 0.15 * sin(time * 2 + p.x)) * (1 + 0.9 * this.charge);
@@ -670,7 +760,7 @@ export class HathorSite {
     g.opened.value = open; g.time.value = time;
     this.cave.visible = open > 0.02; this.cave.position.y = -(1 - open) * 4;
     // Platform and laser.
-    this.power += clamp((steps[3] ? 1 : 0) - this.power, -dt, dt * 0.7);
+    if (!(this.tween && this.visit?.id === 'olp')) this.power += clamp((steps[3] ? 1 : 0) - this.power, -dt, dt * 0.7);
     const ready = steps[4] && t === null, live = t !== null && !done, shooting = live && t < SHOT && !this.still;
     // The charge climbs in surges, the beam comes down thin, then opens; it thins out before it stops.
     const load = shooting ? smooth(0, HIT, t) * (1 - smooth(CUT, SHOT, t)) : ready ? 0.22 + 0.1 * sin(time * 3) : 0;
@@ -743,17 +833,10 @@ export class HathorSite {
       css.opacity = this.w.z < 1 ? 1 - smooth(1800, 2600, performance.now() - this.seen) : 0; // shows where it landed, then gets out of the way
     }
   }
-
-  dispose() {
-    this.renderer.setAnimationLoop(null);
-    this.off.abort(); this.watch.disconnect(); this.controls.dispose();
-    this.scene.traverse((o) => {
-      if (o.geometry && !o.geometry.userData.shared && !o.isSprite) o.geometry.dispose();
-      if (o.isInstancedMesh) o.dispose();
-      for (const m of [o.material].flat()) if (m) m.dispose();
-    });
-    this.grain.dispose(); this.mirror.dispose(); this.glow.dispose(); dropNumbers(); this.sun.shadow.dispose();
-    this.renderer.dispose(); this.renderer.forceContextLoss();
-    this.renderer.domElement.remove(); this.layer.remove();
-  }
 }
+
+// MARK: - One site for the life of the page
+
+let kept = null;
+/** The site, built once: leaving the Hathor page and coming back shows it at once. */
+export const hathorSite = () => (kept ??= new HathorSite());

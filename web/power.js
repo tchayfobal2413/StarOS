@@ -152,14 +152,14 @@ const DISMISSED = 'staros.powerSetupLater';
  * Opens by itself the first time the player flies a ship whose power isn't configured, to set its
  * slots per system. "Plus tard" closes it for this ship until the app is reopened.
  */
-export function PowerShipSetup({ power, connection }) {
+export function PowerShipSetup({ power, connection, wait }) {
   const ship = power?.ship;
   const [later, setLater] = useState(() => sessionStorage.getItem(DISMISSED) ?? '');
   const [draft, setDraft] = useState(null);
   useEffect(() => {
     if (ship && !ship.configured) setDraft({ max: [...power.max], model: power.model });
   }, [ship?.id, ship?.configured]);
-  if (!ship || ship.configured || later === ship.id || !draft) return null;
+  if (wait || !ship || ship.configured || later === ship.id || !draft) return null;
   const close = () => {
     try { sessionStorage.setItem(DISMISSED, ship.id); } catch { /* private browsing */ }
     setLater(ship.id);

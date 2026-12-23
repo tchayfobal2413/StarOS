@@ -59,7 +59,9 @@ use serde::Deserialize;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::{
+    blueprints,
     catalog,
+    fleet,
     hathor::Hathor,
     places,
     layout::{Layout, Layouts},
@@ -83,6 +85,8 @@ struct AppState {
     hathor: Arc<Hathor>,
     layouts: Arc<Layouts>,
     power: Arc<Power>,
+    fleet: Arc<fleet::Store>,
+    blueprints: Arc<blueprints::Store>,
     /// Can change while running ("new code" in the desktop window).
     access_code: watch::Receiver<Arc<str>>,
     /// A newer version on offer (desktop app's update check).
@@ -101,6 +105,8 @@ pub fn router(
     hathor: Arc<Hathor>,
     layouts: Arc<Layouts>,
     power: Arc<Power>,
+    fleet: Arc<fleet::Store>,
+    blueprints: Arc<blueprints::Store>,
     access_code: watch::Receiver<Arc<str>>,
     update: watch::Receiver<Option<Arc<str>>>,
     models: PathBuf,
@@ -110,11 +116,12 @@ pub fn router(
     Router::new()
         .route("/ws", get(websocket))
         .route("/catalog.json", get(catalog_file))
+        .route("/blueprints.json", get(blueprints_file))
         .route("/models/index.json", get(model_list))
         .route("/models/{file}", get(model_file))
         .route("/local/show", post(show))
         .fallback(static_file)
-        .with_state(AppState { hub, nav, catalog, hathor, layouts, power, access_code, update, models: Arc::new(models), clients, on_show })
+        .with_state(AppState { hub, nav, catalog, hathor, layouts, power, fleet, blueprints, access_code, update, models: Arc::new(models), clients, on_show })
 }
 
 /// From this PC only: another copy of the bridge asks this one to show its window, then quits.
@@ -189,6 +196,12 @@ async fn catalog_file(State(state): State<AppState>) -> Response {
     ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-cache")], json.to_string()).into_response()
 }
 
+/// The full list of blueprints (community wiki), public too.
+async fn blueprints_file(State(state): State<AppState>) -> Response {
+    let json = state.blueprints.json();
+    ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-cache")], json.to_string()).into_response()
+}
+
 async fn static_file(uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
     let path = if path.is_empty() { "index.html" } else { path };
@@ -214,7 +227,7 @@ async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, 
         if authorized {
             state.clients.fetch_add(1, Ordering::Relaxed);
         }
-        client(socket, state.hub, state.nav, state.catalog, state.hathor, state.layouts, state.power, state.update, authorized).await;
+        client(socket, state.hub, state.nav, state.catalog, state.hathor, state.layouts, state.power, state.fleet, state.blueprints, state.update, authorized).await;
         if authorized {
             state.clients.fetch_sub(1, Ordering::Relaxed);
         }
@@ -261,6 +274,8 @@ async fn client(
     hathor: Arc<Hathor>,
     layouts: Arc<Layouts>,
     power: Arc<Power>,
+    fleet: Arc<fleet::Store>,
+    blueprints: Arc<blueprints::Store>,
     mut update: watch::Receiver<Option<Arc<str>>>,
     authorized: bool,
 ) {
@@ -275,6 +290,8 @@ async fn client(
     let mut hathor_state = hathor.subscribe();
     let mut power_state = power.subscribe();
     let mut layout_state = layouts.subscribe();
+    let mut fleet_state = fleet.subscribe();
+    let mut blueprints_state = blueprints.subscribe();
 
     // First messages: current state.
     let hello = [
@@ -287,6 +304,8 @@ async fn client(
         Message::Text(hathor_state.borrow_and_update().as_ref().into()),
         Message::Text(power_state.borrow_and_update().as_ref().into()),
         Message::Text(layout_state.borrow_and_update().as_ref().into()),
+        Message::Text(fleet_state.borrow_and_update().as_ref().into()),
+        Message::Text(blueprints_state.borrow_and_update().as_ref().into()),
         app_message(&update.borrow_and_update()),
     ];
     for message in hello {
@@ -330,6 +349,14 @@ async fn client(
                 if changed.is_err() { break; }
                 Message::Text(layout_state.borrow_and_update().as_ref().into())
             }
+            changed = fleet_state.changed() => {
+                if changed.is_err() { break; }
+                Message::Text(fleet_state.borrow_and_update().as_ref().into())
+            }
+            changed = blueprints_state.changed() => {
+                if changed.is_err() { break; }
+                Message::Text(blueprints_state.borrow_and_update().as_ref().into())
+            }
             changed = nav_state.changed() => {
                 if changed.is_err() { break; }
                 Message::Text(nav_state.borrow_and_update().as_ref().into())
@@ -347,6 +374,14 @@ async fn client(
                         }
                         if let Ok(edit) = serde_json::from_str::<places::Edit>(&body) {
                             let _ = replies_tx.send((edit.id(), catalog.edit(edit))).await;
+                            continue;
+                        }
+                        if let Ok(edit) = serde_json::from_str::<fleet::Edit>(&body) {
+                            let _ = replies_tx.send(fleet.edit(edit)).await;
+                            continue;
+                        }
+                        if let Ok(edit) = serde_json::from_str::<blueprints::Edit>(&body) {
+                            let _ = replies_tx.send(blueprints.edit(edit)).await;
                             continue;
                         }
                         if let Ok(LayoutIn::LayoutSave { id, layout }) = serde_json::from_str::<LayoutIn>(&body) {

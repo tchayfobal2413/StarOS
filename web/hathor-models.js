@@ -724,7 +724,3 @@ export function platform(material, lamp, livery = LIVERY.lamina) {
   root.add(wheel);
   return { root, wheel, signal, heat };
 }
-
-export function dropNumbers() {
-  for (const t of numbers.splice(0)) t?.dispose();
-}
