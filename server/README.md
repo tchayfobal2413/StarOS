@@ -4,11 +4,11 @@ Le petit serveur commun aux joueurs qui utilisent StarOS : la carte partagée, l
 
 ## Ce qu'il reçoit
 
-- Un lieu, quand un joueur appuie pour le partager : nom, type, planète et système.
+- Un lieu, quand un joueur appuie pour l'ajouter : nom (celui que donne le jeu), type, planète et système.
 - Un pseudo, des amis et un groupe, si le joueur crée un profil. Pas de mot de passe, pas de compte RSI ; seule l'empreinte de la clé du profil est gardée.
 - Dans un groupe, les étapes cochées et les minuteurs lancés dans StarOS (Hathor et hangar exécutif), et si StarOS est ouvert.
 
-Jamais la télémétrie du jeu : ni position, ni vaisseau, ni identifiant du jeu. Les adresses IP servent à limiter les abus, une heure au plus et en mémoire. La page `/privacy` l'explique aux joueurs.
+Rien d'autre de la télémétrie du jeu : ni position, ni vaisseau, ni identifiant du jeu. Les adresses IP servent à limiter les abus, une heure au plus et en mémoire. La page `/privacy` l'explique aux joueurs.
 
 ## Installation avec Cavalier
 
@@ -82,9 +82,9 @@ Il faut Docker, Apache et le même enregistrement DNS.
 
 Si un autre proxy (Cloudflare, par exemple) se trouve devant Apache, les limites par adresse porteront sur ce proxy : active `mod_remoteip` dans Apache.
 
-## Valider les lieux
+## Corriger les lieux
 
-`https://staros.dev-board.cloud/admin`, avec la clé `ADMIN_TOKEN`. Une proposition n'est visible des autres joueurs qu'une fois publiée ; tu peux corriger son nom, son type ou sa planète avant. Un lieu refusé le reste s'il est proposé de nouveau. StarOS relit la carte toutes les 2 minutes.
+`https://staros.dev-board.cloud/admin`, avec la clé `ADMIN_TOKEN`. Un lieu ajouté par un joueur est aussitôt sur la carte de tous, les plus récents en haut de la page ; tu peux corriger son nom, son type ou sa planète, ou le retirer. Un lieu retiré le reste, même si un joueur l'ajoute de nouveau ; *Supprimer* l'oublie. StarOS relit la carte toutes les 2 minutes.
 
 ## Entretien à la main
 

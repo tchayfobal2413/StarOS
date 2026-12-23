@@ -7,10 +7,10 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
 const KINDS: [&str; 3] = ["station", "outpost", "poi"];
-/// Beyond this, new proposals wait until the queue is sorted.
-const MAX_PENDING: i64 = 1000;
+/// Beyond this, players can't add any more: far above what the game has.
+const MAX_PLACES: i64 = 5000;
 
-/// What a player proposes, and what the map shows: all of it typed or confirmed by hand.
+/// What a player shares, and what the map shows: all of it typed or confirmed by hand.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Place {
@@ -27,9 +27,9 @@ pub struct Entry {
     pub id: i64,
     #[serde(flatten)]
     pub place: Place,
-    /// pending, approved or rejected.
+    /// approved (on the map) or rejected (taken off by the administrator).
     pub status: String,
-    /// How many times it was proposed.
+    /// How many times it was shared.
     pub votes: i64,
 }
 
@@ -96,7 +96,7 @@ impl Store {
             "CREATE TABLE IF NOT EXISTS places (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL UNIQUE,
                 name TEXT NOT NULL, kind TEXT NOT NULL, parent TEXT NOT NULL, system TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending', votes INTEGER NOT NULL DEFAULT 1);
+                status TEXT NOT NULL, votes INTEGER NOT NULL DEFAULT 1);
              CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
              INSERT OR IGNORE INTO meta VALUES ('revision', 1);",
         )?;
@@ -121,17 +121,18 @@ impl Store {
         rows.collect()
     }
 
-    /// A player proposes a place. One already known only counts one more: a refused one stays refused.
-    pub fn propose(&mut self, place: Place) -> Result<(), Refusal> {
+    /// A player shares a place: it is on everyone's map at once. One already known only counts one more: one taken off stays off.
+    pub fn share(&mut self, place: Place) -> Result<(), Refusal> {
         let place = place.checked()?;
         if self.0.execute("UPDATE places SET votes = votes + 1 WHERE key = ?1", [place.key()])? > 0 {
             return Ok(());
         }
-        let waiting: i64 = self.0.query_row("SELECT COUNT(*) FROM places WHERE status = 'pending'", [], |r| r.get(0))?;
-        if waiting >= MAX_PENDING {
+        let count: i64 = self.0.query_row("SELECT COUNT(*) FROM places", [], |r| r.get(0))?;
+        if count >= MAX_PLACES {
             return Err(Refusal::Full);
         }
-        self.insert(&place, "pending")
+        self.insert(&place, "approved")?;
+        self.changed()
     }
 
     fn insert(&self, place: &Place, status: &str) -> Result<(), Refusal> {
@@ -142,7 +143,7 @@ impl Store {
         Ok(())
     }
 
-    /// The administrator puts a place on the map without a proposal.
+    /// The administrator puts a place on the map.
     pub fn add(&mut self, place: Place) -> Result<(), Refusal> {
         let place = place.checked()?;
         if self.taken(&place, 0)? {
@@ -156,10 +157,10 @@ impl Store {
         Ok(self.0.query_row("SELECT 1 FROM places WHERE key = ?1 AND id <> ?2", params![place.key(), but], |_| Ok(())).optional()?.is_some())
     }
 
-    /// The administrator corrects a place, and publishes or refuses it.
+    /// The administrator corrects a place, takes it off the map or puts it back.
     pub fn decide(&mut self, id: i64, place: Place, status: &str) -> Result<(), Refusal> {
         let place = place.checked()?;
-        if !["pending", "approved", "rejected"].contains(&status) {
+        if !["approved", "rejected"].contains(&status) {
             return Err(Refusal::Invalid("Statut inconnu"));
         }
         if self.taken(&place, id)? {

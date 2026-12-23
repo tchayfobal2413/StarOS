@@ -2,7 +2,7 @@
 // doesn't know it, the player is asked on arrival whether to add it, to link it to a place already
 // there under another name, or to ignore it. When the game only spells it otherwise, the map can take
 // the game's name. The bridge keeps the answers (bridge/src/places.rs).
-// With the StarOS server (online.js), the player may offer a place they add to everyone.
+// With the StarOS server (online.js), a place the player adds is on everyone's map.
 // Nothing is sent to the game, which gives no coordinates: only the world around is known.
 
 import { h } from 'preact';
@@ -150,7 +150,7 @@ const finder = new Finder(load().map((f) => ({ ...f, at: -Infinity })));
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(finder.found.map(({ game, name, node, parent }) => ({ game, name, node, parent })))); } catch { /* private browsing */ } };
 const later = new Set();
 
-const sharePlace = (connection, { game, name }) => connection.request('placeShare', { game }, `${name} proposé à tous les joueurs`);
+const sharePlace = (connection, { game, name }) => connection.request('placeShare', { game }, `${name} ajouté à la carte de tous`);
 export const forgetPlace = (connection, node) => connection.request('placeForget', { game: node.game }, `${node.name} retiré de la carte`);
 
 /** Asks about the places found, one at a time. */
@@ -212,8 +212,9 @@ function Question({ place, catalog, connection, online, onClose }) {
   const [busy, setBusy] = useState(false);
   const parent = world ?? place.parent ?? (place.start && catalog.path(place.start)[0]?.id) ?? null;
   const type = kind ?? kindOf(place.name, catalog.byId.get(parent));
-  // For the player alone, or offered to everyone too: only on this tap, and never with the game's id.
-  const add = async (share) => {
+  // With the server, for everyone: only on this tap, and never with the game's id.
+  const add = async () => {
+    const share = online?.usable;
     setBusy(true);
     const reply = await connection.request('placeAdd', { game: place.game, name: place.name, kind: type, parent }, share ? null : `${place.name} ajouté à la carte`);
     if (reply?.outcome === 'ok' && share) await sharePlace(connection, place);
@@ -242,11 +243,10 @@ function Question({ place, catalog, connection, online, onClose }) {
         <div class="place-row"><span>C'est déjà…</span>
           ${alike.map((n) => html`<button class="mode" disabled=${busy} onClick=${() => send('placeLink', { node: n.id }, `Relié à ${n.name}`)}>${n.name}</button>`)}
         </div>`}
-      ${online?.usable && html`<p>Partager envoie son nom, son type et l'astre, rien d'autre. Il sera sur la carte de tous une fois validé.</p>`}
+      ${online?.usable && html`<p>Il sera sur la carte de tous les joueurs. Seuls son nom, son type et l'astre sont envoyés.</p>`}
       <footer>
         <button class="mode" disabled=${busy} onClick=${() => send('placeIgnore', {}, 'Lieu ignoré')}>Ignorer</button>
-        ${online?.usable && html`<button class="mode" disabled=${busy || !parent} onClick=${() => add(false)}>Pour moi seul</button>`}
-        <button class="mode on" disabled=${busy || !parent} onClick=${() => add(!!online?.usable)}>${online?.usable ? 'Ajouter et partager' : 'Ajouter à la carte'}</button>
+        <button class="mode on" disabled=${busy || !parent} onClick=${add}>Ajouter à la carte</button>
       </footer>
     </section>`;
 }
@@ -280,7 +280,7 @@ export function PlacesSettings({ status, connection, online }) {
     <div class="place-list">
       ${added.map((p) => html`
         <div class="set-item" key=${p.game}>
-          <span>${p.name}<small>${p.shared ? 'Ajouté et proposé à tous' : 'Ajouté pour toi seul'}</small></span>
+          <span>${p.name}<small>${p.shared ? 'Sur la carte de tous' : 'Sur ta carte seulement'}</small></span>
           ${online?.usable && !p.shared && html`<button class="mode wide-btn" onClick=${() => sharePlace(connection, p)}>Partager</button>`}
           ${catalog && html`<${WorldSelect} catalog=${catalog} value=${catalog.byId.has(p.parent) ? p.parent : null} onChange=${(parent) => save(p, { parent })} />`}
           <select class="place-sel" aria-label=${`Type de ${p.name}`} value=${p.kind} onChange=${(e) => save(p, { kind: e.target.value })}>

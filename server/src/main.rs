@@ -1,11 +1,11 @@
 //! StarOS community server: the Star Map places players share, their friends and their groups.
 //!
 //! - `GET /v1/places`: the published places, with an ETag so an unchanged map costs nothing.
-//! - `POST /v1/places`: proposes one. It waits for the administrator.
+//! - `POST /v1/places`: adds one, on everyone's map at once.
 //! - `/admin`: the administrator's page, with `/v1/admin/places` behind the ADMIN_TOKEN.
 //! - The players' side (friends, groups, what a group ticks together) is in live.rs.
 //!
-//! It takes what players type and tap in StarOS, never the game's telemetry: see README.md.
+//! It takes what players type and tap in StarOS. Of the game's telemetry, only the name of a place the player adds: see README.md.
 
 mod limits;
 mod live;
@@ -39,7 +39,7 @@ struct App {
     contact: String,
     /// Behind a reverse proxy, the address of the player is in X-Forwarded-For.
     behind_proxy: bool,
-    proposals: Limit,
+    additions: Limit,
     wrong_tokens: Limit,
     wrong_keys: Limit,
     registrations: Limit,
@@ -58,7 +58,7 @@ impl IntoResponse for Refusal {
     fn into_response(self) -> Response {
         match self {
             Refusal::Invalid(text) => message(StatusCode::UNPROCESSABLE_ENTITY, text),
-            Refusal::Full => message(StatusCode::SERVICE_UNAVAILABLE, "Trop de lieux en attente : réessaie plus tard"),
+            Refusal::Full => message(StatusCode::SERVICE_UNAVAILABLE, "La carte partagée est pleine"),
             Refusal::Exists => message(StatusCode::CONFLICT, "Un lieu de ce nom existe déjà dans ce système"),
             Refusal::Not(text) => message(StatusCode::FORBIDDEN, text),
             Refusal::Busy => message(StatusCode::TOO_MANY_REQUESTS, "Trop d'appuis d'un coup : réessaie dans une minute"),
@@ -100,15 +100,15 @@ async fn places(State(app): State<Shared>, headers: HeaderMap) -> Result<Respons
     Ok((caching, Json(serde_json::json!({ "revision": revision, "places": list }))).into_response())
 }
 
-async fn propose(State(app): State<Shared>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, body: Result<Json<Place>, JsonRejection>) -> Result<Response, Refusal> {
+async fn share(State(app): State<Shared>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, body: Result<Json<Place>, JsonRejection>) -> Result<Response, Refusal> {
     let ip = address(&app, &headers, peer);
-    if app.proposals.reached(ip) {
-        return Ok(message(StatusCode::TOO_MANY_REQUESTS, "Trop de propositions : réessaie dans une heure"));
+    if app.additions.reached(ip) {
+        return Ok(message(StatusCode::TOO_MANY_REQUESTS, "Trop de lieux d'un coup : réessaie dans une heure"));
     }
-    app.proposals.count(ip);
-    let Ok(Json(place)) = body else { return Err(Refusal::Invalid("Proposition illisible")) };
-    app.store.lock().unwrap().propose(place)?;
-    Ok(message(StatusCode::ACCEPTED, "Lieu proposé : il attend d'être validé"))
+    app.additions.count(ip);
+    let Ok(Json(place)) = body else { return Err(Refusal::Invalid("Lieu illisible")) };
+    app.store.lock().unwrap().share(place)?;
+    Ok(message(StatusCode::CREATED, "Lieu ajouté à la carte de tous"))
 }
 
 // MARK: - The administrator
@@ -179,7 +179,7 @@ fn router(app: Shared) -> Router {
         .route("/admin", get(|| async { Html(include_str!("../pages/admin.html")) }))
         .route("/admin.js", file("text/javascript; charset=utf-8", include_str!("../pages/admin.js")))
         .route("/style.css", file("text/css; charset=utf-8", include_str!("../pages/style.css")))
-        .route("/v1/places", get(places).post(propose))
+        .route("/v1/places", get(places).post(share))
         .merge(admin)
         .merge(live::routes())
         .layer(DefaultBodyLimit::max(32 * 1024))
@@ -194,7 +194,7 @@ fn setting(name: &str, default: &str) -> String {
 fn app(store: Store, admin_token: String, contact: String, behind_proxy: bool) -> Shared {
     Arc::new(App {
         store: Mutex::new(store), admin_token, contact, behind_proxy,
-        proposals: Limit::new(20, Duration::from_secs(3600)),
+        additions: Limit::new(20, Duration::from_secs(3600)),
         wrong_tokens: Limit::new(10, Duration::from_secs(900)),
         wrong_keys: Limit::new(30, Duration::from_secs(900)),
         registrations: Limit::new(6, Duration::from_secs(3600)),
@@ -271,24 +271,25 @@ mod tests {
     fn place(name: &str) -> Value { json!({ "name": name, "kind": "poi", "parent": "Hurston", "system": "Stanton" }) }
 
     #[tokio::test]
-    async fn a_place_waits_for_the_administrator() {
+    async fn a_place_is_shared_with_everyone() {
         let (s, bearer) = (server(), format!("Bearer {TOKEN}"));
         let admin = [("authorization", bearer.as_str())];
-        assert_eq!(call(&s, "POST", "/v1/places", &[], Some(place("Old  Camp"))).await.0, StatusCode::ACCEPTED);
-        assert_eq!(call(&s, "POST", "/v1/places", &[], Some(place("old camp"))).await.0, StatusCode::ACCEPTED);
-        let (_, headers, map) = call(&s, "GET", "/v1/places", &[], None).await;
-        assert_eq!(map["places"], json!([]), "not before it is approved");
+        let map = async |tag: &str| call(&s, "GET", "/v1/places", &[("if-none-match", tag)], None).await;
+        let empty = map("").await.1["etag"].to_str().unwrap().to_owned();
+        assert_eq!(call(&s, "POST", "/v1/places", &[], Some(place("Old  Camp"))).await.0, StatusCode::CREATED);
+        let (status, headers, body) = map(&empty).await;
+        assert_eq!((status, &body["places"][0]["name"]), (StatusCode::OK, &json!("Old Camp")), "at once");
+        assert!(body["places"][0].get("votes").is_none());
         let tag = headers["etag"].to_str().unwrap().to_owned();
+        assert_eq!(call(&s, "POST", "/v1/places", &[], Some(place("old camp"))).await.0, StatusCode::CREATED);
+        assert_eq!(map(&tag).await.0, StatusCode::NOT_MODIFIED);
         let list = call(&s, "GET", "/v1/admin/places", &admin, None).await.2;
-        assert_eq!((list.as_array().unwrap().len(), &list[0]["name"], &list[0]["votes"]), (1, &json!("Old Camp"), &json!(2)));
+        assert_eq!((list.as_array().unwrap().len(), &list[0]["votes"]), (1, &json!(2)));
         let path = format!("/v1/admin/places/{}", list[0]["id"]);
-        assert_eq!(call(&s, "GET", "/v1/places", &[("if-none-match", &tag)], None).await.0, StatusCode::NOT_MODIFIED);
-        assert_eq!(call(&s, "PUT", &path, &admin, Some(json!({ "status": "approved", "place": place("Old Camp") }))).await.0, StatusCode::NO_CONTENT);
-        let (status, _, map) = call(&s, "GET", "/v1/places", &[("if-none-match", &tag)], None).await;
-        assert_eq!((status, &map["places"][0]["name"]), (StatusCode::OK, &json!("Old Camp")));
-        assert!(map["places"][0].get("votes").is_none());
+        assert_eq!(call(&s, "PUT", &path, &admin, Some(json!({ "status": "rejected", "place": place("Old Camp") }))).await.0, StatusCode::NO_CONTENT);
+        call(&s, "POST", "/v1/places", &[], Some(place("Old Camp"))).await;
+        assert_eq!(map(&tag).await.2["places"], json!([]), "taken off, it stays off");
         assert_eq!(call(&s, "DELETE", &path, &admin, None).await.0, StatusCode::NO_CONTENT);
-        assert_eq!(call(&s, "GET", "/v1/places", &[], None).await.2["places"], json!([]));
     }
 
     #[tokio::test]
@@ -306,7 +307,7 @@ mod tests {
         for i in 0..21 {
             let from = format!("1.1.1.{i}, 5.5.5.5");
             let status = call(&s, "POST", "/v1/places", &[("x-forwarded-for", &from)], Some(place(&format!("Camp {i}")))).await.0;
-            assert_eq!(status, if i < 20 { StatusCode::ACCEPTED } else { StatusCode::TOO_MANY_REQUESTS });
+            assert_eq!(status, if i < 20 { StatusCode::CREATED } else { StatusCode::TOO_MANY_REQUESTS });
         }
         for _ in 0..10 { call(&s, "GET", "/v1/admin/places", &[("x-forwarded-for", "7.7.7.7")], None).await; }
         let right = format!("Bearer {TOKEN}");

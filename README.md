@@ -69,7 +69,7 @@ Le **hangar exécutif** suit la boucle de Pyro en cinq onglets : les cartes roug
 
 **En ligne** (*Réglages › En ligne*) : le serveur StarOS relie les joueurs qui utilisent l'app. Il est facultatif et rien n'y part sans ton appui.
 
-- **Carte partagée** : les lieux publiés arrivent sur la Star Map au démarrage puis toutes les 2 minutes, avec une copie sur le PC. *Ajouter et partager*, à la découverte d'un lieu, ou *Partager* dans *Réglages › Navigation*, envoie son nom, son type, sa planète et son système ; il est visible de tous une fois validé.
+- **Carte partagée** : les lieux publiés arrivent sur la Star Map au démarrage puis toutes les 2 minutes, avec une copie sur le PC. *Ajouter à la carte*, à la découverte d'un lieu, envoie son nom, son type, sa planète et son système : il est aussitôt sur la carte de tous. Un lieu ajouté sans le serveur se partage ensuite dans *Réglages › Navigation*.
 - **Amis** : un pseudo suffit, sans mot de passe ni compte RSI. Donne ton code ami, l'autre joueur l'ajoute et tu acceptes. Un code de secours retrouve le profil sur un autre PC.
 - **Groupe** : dès qu'un membre coche un PAF, l'OLP, le bunker ou une tablette, ou lance un minuteur, c'est fait dans le StarOS de tous, avec le nom de celui qui a appuyé. Rien n'est envoyé au jeu. Le groupe démarre avec ce que son créateur a coché ; chacun retrouve son propre suivi en le quittant. Si le réseau coupe, l'appui part au retour de la connexion (15 minutes au plus).
 

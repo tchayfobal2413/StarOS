@@ -23,7 +23,7 @@ function row(entry, actions) {
     try { await run(read()); $('note').textContent = ''; await load(); } catch (e) { $('note').textContent = e.message; buttons.forEach((b) => { b.disabled = false; }); }
   } }));
   const el = make('div', { className: 'place' }, name, kind, parent, system, make('div', { className: 'acts' }, ...buttons));
-  if (entry.votes > 1) el.append(make('small', { textContent: `Proposé ${entry.votes} fois` }));
+  if (entry.votes > 1) el.append(make('small', { textContent: `Partagé ${entry.votes} fois` }));
   return el;
 }
 
@@ -32,12 +32,11 @@ async function load() {
   const set = (entry, status) => (place) => call('PUT', `/v1/admin/places/${entry.id}`, { status, place });
   const drop = (entry) => () => (confirm(`Supprimer « ${entry.name} » ?`) ? call('DELETE', `/v1/admin/places/${entry.id}`) : null);
   const actions = {
-    pending: (e) => [['Publier', 'ok', set(e, 'approved')], ['Refuser', 'no', set(e, 'rejected')]],
-    approved: (e) => [['Enregistrer', '', set(e, 'approved')], ['Supprimer', 'no', drop(e)]],
-    rejected: (e) => [['Publier', 'ok', set(e, 'approved')], ['Supprimer', 'no', drop(e)]],
+    approved: (e) => [['Enregistrer', '', set(e, 'approved')], ['Retirer', 'no', set(e, 'rejected')]],
+    rejected: (e) => [['Remettre', 'ok', set(e, 'approved')], ['Supprimer', 'no', drop(e)]],
   };
   for (const status of Object.keys(actions)) {
-    const some = list.filter((e) => e.status === status).sort((a, b) => b.votes - a.votes);
+    const some = list.filter((e) => e.status === status).sort((a, b) => b.id - a.id);
     $(status).replaceChildren(...(some.length ? some.map((e) => row(e, actions[status](e))) : [make('p', { textContent: 'Aucun lieu.' })]));
     $(`n-${status}`).textContent = some.length ? `(${some.length})` : '';
   }
