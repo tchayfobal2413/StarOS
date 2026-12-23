@@ -1,0 +1,6 @@
+# Pour Cavalier, qui déploie server/ sur le VPS : le reste du dépôt n'y sert à rien.
+/.github/
+/bridge/
+/installer/
+/tools/
+/web/

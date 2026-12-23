@@ -10,9 +10,21 @@ Le petit serveur commun aux joueurs qui utilisent StarOS : la carte partagée, l
 
 Jamais la télémétrie du jeu : ni position, ni vaisseau, ni identifiant du jeu. Les adresses IP servent à limiter les abus, une heure au plus et en mémoire. La page `/privacy` l'explique aux joueurs.
 
-## Installation derrière Apache
+## Installation avec Cavalier
 
-Il faut Docker, Apache et le sous-domaine `staros.dev-board.cloud` (celui que StarOS utilise par défaut, `DEFAULT_SERVER` dans `bridge/src/online.rs`) qui pointe vers le VPS : un enregistrement DNS `A` avec son adresse IP.
+Il faut le sous-domaine `staros.dev-board.cloud` (celui que StarOS utilise par défaut, `DEFAULT_SERVER` dans `bridge/src/online.rs`) qui pointe vers le VPS : un enregistrement DNS `A` avec son adresse IP.
+
+1. **Déployer une stack**, dépôt `https://github.com/tchayfobal2413/StarOS` (public, sans jeton), branche `feature/alexis` (`PROD` une fois le serveur passé en production). Le fichier trouvé est `server/docker-compose.yml`.
+2. **Variables** : `ADMIN_TOKEN`, la clé de la page d'administration, cochée **Secret** (bouton **Générer**, à copier tout de suite : elle n'est plus réaffichée), et `CONTACT`, une adresse mail visible des joueurs.
+3. **Déployer**. L'image est construite sur le VPS : la première fois prend quelques minutes.
+4. Sur le serveur, onglet **Sites**, **Ajouter un site** : domaine `staros.dev-board.cloud`, cible `http://127.0.0.1:8090`, HTTPS **Let's Encrypt** avec la redirection. Puis **Obtenir un certificat**.
+5. Vérifier `https://staros.dev-board.cloud/privacy`, puis *Réglages › En ligne* dans StarOS : la carte partagée doit afficher un nombre de lieux.
+
+Mise à jour : **Redéployer** ; la base est gardée. À la suppression de la stack, garder les volumes pour ne pas la perdre. Le `.cavalierignore` à la racine du dépôt évite d'envoyer au VPS autre chose que ce dossier.
+
+## Installation à la main, derrière Apache
+
+Il faut Docker, Apache et le même enregistrement DNS.
 
 1. Récupérer le dossier `server` :
 
@@ -72,9 +84,9 @@ Si un autre proxy (Cloudflare, par exemple) se trouve devant Apache, les limites
 
 ## Valider les lieux
 
-`https://staros.dev-board.cloud/admin`, avec la clé de `.env`. Une proposition n'est visible des autres joueurs qu'une fois publiée ; tu peux corriger son nom, son type ou sa planète avant. Un lieu refusé le reste s'il est proposé de nouveau. StarOS relit la carte toutes les 2 minutes.
+`https://staros.dev-board.cloud/admin`, avec la clé `ADMIN_TOKEN`. Une proposition n'est visible des autres joueurs qu'une fois publiée ; tu peux corriger son nom, son type ou sa planète avant. Un lieu refusé le reste s'il est proposé de nouveau. StarOS relit la carte toutes les 2 minutes.
 
-## Entretien
+## Entretien à la main
 
 ```sh
 # Mise à jour
