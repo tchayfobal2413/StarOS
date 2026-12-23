@@ -18,6 +18,7 @@ import { Onward } from './onward.js';
 import { StarMapView } from './mapview.js';
 import { useCatalog } from './explorer.js';
 import { autoNav, useTripTracking } from './trip.js';
+import { HathorGuide } from './hathor-wiki.js';
 import { HathorView, HathorPanel, HathorTab, HathorAlert, useHathorAlert, useHathorPreload } from './hathor.js';
 import { PowerView, PowerContext, PowerDeck, PowerShipSetup } from './power.js';
 import { SettingsPage } from './settings.js';
@@ -52,7 +53,9 @@ function App() {
     try { localStorage.setItem(PAGE_KEY, id); } catch { /* private browsing */ }
   };
   const [hathorOpen, setHathorOpen] = useState(() => localStorage.getItem(HATHOR_KEY) === '1');
+  const [guideOpen, setGuideOpen] = useState(false);
   const showHathor = (next) => {
+    setGuideOpen(false);
     setHathorOpen(next);
     try { localStorage.setItem(HATHOR_KEY, next ? '1' : '0'); } catch { /* private browsing */ }
   };
@@ -84,6 +87,7 @@ function App() {
   // Left: the big view of the screen. Below it, the screen's action tiles.
   const left = settingsOpen ? html`<${SettingsPage} key="settings" connection=${connection} state=${state} onClose=${toggleSettings} />`
     : hangarOpen ? html`<${HangarPage} key="hangar" connection=${connection} state=${state} onClose=${toggleHangar} onMap=${() => openPage('nav')} />`
+    : hathorOpen && guideOpen ? html`<${HathorGuide} key="guide" onClose=${() => setGuideOpen(false)} />`
     : hathorOpen ? html`<${HathorView} key="hathor" hathor=${state.hathor} />`
     : person ? html`<${CharacterViewport} key="foot" state=${state} />`
     : page === 'nav' ? html`<${StarMapView} key="nav" state=${state} connection=${connection} />`
@@ -98,7 +102,7 @@ function App() {
   const right = wide ? null
     : hathorOpen ? html`
       <${Context} key="hathor">
-        <${HathorPanel} hathor=${state.hathor} connection=${connection} onClose=${toggleHathor} />
+        <${HathorPanel} hathor=${state.hathor} connection=${connection} guide=${guideOpen} onGuide=${() => setGuideOpen(!guideOpen)} onClose=${toggleHathor} />
       <//>`
     : person ? html`<${CharacterContext} key="foot" state=${state} onTrigger=${trigger} />`
     : page === 'power' ? html`<${PowerContext} key="power" connection=${connection} power=${state.power} nav=${state.nav} />`

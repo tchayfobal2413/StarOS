@@ -150,7 +150,7 @@ export function HathorTab({ hathor, open, onToggle }) {
 function placesOf(s, t, steps) {
   const paf = (i) => ({ on: steps[i], text: steps[i] ? 'Antenne alignée' : 'Antenne à aligner' });
   const field = !t ? { on: false, text: 'Pas encore ouvert' } : t.done ? { on: false, text: 'Site refermé' }
-    : t.elapsed < 5000 ? { on: true, text: 'Tir en cours' } : { on: true, text: t.respawnIn <= 0 ? 'Cailloux réapparus' : 'Cailloux à miner' };
+    : t.elapsed < SHOT_MS ? { on: true, text: 'Tir en cours' } : { on: true, text: t.respawnIn <= 0 ? 'Cailloux réapparus' : 'Cailloux à miner' };
   return {
     paf1: { name: 'PAF-I', kind: "Plateforme d'alignement", ...paf(0) },
     paf2: { name: 'PAF-II', kind: "Plateforme d'alignement", ...paf(1) },
@@ -248,7 +248,7 @@ function Hud({ s, t, steps, back }) {
         ${back && html`<button class="sm-btn" aria-label="Vue d'ensemble" onClick=${back}>‹</button>`}
         <div class="hx-title">
           <small>HATHOR${s?.site ? ` · ${s.site.toUpperCase()}` : ''}</small>
-          <b>${!t ? (charging ? 'Laser prêt' : `${steps.filter(Boolean).length} / ${STEPS.length} étapes`) : t.done ? 'Site refermé' : 'Laser tiré'}</b>
+          <b>${!t ? (charging ? 'Laser prêt' : `${steps.filter(Boolean).length} / ${STEPS.length} étapes`) : t.done ? 'Site refermé' : t.elapsed < SHOT_MS ? 'Tir en cours' : 'Laser tiré'}</b>
         </div>
       </div>
       ${t && html`
@@ -408,7 +408,7 @@ function DrawnView({ hathor }) {
             <ellipse class="hx-shot-wave two" cx=${IMPACT.x} cy=${IMPACT.y} rx="30" ry="8" />
             ${DEBRIS.map(([dx, h, d]) => html`
               <circle class="hx-shot-debris" cx=${IMPACT.x + dx} cy=${IMPACT.y} r="3"
-                      style=${{ '--h': `${-h}px`, '--x': `${dx * 0.8}px`, animationDelay: `calc(var(--d) + ${1.15 + d}s)` }} />`)}
+                      style=${{ '--h': `${-h}px`, '--x': `${dx * 0.8}px`, animationDelay: `calc(var(--d) + ${6 + d}s)` }} />`)}
             <ellipse class="hx-shot-dust" cx=${IMPACT.x} cy=${IMPACT.y - 8} rx="60" ry="24" filter="url(#hx-soft)" />
           </g>`}
       </svg>
@@ -419,8 +419,8 @@ function DrawnView({ hathor }) {
 
 // MARK: - Scene layout
 
-/** How long the shot sequence lasts (charge, beam, impact, fade), in ms. */
-const SHOT_MS = 8000;
+/** How long the shot sequence lasts (charge, beam, impact, fade), in ms: one minute, as SHOT in hathor3d.js. */
+const SHOT_MS = 60_000;
 const OLP = { x: 420, y: 170 };
 const IMPACT = { x: 420, y: 534 };
 const BUNKER = { x: 580, y: 538 };
@@ -461,7 +461,7 @@ function rock(x, y, r, i) {
 
 // MARK: - Over the scene, on the right: steps, laser, timer
 
-export function HathorPanel({ hathor, connection, onClose }) {
+export function HathorPanel({ hathor, connection, guide, onGuide, onClose }) {
   const s = hathor?.state;
   const t = timer(hathor);
   useTick(1000, !!t && !t.done);
@@ -477,6 +477,7 @@ export function HathorPanel({ hathor, connection, onClose }) {
         <h2>Suivi Hathor</h2>
         <button class="close" aria-label="Fermer le suivi Hathor" onClick=${onClose}>✕</button>
       </div>
+      <button class="mode hx-guide ${guide ? 'on' : ''}" aria-pressed=${guide} onClick=${onGuide}>${guide ? 'Revenir au site en 3D' : 'Guide et minerais'}</button>
       <ol class="hx-steps">
         ${STEPS.map((step, i) => html`
           <li>

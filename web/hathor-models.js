@@ -1,6 +1,6 @@
 // The Hathor site in 3D, modelled for StarOS after public pictures (starcitizen.tools): alignment dishes on
-// their concrete towers, the orbital laser platform, the control bunker, and the moon's ground. No game file,
-// texture or logo is used. One unit is about ten metres; distances are shortened to hold in one view.
+// their concrete towers, the orbital laser platform, the control bunker, and the moon's ground. No game file
+// or texture is used; the paint on the towers is redrawn. One unit is about ten metres; distances are shortened to hold in one view.
 
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -10,7 +10,7 @@ import { random, rockShape, unit } from './worlds.js';
 const { PI, abs, cos, exp, floor, hypot, max, min, sin } = Math;
 const smooth = (a, b, x) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const CONCRETE = '#9a938a', CONCRETE_DARK = '#6d675f', CONCRETE_PALE = '#b8b0a5', DARK = '#26262a', METAL = '#5b5d61', STEEL = '#8d9094',
-  PAINT = '#c2321c', WHITE = '#d8d3ca', YELLOW = '#c8901e', BLUE = '#3f8fe0', WARM = '#ffc27a', RED = '#ff3b2f';
+  PAINT = '#d4532e', WHITE = '#d8d3ca', YELLOW = '#c8901e', BLUE = '#3f8fe0', WARM = '#ffc27a', RED = '#ff3b2f';
 
 // MARK: - Layout
 
@@ -315,133 +315,221 @@ function camp(k, base) {
 }
 
 const numbers = [];
-/** The tower's number, painted on its walls. */
-function numberTexture(i) {
-  if (numbers[i]) return numbers[i];
+/** What is painted on the towers: a plain globe of lines, then the number of the facility or the operator's name. */
+function numberTexture(i, front) {
+  const key = i * 2 + (front ? 0 : 1);
+  if (numbers[key]) return numbers[key];
   const c = document.createElement('canvas');
-  c.width = 128; c.height = 160;
+  c.width = 256; c.height = 384;
   const g = c.getContext('2d');
-  g.fillStyle = 'rgba(38,34,30,0.85)'; g.textAlign = 'center';
-  g.font = '700 44px Inter, sans-serif'; g.fillText('PAF', 64, 48);
-  g.font = '800 84px Inter, sans-serif'; g.fillText(`0${i + 1}`, 64, 132);
+  g.strokeStyle = g.fillStyle = 'rgba(34,30,27,0.86)'; g.lineWidth = 7; g.textAlign = 'center';
+  const R = 82, X = 128, Y = 98;
+  g.beginPath(); g.arc(X, Y, R, 0, PI * 2); g.stroke(); g.lineWidth = 5;
+  for (const k of [0.38, 0.76]) { g.beginPath(); g.ellipse(X, Y, R * k, R, 0, 0, PI * 2); g.stroke(); }
+  for (const k of [-0.62, -0.3, 0.3, 0.62]) { const w = R * Math.sqrt(1 - k * k); g.beginPath(); g.moveTo(X - w, Y + k * R); g.lineTo(X + w, Y + k * R); g.stroke(); }
+  if (front) { g.font = '800 76px Inter, sans-serif'; g.fillText('PAF', X, 266); g.fillText(`0${i + 1}`, X, 350); }
+  else { g.font = '800 54px Inter, sans-serif'; g.fillText('HATHOR', X, 250); }
   g.globalCompositeOperation = 'destination-out';
   const rnd = random(i + 5);
-  for (let n = 0; n < 160; n++) g.fillRect(rnd() * 128, rnd() * 160, 1 + rnd() * 5, 1 + rnd() * 3); // worn paint
+  for (let n = 0; n < 420; n++) g.fillRect(rnd() * 256, rnd() * 384, 1 + rnd() * 7, 1 + rnd() * 4); // worn paint
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return (numbers[i] = t);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return (numbers[key] = t);
 }
 
 /** Height of the dish's joint, and of the end of its feed over it. */
-export const JOINT = 12.6, FEED = 13.2;
-const PETALS = 5, HINGE = 2.35;
+export const JOINT = 12.6, FEED = 13.4;
+/** The dish is a ring of five petals with a gap round the hub: inner and outer radius, and height of the hinges. */
+const PETALS = 5, INNER = 3.25, OUTER = 6.6, HINGE = 3.05, HINGE_Y = 1.75;
 
-/** One petal of the dish, hinged at its inner edge: white and red in front, dark and ribbed behind. */
+/** Bar with a round section between two points. */
+function rod(k, a, b, r, color, sides = 8, r1 = r) {
+  const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b), dir = to.clone().sub(from), len = dir.length();
+  const m = new THREE.Matrix4().compose(from.add(to).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()), new THREE.Vector3(1, 1, 1));
+  k.put(new THREE.CylinderGeometry(r1, r, len, sides), color, m);
+}
+
+/** Flat shape [[x, z], …] given a thickness, its top at height y. */
+function plate(k, points, h, color, matrix, y = 0) {
+  const shape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false }).rotateX(-PI / 2).translate(0, y - h, 0);
+  k.put(g, color, matrix);
+}
+
+/** One petal, hinged at its inner edge. Pale with a red band and rim in front, brown and ribbed behind, its arm under it. */
 function petal(k) {
-  const span = (PI * 2) / PETALS - 0.05, bowl = (r) => 0.045 * (r * r - HINGE * HINGE) - 0.05;
-  const face = (r0, r1, from, to, lift, color, back) => {
-    const n = 12, at = [], put = (r, w) => at.push(sin(w) * r, bowl(r) + lift, cos(w) * r - HINGE);
+  const half = PI / PETALS - 0.035, bowl = (r) => 0.034 * (r * r - INNER * INNER);
+  const at3 = (r, w, lift) => [sin(w) * r, bowl(r) + lift, cos(w) * r - HINGE];
+  const face = (r0, r1, from, to, lift, color, back, n = 14) => {
+    const at = [];
     for (let i = 0; i < n; i++) {
       const a = from + ((to - from) * i) / n, b = from + ((to - from) * (i + 1)) / n;
-      if (back) { put(r0, a); put(r1, b); put(r1, a); put(r0, a); put(r0, b); put(r1, b); }
-      else { put(r0, a); put(r1, a); put(r1, b); put(r0, a); put(r1, b); put(r0, b); }
+      const q = back ? [[r0, a], [r1, b], [r1, a], [r0, a], [r0, b], [r1, b]] : [[r0, a], [r1, a], [r1, b], [r0, a], [r1, b], [r0, b]];
+      for (const [r, w] of q) at.push(...at3(r, w, lift));
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
     g.computeVertexNormals();
     k.put(g, color);
   };
-  const h = span / 2;
-  const rows = [[HINGE, 2.75, METAL], [2.75, 3.75, PAINT], [3.75, 4.7, WHITE], [4.7, 5.6, '#cbc5bb'], [5.6, 6.35, WHITE], [6.35, 6.55, PAINT]];
-  for (const [r0, r1, c] of rows) face(r0, r1, -h, h, 0, c, false);
-  for (let r = HINGE; r < 6.5; r += 0.6) face(r, min(6.55, r + 0.6), -h, h, -0.14, '#6a5b4f', true);
-  for (let i = 0; i <= 6; i++) {
-    const w = -h + (span * i) / 6, edge = i === 0 || i === 6;
-    let last = null;
-    for (let r = HINGE; r <= 6.56; r += 0.7) { const p = [sin(w) * r, bowl(r) - 0.17, cos(w) * r - HINGE]; if (last) k.beam(last, p, edge ? 0.12 : 0.07, edge ? '#8a7a6b' : '#51463d', 0.2); last = p; }
-    if (!edge) { last = null; for (let r = 2.8; r <= 6.4; r += 0.9) { const p = [sin(w) * r, bowl(r) + 0.012, cos(w) * r - HINGE]; if (last) k.beam(last, p, 0.03, '#8f877c', 0.02); last = p; } }
+  const N = 9, step = (half * 2) / N;
+  // Front: one panel at a time, so that no two are quite alike.
+  for (let i = 0; i < N; i++) {
+    const a = -half + step * i + 0.004, b = a + step - 0.008, tone = ['#d9d3c7', '#cfc8bb', '#d4cdc1', '#c6beb1'];
+    face(INNER, 4.3, a, b, 0, i % 3 ? PAINT : '#c24c2a', false, 2);
+    face(4.33, 5.45, a, b, 0, tone[(i * 3) % 4], false, 2); face(5.45, 6.5, a, b, 0, tone[(i * 5 + 1) % 4], false, 2);
   }
-  // Arm that opens it, and its joint.
-  k.beam([0, -0.55, -0.4], [0, bowl(4.6) - 0.3, 4.6 - HINGE], 0.26, '#4a423b', 0.3); k.box(0.7, 0.5, 0.5, 0, -0.3, 0, PAINT); k.box(0.42, 0.2, 0.7, 0, bowl(4.6) - 0.22, 4.6 - HINGE, STEEL);
+  face(6.5, OUTER, -half, half, 0.01, PAINT, false); for (const [r0, r1] of [[INNER, 4.3], [4.3, 5.45], [5.45, 6.5]]) face(r0, r1, -half, half, -0.05, DARK, false, N * 2);
+  for (const [a, b] of [[-0.8, -0.12], [0.12, 0.8]]) face(5.38, 5.5, a * half, b * half, 0.03, '#3a3530', false, 8); // dark dashes round the dish
+  // Back.
+  for (let r = INNER; r < OUTER - 0.1; r += 0.56) face(r, min(OUTER, r + 0.53), -half, half, -0.13, '#74655a', true);
+  for (let i = 0; i <= N; i++) {
+    const w = -half + step * i, edge = i === 0 || i === N;
+    for (let r = INNER; r < OUTER - 0.05; r += 0.67) k.beam(at3(r, w, -0.19), at3(min(OUTER, r + 0.67), w, -0.19), edge ? 0.1 : 0.05, edge ? '#8b7b6d' : '#4e433b', edge ? 0.22 : 0.14);
+  }
+  for (const r of [INNER + 0.05, 4.4, 5.6, OUTER - 0.03]) for (let i = 0; i < N; i++) k.beam(at3(r, -half + step * i, -0.2), at3(r, -half + step * (i + 1), -0.2), 0.08, '#5c5047', 0.16);
+  // Arm: two bars from the hinge to a shoe at mid height.
+  for (const s of [-1, 1]) k.beam([s * 0.34, -0.42, -0.1], [s * 0.13, bowl(4.95) - 0.42, 4.95 - HINGE], 0.15, '#6a5c50', 0.3);
+  k.box(0.5, 0.2, 0.95, 0, bowl(5) - 0.3, 5 - HINGE, STEEL, [-0.3, 0, 0]); k.box(0.3, 0.16, 1.3, 0, bowl(4.6) - 0.36, 4.55 - HINGE, DARK, [-0.26, 0, 0]);
+  rod(k, [-0.52, -0.42, -0.05], [0.52, -0.42, -0.05], 0.2, STEEL, 12); k.box(0.24, 0.34, 0.5, 0, -0.4, 0.2, METAL);
+}
+
+/** Side of the tower: where its wall stands at a given height. */
+const FOOT = 1.55, TOP = 9.55, wallAt = (y) => 2.35 - ((y - FOOT) / (TOP - FOOT)) * 0.66;
+/** Panel lying on a wall of the tower and leaning with it, `out` in front of it; a: the wall. */
+function panel(k, a, u, y0, y1, w0, w1, out, color, deep = 0.3) {
+  const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const top = p.getY(i) > 0, y = top ? y1 : y0;
+    p.setXYZ(i, u * (top ? wallAt(y1) / wallAt(y0) : 1) + p.getX(i) * (top ? w1 : w0), y, wallAt(y) + (p.getZ(i) > 0 ? out : out - deep));
+  }
+  g.computeVertexNormals();
+  k.put(g, color, k.at(0, 0, 0, 0, a, 0));
+}
+
+/** The tower: walls that lean in, a tall panel on two sides, a framed one with hanging fins on the others. */
+function tower(k) {
+  wedge(k, 8.2, 7.6, 7.9, 7.3, 0.45, 0, -0.25, 0, CONCRETE_DARK); wedge(k, 7, 6.4, 6.7, 6.1, 1.2, 0, 0.2, 0, CONCRETE);
+  k.box(6.9, 0.14, 6.3, 0, 1.44, 0, CONCRETE_PALE); k.box(5.3, 0.3, 5.3, 0, 1.6, 0, CONCRETE_DARK);
+  for (const [w, h, d, x, z] of [[2.6, 1.7, 1.9, -3.4, 2.6], [1.9, 1.15, 2.4, 3.5, 1.7], [2.3, 1.4, 1.6, 2.4, -3.5]]) { // annexes against the foot
+    wedge(k, w, d, w * 0.95, d * 0.95, h, x, -0.1, z, CONCRETE); k.box(w, 0.14, d, x, h - 0.05, z, CONCRETE_PALE); k.box(w * 0.4, 0.3, d * 0.4, x, h + 0.15, z, METAL);
+    for (let i = 0; i < 3; i++) k.box(w * 0.18, h * 0.24, 0.05, x + (i - 1) * w * 0.27, h * 0.6, z + d / 2 - 0.02, DARK);
+  }
+  for (const a of [0, PI / 2, PI, -PI / 2]) {
+    const l = local(k, 0, 0, 0, a), long = a % PI === 0, front = long ? 3.12 : 3.42;
+    // Garage of the battery, lit blue, under a yellow lintel.
+    l.box(1.9, 1, 0.3, 0, 0.75, front, CONCRETE_PALE); l.box(1.56, 0.8, 0.3, 0, 0.68, front + 0.04, DARK);
+    for (let j = 0; j < 4; j++) l.glow(1.36, 0.13, 0.05, 0, 0.42 + j * 0.18, front + 0.21, j % 2 ? '#2c6fb8' : BLUE);
+    for (const s of [-1, 1]) { l.box(0.12, 0.84, 0.12, s * 0.84, 0.68, front + 0.18, YELLOW); l.box(0.5, 0.36, 0.5, s * 2.2, 1.68, front - 0.7, METAL); l.box(0.9, 0.26, 0.4, s * 1.4, 1.62, front - 0.5, CONCRETE_DARK); l.light(0.07, s * 1.15, 1.2, front + 0.12, WARM); }
+    // Stairs along the foot.
+    for (let j = 0; j < 7; j++) l.box(0.24, 0.07, 0.5, -1.5 - j * 0.2, 0.15 + j * 0.18, front + 0.16, METAL);
+  }
+  wedge(k, 4.7, 4.7, 3.38, 3.38, TOP - FOOT, 0, FOOT, 0, CONCRETE);
+  for (const a of [0, PI]) {
+    // The tall panel, its sign at the top, slots between posts at its foot.
+    panel(k, a, 0, 3.3, 7.75, 2.5, 2.05, 0.16, CONCRETE_PALE); panel(k, a, 0, 7.75, 8.4, 2.05, 1.98, -0.12, DARK); panel(k, a, 0, 8.4, 8.55, 2.4, 2.36, 0.18, CONCRETE_DARK);
+    panel(k, a, 0, 7.86, 8.26, 1.35, 1.33, 0.1, '#7a7168'); panel(k, a, 0.3, 7.98, 8.14, 0.6, 0.6, 0.14, WARM, 0.1);
+    panel(k, a, 0, FOOT, 3.3, 2.5, 2.4, -0.14, '#1d1b1a');
+    for (const u of [-1.12, -0.38, 0.38, 1.12]) panel(k, a, u, FOOT, 3.32, 0.32, 0.31, 0.17, CONCRETE_PALE);
+    for (const s of [-1, 1]) panel(k, a, s * 1.62, FOOT, 9.2, 0.5, 0.42, 0.05, CONCRETE);
+  }
+  for (const a of [PI / 2, -PI / 2]) {
+    // The framed side.
+    for (const s of [-1, 1]) panel(k, a, s * 1.82, FOOT, 8.9, 0.62, 0.46, 0.13, CONCRETE_PALE);
+    panel(k, a, 0, 8.45, 9.1, 3.1, 3, 0.13, CONCRETE_PALE);
+    for (const u of [-0.72, 0, 0.72]) { panel(k, a, u, FOOT + 0.1, 3.2, 0.42, 0.41, 0.012, '#1d1b1a', 0.1); panel(k, a, u, 7.7, 9.5, 0.11, 0.2, 0.34, CONCRETE_DARK, 0.4); }
+  }
+  for (let j = 1; j < 6; j++) { const y = FOOT + (8 * j) / 6, w = wallAt(y) * 2 + 0.015; k.box(w, 0.03, w, 0, y, 0, CONCRETE_DARK); }
+  // Cap with its flutes, then the bearing: stacked rings held by struts.
+  k.box(3.55, 0.36, 3.55, 0, 9.5, 0, '#4d4843'); k.box(3.75, 0.12, 3.75, 0, 9.74, 0, CONCRETE_PALE);
+  for (const a of [0, PI / 2, PI, -PI / 2]) for (let j = 0; j < 11; j++) local(k, 0, 0, 0, a).box(0.09, 0.34, 0.06, -1.5 + j * 0.3, 9.5, 1.79, CONCRETE);
+  for (const [r0, r1, h, y, c] of [[1.62, 1.55, 0.16, 9.88, STEEL], [1.2, 1.12, 0.3, 10.08, CONCRETE_PALE], [1.24, 1.24, 0.07, 10.26, DARK], [1.12, 1.18, 0.26, 10.42, STEEL], [1.62, 1.62, 0.1, 10.62, CONCRETE_PALE], [1.3, 1.2, 0.16, 10.74, STEEL], [0.92, 0.92, 0.22, 10.9, PAINT]]) k.drum(r0, r1, h, 0, y, 0, c, [0, 0, 0], 32);
+  for (let j = 0; j < 8; j++) {
+    const a = (j / 8) * PI * 2, b = a + PI / 8, c = a - PI / 8;
+    for (const e of [b, c]) k.beam([cos(a) * 1.52, 10.56, sin(a) * 1.52], [cos(e) * 1.5, 9.95, sin(e) * 1.5], 0.07, METAL);
+    k.box(0.22, 0.2, 0.26, cos(a) * 1.5, 10.02, sin(a) * 1.5, STEEL, [0, -a, 0]); if (j % 2) k.box(0.3, 0.16, 0.34, cos(a) * 1.4, 10.75, sin(a) * 1.4, METAL, [0, -a, 0]);
+  }
+}
+
+/** Cheek of the fork: a thick arch round the joint, open in its middle. */
+function cheek(k, x) {
+  const shape = new THREE.Shape(), hole = new THREE.Path(), r = 1.02;
+  shape.moveTo(-r, -1.35); shape.lineTo(-r, 0); shape.absarc(0, 0, r, PI, 0, true); shape.lineTo(r, -1.35); shape.closePath();
+  hole.moveTo(-0.5, -1.15); hole.lineTo(0.5, -1.15); hole.lineTo(0.5, -0.72); hole.lineTo(-0.5, -0.72); hole.closePath();
+  shape.holes.push(hole);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: 0.34, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 1, curveSegments: 18 }).translate(0, 0, -0.17);
+  k.put(g, '#5a504a', k.at(x, 0, 0, 0, PI / 2, 0));
 }
 
 /** An alignment facility: the camp and tower (fixed), the fork (turns), the head (tilts) and its petals (open). */
 export function paf(i, material, metal, lamp, base) {
   const root = new THREE.Group(), k = new Kit(4000 + i * 77);
   camp(k, base);
-  // Foot of the tower, with its garage and stairs.
-  wedge(k, 8.2, 7.6, 7.8, 7.2, 0.5, 0, -0.25, 0, CONCRETE_DARK); wedge(k, 6.9, 6.3, 6.5, 5.9, 1.25, 0, 0.2, 0, CONCRETE);
-  k.box(6.8, 0.16, 6.2, 0, 1.5, 0, CONCRETE_PALE);
-  for (const a of [0, PI / 2, PI, -PI / 2]) {
-    const l = local(k, 0, 0, 0, a), front = a % PI === 0 ? 3.05 : 3.35;
-    l.box(1.5, 0.85, 0.3, 0, 0.72, front, DARK); for (let j = 0; j < 4; j++) l.glow(1.24, 0.12, 0.05, 0, 0.42 + j * 0.2, front + 0.17, j % 2 ? '#2c6fb8' : BLUE);
-    l.box(1.8, 0.14, 0.5, 0, 1.24, front + 0.05, YELLOW);
-    for (const s of [-1, 1]) { l.box(0.5, 0.4, 0.5, s * 2.3, 1.78, front - 0.6, METAL); l.box(0.9, 0.3, 0.4, s * 1.4, 1.7, front - 0.5, CONCRETE_DARK); l.light(0.07, s * 1.1, 1.1, front + 0.1, WARM); }
-    // Slits at the foot of the shaft, recessed panel, fins at its top.
-    for (const s of [-0.62, 0, 0.62]) { l.wedge(0.26, 0.2, 0.26, 0.05, 1.5, s, 1.6, 2.06, DARK); }
-    l.wedge(1.9, 0.18, 1.5, 0.14, 4.1, 0, 3.7, 1.78, CONCRETE_PALE);
-    for (let j = 0; j < 6; j++) l.box(0.17, 1.1, 0.24, -1.05 + j * 0.42, 9.05, 1.5, j % 2 ? CONCRETE_DARK : CONCRETE_PALE);
-    l.box(1, 0.24, 0.1, 0, 8.2, 1.68, DARK); l.glow(0.8, 0.07, 0.04, 0, 8.2, 1.75, WARM);
-  }
-  wedge(k, 4.5, 4.5, 3.1, 3.1, 8, 0, 1.5, 0, CONCRETE);
-  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), p = g.attributes.position; // corner posts, leaning with the walls
-    for (let n = 0; n < p.count; n++) { const top = p.getY(n) > 0, s = top ? 0.5 : 0.8, o = top ? 1.42 : 2.1; p.setXYZ(n, x * o + p.getX(n) * s, top ? 9.75 : 1.5, z * o + p.getZ(n) * s); }
-    g.computeVertexNormals(); k.put(g, CONCRETE_PALE);
-  }
-  for (let j = 1; j < 5; j++) { const t = j / 5, w = 4.5 - 1.4 * t + 0.03; k.box(w, 0.035, w, 0, 1.5 + 8 * t, 0, CONCRETE_DARK); }
-  k.box(3.5, 0.3, 3.5, 0, 9.65, 0, CONCRETE_DARK); k.box(3.1, 0.18, 3.1, 0, 9.88, 0, CONCRETE_PALE);
-  // Bearing: stacked drums and a gallery.
-  for (const [r0, r1, h, y, c] of [[1.45, 1.35, 0.35, 10.1, CONCRETE_DARK], [1.12, 1.12, 0.5, 10.5, STEEL], [1.4, 1.4, 0.12, 10.8, METAL], [1.0, 0.95, 0.4, 11.05, PAINT]]) k.drum(r0, r1, h, 0, y, 0, c, [0, 0, 0], 28);
-  for (let j = 0; j < 14; j++) { const a = (j / 14) * PI * 2; k.beam([cos(a) * 1.36, 10.85, sin(a) * 1.36], [cos(a) * 1.36, 11.12, sin(a) * 1.36], 0.03, METAL); k.box(0.16, 0.4, 0.16, cos(a) * 1.18, 10.5, sin(a) * 1.18, METAL, [0, -a, 0]); }
-  k.wheel(1.36, 0.02, 0, 11.12, 0, METAL, [PI / 2, 0, 0], 28);
+  tower(k);
   const fixed = mesh(k.build(), material, lamp);
   for (let s = 0; s < 4; s++) {
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.45), new THREE.MeshStandardMaterial({ map: numberTexture(i), transparent: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
-    const a = (s * PI) / 2;
-    sign.position.set(sin(a) * 1.67, 5.7, cos(a) * 1.67); sign.rotation.set(-0.165, a, 0, 'YXZ');
+    const front = s % 2 === 0, w = 1.6, y = 5.6, a = (s * PI) / 2, out = wallAt(y) + (front ? 0.18 : 0.02);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 1.5), new THREE.MeshStandardMaterial({ map: numberTexture(i, front), transparent: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
+    sign.position.set(sin(a) * out, y, cos(a) * out); sign.rotation.set(-0.082, a, 0, 'YXZ');
     fixed.add(sign);
   }
-  // Fork.
+  // Fork: a heavy cradle, cut at its corners, that carries two arches.
   const f = new Kit(5);
-  f.drum(1.05, 1.15, 0.3, 0, -1.15, 0, DARK, [0, 0, 0], 24);
+  f.drum(1.0, 1.42, 0.4, 0, -1.6, 0, '#4a413b', [0, PI / 8, 0], 8); f.drum(1.42, 1.42, 0.34, 0, -1.24, 0, '#5a504a', [0, PI / 8, 0], 8); f.box(2.35, 0.14, 1.7, 0, -1.02, 0, '#403833');
   for (const s of [-1, 1]) {
-    f.drum(0.98, 0.98, 0.5, s * 0.78, 0, 0, '#4a423b', [0, 0, PI / 2], 24); f.box(0.5, 1.15, 1.9, s * 0.78, -0.6, 0, '#4a423b');
-    f.drum(0.42, 0.42, 0.14, s * 1.08, 0, 0, STEEL, [0, 0, PI / 2], 16);
-    for (let j = 0; j < 8; j++) { const a = (j / 8) * PI * 2; f.box(0.08, 0.13, 0.13, s * 1.06, cos(a) * 0.72, sin(a) * 0.72, METAL); }
+    cheek(f, s * 0.86);
+    f.drum(0.5, 0.5, 0.16, s * 1.12, 0, 0, STEEL, [0, 0, PI / 2], 20); f.drum(0.26, 0.26, 0.24, s * 1.14, 0, 0, DARK, [0, 0, PI / 2], 12);
+    for (let j = 0; j < 10; j++) { const a = (j / 10) * PI * 2; f.box(0.07, 0.12, 0.12, s * 1.1, cos(a) * 0.74, sin(a) * 0.74, METAL); }
+    for (const e of [-1, 1]) f.box(0.1, 0.3, 0.42, s * 1.12, -1.2, e * 0.5, PAINT);
   }
   const fork = mesh(f.build(), metal, lamp);
   fork.position.y = JOINT;
-  // Head: collar, hub, tripod and feed.
+  // Head. The toothed wheel between the arches, the red collar on two levels, the domed hub.
   const e = new Kit(6);
-  e.ball(0.86, 0, 0, 0, DARK);
-  for (const [r0, r1, h, y, c] of [[0.8, 1.1, 0.5, 0.75, DARK], [1.5, 1.95, 0.55, 1.15, PAINT], [2.05, 2.05, 0.42, 1.6, PAINT], [1.7, 1.7, 0.16, 1.88, DARK], [1.95, 1.75, 0.25, 2.05, METAL]]) e.drum(r0, r1, h, 0, y, 0, c, [0, 0, 0], 30);
-  for (let j = 0; j < 16; j++) { const a = (j / 16) * PI * 2; e.box(0.18, 0.34, 0.12, cos(a) * 2.06, 1.6, sin(a) * 2.06, j % 2 ? '#8f2414' : DARK, [0, -a, 0]); }
-  lathe(e, [[1.8, 2.15], [1.7, 2.5], [1.35, 2.85], [0.8, 3.1], [0.35, 3.2], [0, 3.2]], '#2f2c2b', { sides: 30 });
-  for (let j = 0; j < 10; j++) { const a = (j / 10) * PI * 2; e.beam([cos(a) * 1.78, 2.35, sin(a) * 1.78], [cos(a) * 0.7, 3.17, sin(a) * 0.7], 0.06, METAL); }
-  for (let j = 0; j < 4; j++) { const a = (j / 4) * PI * 2 + 0.6; e.beam([cos(a) * 1.75, 2.2, sin(a) * 1.75], [cos(a) * 0.16, 5.3, sin(a) * 0.16], 0.1, DARK); }
-  e.drum(0.17, 0.13, 6, 0, 6.1, 0, METAL, [0, 0, 0], 10); e.drum(0.3, 0.3, 0.3, 0, 5.3, 0, DARK, [0, 0, 0], 12);
-  for (let j = 0; j < 3; j++) { const a = (j / 3) * PI * 2; e.box(0.26, 1.5, 0.22, cos(a) * 0.24, 9.1, sin(a) * 0.24, j ? '#3d3835' : WHITE, [0, -a, 0]); }
-  e.drum(0.34, 0.34, 0.14, 0, 8.3, 0, STEEL, [0, 0, 0], 12); e.drum(0.3, 0.2, 0.5, 0, 10.1, 0, METAL, [0, 0, 0], 12);
-  e.drum(0.07, 0.04, 2.4, 0, 11.5, 0, DARK, [0, 0, 0], 6); e.drum(0.05, 0.03, 0.6, 0, FEED - 0.3, 0, PAINT, [0, 0, 0], 6);
+  e.drum(1.0, 1.0, 1.1, 0, 0, 0, '#3b3430', [0, 0, PI / 2], 28);
+  for (let j = 0; j < 26; j++) { const a = (j / 26) * PI * 2; for (const x of [-0.3, 0.3]) e.box(0.34, 0.16, 0.12, x, cos(a) * 1.04, sin(a) * 1.04, '#6b5f55', [a, 0, 0]); }
+  e.box(1.05, 1.1, 1.25, 0, 0.72, 0, '#3b3430');
+  for (const [r0, r1, h, y, c, n] of [[1.05, 1.55, 0.3, 0.86, DARK, 24], [1.62, 1.72, 0.62, 1.2, PAINT, 24], [1.78, 1.78, 0.09, 1.02, '#8f331b', 24], [1.86, 1.86, 0.12, 1.55, DARK, 24], [2.02, 2.42, 0.42, 1.8, PAINT, 10], [2.44, 2.44, 0.22, 2.1, '#c24c2a', 10], [2.2, 2.2, 0.1, 2.24, DARK, 24]]) e.drum(r0, r1, h, 0, y, 0, c, [0, 0.31, 0], n);
+  for (let j = 0; j < 20; j++) { const a = (j / 20) * PI * 2; e.box(0.1, 0.34, 0.16, cos(a) * 1.76, 1.24, sin(a) * 1.76, '#8f331b', [0, -a, 0]); }
+  for (let j = 0; j < 14; j++) { // the dome, in plates with a gap between them
+    const a = (j / 14) * PI * 2;
+    lathe(e, [[2.2, 2.28], [2.12, 2.52], [1.5, 2.86], [0.72, 3.06]], j % 3 ? '#38332f' : '#443d38', { from: a + 0.03, to: a + (PI * 2) / 14 - 0.03, sides: 2 });
+  }
+  lathe(e, [[2.1, 2.26], [2.02, 2.44], [1.4, 2.78], [0.6, 3], [0, 3]], '#151313', { sides: 24 });
+  for (const [r0, r1, h, y, c] of [[0.8, 0.72, 0.24, 3.14, DARK], [0.6, 0.42, 0.4, 3.42, '#4a413b'], [0.3, 0.17, 0.9, 4, '#4a413b']]) e.drum(r0, r1, h, 0, y, 0, c, [0, 0, 0], 16);
+  for (let j = 0; j < 5; j++) {
+    const a = (j / 5) * PI * 2, b = a + PI / 5, c = [cos(a), sin(a)], d = [cos(b), sin(b)];
+    rod(e, [d[0] * 2.9, 2.2, d[1] * 2.9], [d[0] * 0.24, 6, d[1] * 0.24], 0.075, '#3b3430', 8); // legs of the mast
+    e.beam([d[0] * 2.2, 1.9, d[1] * 2.2], [d[0] * 2.95, 2.2, d[1] * 2.95], 0.2, PAINT);
+    for (const s of [-1, 1]) e.beam([c[0] * 2 - c[1] * s * 0.62, HINGE_Y - 0.1, c[1] * 2 + c[0] * s * 0.62], [c[0] * HINGE - c[1] * s * 0.62, HINGE_Y - 0.42, c[1] * HINGE + c[0] * s * 0.62], 0.17, PAINT, 0.42); // hinge brackets
+  }
+  // Mast and feed: collar, two bundles of boxes, needles.
+  rod(e, [0, 4, 0], [0, 8.6, 0], 0.15, '#4a413b', 12, 0.12); e.drum(0.34, 0.34, 0.2, 0, 6.05, 0, STEEL, [0, 0, 0], 14); e.drum(0.26, 0.26, 0.34, 0, 6.3, 0, DARK, [0, 0, 0], 14);
+  for (let j = 0; j < 3; j++) { const a = (j / 3) * PI * 2, c = cos(a), s = sin(a); e.box(0.16, 0.85, 0.2, c * 0.16, 8.35, s * 0.16, j ? STEEL : METAL, [0, -a, 0]); e.box(0.2, 1.75, 0.3, c * 0.3, 10, s * 0.3, j === 1 ? '#efe9dd' : ['#8d8379', 0, '#5a504a'][j], [0, -a, 0]); e.beam([c * 0.14, 8.8, s * 0.14], [c * 0.28, 9.3, s * 0.28], 0.06, METAL); }
+  e.drum(0.17, 0.17, 2, 0, 9.9, 0, DARK, [0, 0, 0], 10); e.drum(0.24, 0.24, 0.12, 0, 9.05, 0, STEEL, [0, 0, 0], 12);
+  for (const [x, top] of [[0, FEED], [0.17, FEED - 0.75]]) { rod(e, [x, 10.8, 0], [x, top - 0.4, 0], 0.06, DARK, 6, 0.035); rod(e, [x, top - 0.4, 0], [x, top, 0], 0.05, PAINT, 6, 0.03); }
   const head = mesh(e.build(), metal, lamp);
   fork.add(head);
   const one = new Kit(7);
   petal(one);
   const built = one.build(), petals = [];
+  // Folded, a petal narrows toward its end and curls round the feed: five of them hold side by side.
+  const flat = built.hull.attributes.position, shut = new Float32Array(flat.array);
+  for (let j = 0; j < flat.count; j++) { const t = min(1, max(0, flat.getZ(j) / (OUTER - HINGE))), x = flat.getX(j) * (1 - 0.6 * t); shut[j * 3] = x; shut[j * 3 + 1] += 0.1 * x * x * t; }
+  built.hull.morphAttributes.position = [new THREE.BufferAttribute(shut, 3)];
   for (let j = 0; j < PETALS; j++) {
     const turn = new THREE.Group(), part = mesh(built, metal, lamp);
-    turn.rotation.y = (j / PETALS) * PI * 2 + 0.3;
-    part.position.set(0, 2.05, HINGE);
+    turn.rotation.y = PI / 2 - (j / PETALS) * PI * 2;
+    part.position.set(0, HINGE_Y + 0.3, HINGE);
     turn.add(part); head.add(turn); petals.push(part);
   }
   // Lamps that tell whether it is aligned.
   const signal = new THREE.MeshBasicMaterial({ color: RED, toneMapped: false }), ring = new Kit(8);
-  for (let j = 0; j < 20; j++) { const a = (j / 20) * PI * 2; ring.light(0.13, cos(a) * 1.44, 10.8, sin(a) * 1.44, '#ffffff'); }
-  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) ring.light(0.2, x * 1.68, 9.95, z * 1.68, '#ffffff');
+  for (let j = 0; j < 16; j++) { const a = ((j + 0.5) / 16) * PI * 2; ring.light(0.1, cos(a) * 1.64, 10.62, sin(a) * 1.64, '#ffffff'); }
+  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) ring.light(0.14, x * 1.8, 9.86, z * 1.8, '#ffffff');
   const lamps = ring.build();
   lamps.lights.userData.shared = false; lamps.hull.dispose();
-  const tipLamp = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), signal);
+  const tipLamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), signal);
   tipLamp.position.y = FEED;
   head.add(tipLamp);
   root.add(fixed, fork, new THREE.Mesh(lamps.lights, signal));
@@ -485,80 +573,154 @@ export function bunker(material, lamp, base) {
   return { root, door, beacon };
 }
 
-/** The orbital laser platform, its axis upright and the emitter down: mast, wheel, industrial arms, shield arcs, barrel. */
-export function platform(material, lamp) {
-  const k = new Kit(77), root = new THREE.Group();
-  // Mast.
-  k.drum(0.16, 0.08, 7, 0, 15.6, 0, METAL, [0, 0, 0], 8); for (let i = 0; i < 9; i++) k.box(0.34 - i * 0.02, 0.05, 0.34 - i * 0.02, 0, 12.6 + i * 0.72, 0, DARK);
-  k.light(0.14, 0, 19.2, 0, RED);
-  k.drum(0.75, 0.55, 0.5, 0, 12.1, 0, YELLOW, [0, 0, 0], 8); k.drum(0.95, 0.95, 2.2, 0, 10.8, 0, WHITE, [0, 0, 0], 8); k.drum(0.6, 0.95, 0.5, 0, 9.5, 0, METAL, [0, 0, 0], 8);
-  for (let i = 0; i < 8; i++) { const a = (i / 8) * PI * 2 + PI / 8; k.box(0.12, 1.9, 0.5, cos(a) * 0.95, 10.8, sin(a) * 0.95, i % 2 ? METAL : STEEL, [0, -a, 0]); for (let j = 0; j < 3; j++) k.light(0.06, cos(a) * 1.03, 10.2 + j * 0.55, sin(a) * 1.03, WARM); }
-  k.drum(0.42, 0.42, 5, 0, 7.3, 0, STEEL, [0, 0, 0], 12); for (const y of [8.6, 7.6, 6.6]) k.drum(0.62, 0.62, 0.22, 0, y, 0, DARK, [0, 0, 0], 12);
-  for (let i = 0; i < 4; i++) { const a = (i / 4) * PI * 2; k.box(1.3, 0.35, 0.3, cos(a) * 0.8, 7.1, sin(a) * 0.8, METAL, [0, -a, 0]); k.box(0.3, 0.9, 0.4, cos(a) * 1.4, 7.1, sin(a) * 1.4, DARK, [0, -a, 0]); }
-  // Hub.
-  for (const [r0, r1, h, y, c] of [[1.2, 0.7, 0.7, 5.5, METAL], [2, 1.5, 0.5, 4.9, STEEL], [2.15, 2.15, 1.2, 4.05, DARK], [2.3, 2.3, 0.2, 4.7, YELLOW], [2.3, 2.3, 0.2, 3.4, STEEL], [1.5, 2.05, 0.8, 2.9, METAL], [1.1, 1.1, 2.4, 1.4, STEEL]]) k.drum(r0, r1, h, 0, y, 0, c, [0, 0, 0], 24);
-  for (let i = 0; i < 20; i++) { const a = (i / 20) * PI * 2; k.box(0.22, 1.15, 0.3, cos(a) * 2.16, 4.05, sin(a) * 2.16, i % 4 ? METAL : STEEL, [0, -a, 0]); k.light(0.07, cos(a + 0.16) * 2.2, 4.05 + (i % 3) * 0.25 - 0.25, sin(a + 0.16) * 2.2, WARM); }
-  for (let i = 0; i < 4; i++) k.wheel(1.13, 0.07, 0, 0.5 + i * 0.5, 0, i % 2 ? DARK : METAL, [PI / 2, 0, 0], 20);
-  // Wheel: a thick rim of plates, two spokes, two clamps.
-  const R = 11, n = 36, rimY = 3.9;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * PI * 2, b = ((i + 1) / n) * PI * 2 - 0.012, pale = [WHITE, STEEL, STEEL, '#74777b', WHITE, METAL][floor(k.rnd() * 6)];
-    lathe(k, [[R + 0.75, -0.42], [R + 0.95, 0], [R + 0.75, 0.42], [R + 0.35, 0.72]], pale, { from: a, to: b, sides: 3, matrix: k.at(0, rimY, 0) });
-    lathe(k, [[R + 0.35, 0.72], [R - 0.35, 0.72], [R - 0.75, 0.4]], '#54565a', { from: a, to: b, sides: 3, matrix: k.at(0, rimY, 0) });
-    lathe(k, [[R - 0.75, 0.4], [R - 0.85, 0], [R - 0.75, -0.4], [R - 0.35, -0.72], [R + 0.35, -0.72], [R + 0.75, -0.42]], DARK, { from: a, to: b, sides: 3, matrix: k.at(0, rimY, 0) });
-    const m = (a + b) / 2;
-    k.box(0.5, 0.1, 0.7, cos(m) * R, rimY + 0.76, -sin(m) * R, i % 3 ? METAL : STEEL, [0, m, 0]);
-    k.box(0.12, 0.5, 1.1, cos(m) * (R - 0.86), rimY, -sin(m) * (R - 0.86), i % 2 ? '#3a3b3f' : METAL, [0, m, 0]);
-    if (i % 2) for (const s of [-1, 1]) k.light(0.07, cos(m + s * 0.03) * (R + 0.96), rimY, -sin(m + s * 0.03) * (R + 0.96), WARM);
+/** The livery of each platform: pale plates, plain plates, dark metal, accent. After the pictures of the four of them. */
+export const LIVERY = {
+  lamina: ['#ddd8ce', '#a9a59d', '#38373a', '#d29a2a'],
+  attritus: ['#8f8b86', '#6a6765', '#2b2a2d', '#cf4a26'],
+  vivere: ['#a9aca4', '#7d817b', '#33353a', '#dd4422'],
+  ruptura: ['#9b9c95', '#74766f', '#303236', '#d2512a'],
+};
+
+/** The orbital laser platform, its axis upright and the emitter down: lattice mast, tall box, hub and wheel, four arms of
+ *  tanks, shield arcs on their trusses, then the emitter with its flat panel on one side. */
+export function platform(material, lamp, livery = LIVERY.lamina) {
+  const [PALE, PLAIN, COAL, ACCENT] = livery, MID = METAL;
+  const k = new Kit(77), root = new THREE.Group(), O = [0, 0, 0];
+  const drums = (kit, list, sides) => { for (const [r0, r1, h, y, c, n] of list) kit.drum(r0, r1, h, 0, y, 0, c, O, n ?? sides); };
+  // Mast: a square lattice, then an eight-sided tall box and its neck.
+  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) k.beam([x * 0.17, 13.2, z * 0.17], [x * 0.11, 19.2, z * 0.11], 0.05, MID);
+  for (let i = 0; i < 16; i++) {
+    const y = 13.2 + i * 0.375, w = 0.17 - i * 0.0037, s = i % 2 ? 1 : -1;
+    for (const e of [-1, 1]) { k.beam([-w * s, y, e * w], [w * s, y + 0.375, e * w], 0.025, MID); k.beam([e * w, y, w * s], [e * w, y + 0.375, -w * s], 0.025, MID); }
   }
-  k.wheel(R, 0.09, 0, rimY + 0.86, 0, METAL, [PI / 2, 0, 0], 72); k.wheel(R + 0.3, 0.05, 0, rimY - 0.8, 0, STEEL, [PI / 2, 0, 0], 72);
-  for (const s of [-1, 1]) {
-    k.box(8.2, 0.7, 0.95, s * 6.2, rimY, 0, METAL); k.box(8.2, 0.16, 1.2, s * 6.2, rimY + 0.38, 0, STEEL); k.box(8.2, 0.16, 1.2, s * 6.2, rimY - 0.38, 0, DARK);
-    for (let i = 0; i < 9; i++) { k.box(0.16, 0.95, 1.25, s * (2.6 + i * 0.9), rimY, 0, i % 3 ? DARK : STEEL); k.light(0.06, s * (3 + i * 0.9), rimY + 0.1, 0.52, WARM); }
-    k.box(2.6, 1.9, 2.1, 0, rimY, s * R, METAL); k.box(2, 2.1, 1.3, 0, rimY, s * R, STEEL); k.box(3.2, 0.5, 1.5, 0, rimY + 0.8, s * R, DARK); k.box(0.7, 0.7, 2.6, 0, rimY, s * (R - 0.2), DARK);
-    for (const e of [-1, 1]) { k.light(0.12, e * 1.3, rimY + 1, s * (R + 0.9), RED); k.beam([e * 1.2, rimY - 0.7, s * (R - 0.8)], [e * 0.4, 0.8, s * 1.2], 0.07, METAL); }
+  k.light(0.12, 0, 19.3, 0, RED);
+  k.box(0.6, 0.75, 0.6, 0, 12.95, 0, ACCENT); k.box(0.85, 0.4, 0.85, 0, 12.6, 0, COAL);
+  drums(k, [[1.08, 0.78, 0.35, 12.35, COAL], [1.02, 1.02, 2.7, 10.85, MID], [1.1, 1.1, 0.16, 12.12, ACCENT], [1.1, 1.1, 0.14, 9.6, ACCENT], [0.66, 1.04, 0.36, 9.35, COAL]], 8);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * PI * 2, c = cos(a), s = sin(a);
+    k.box(0.07, 2.15, 0.62, c * 0.96, 10.86, s * 0.96, i % 2 ? PALE : PLAIN, [0, -a, 0]); k.box(0.1, 2.5, 0.12, cos(a + PI / 8) * 1.04, 10.86, sin(a + PI / 8) * 1.04, COAL, [0, -a - PI / 8, 0]);
+    if (i % 2 === 0) for (let j = 0; j < 3; j++) k.box(0.1, 0.5, 0.1, c * 0.97, 10.2 + j * 0.65, s * 0.97 + 0.01, COAL, [0, -a, 0]);
+    k.light(0.05, cos(a + PI / 8) * 1.12, 11.6, sin(a + PI / 8) * 1.12, WARM);
   }
-  // Cone of beams to the works, then three arms of tanks and masts.
-  for (let i = 0; i < 9; i++) { const a = (i / 9) * PI * 2, b = a + 0.5; k.beam([cos(a) * 1.1, 1.4, sin(a) * 1.1], [cos(b) * 2.6, -1.7, sin(b) * 2.6], 0.13, i % 2 ? METAL : STEEL); }
-  for (const [r0, r1, h, y, c] of [[2.7, 2.7, 0.3, -1.8, DARK], [2.2, 2.4, 1.1, -2.5, METAL], [2.5, 2.5, 0.25, -3.2, STEEL], [1.5, 2, 1.5, -4.1, DARK]]) k.drum(r0, r1, h, 0, y, 0, c, [0, 0, 0], 12);
-  for (let arm = 0; arm < 3; arm++) {
-    const l = local(k, 0, -2.6, 0, (arm / 3) * PI * 2 + 0.35);
-    l.box(6.4, 0.9, 1.5, 4.6, 0, 0, '#3c3d42'); l.box(4.4, 0.5, 2.1, 4, 0.62, 0, METAL); l.box(5.6, 0.2, 1.7, 4.8, -0.54, 0, STEEL); l.box(1.1, 0.12, 1.5, 3.2, 0.94, 0, YELLOW);
-    for (let i = 0; i < 6; i++) {
-      for (const s of [-1, 1]) { l.drum(0.3, 0.3, 1.5, 2.6 + i * 0.78, -0.1, s * 1.05, i % 3 ? STEEL : WHITE, 10); l.drum(0.2, 0.32, 0.22, 2.6 + i * 0.78, 0.75, s * 1.05, i % 2 ? PAINT : DARK, 10); l.drum(0.32, 0.2, 0.22, 2.6 + i * 0.78, -0.95, s * 1.05, DARK, 10); }
-      l.box(0.12, 1.15, 1.7, 2.2 + i * 0.95, 0, 0, i % 2 ? DARK : METAL); l.light(0.06, 2.5 + i * 0.9, 0.35, 0.79, WARM);
+  drums(k, [[0.5, 0.5, 4.4, 7.1, PALE], [0.56, 0.56, 0.2, 8.6, COAL], [0.58, 0.58, 0.2, 6.2, ACCENT]], 14);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * PI * 2; k.box(0.05, 2, 0.16, cos(a) * 0.52, 7.4, sin(a) * 0.52, COAL, [0, -a, 0]); }
+  for (let i = 0; i < 4; i++) { // clamps round the neck
+    const l = local(k, 0, 7.1, 0, (i / 4) * PI * 2 + 0.4);
+    l.box(0.9, 0.42, 0.34, 0.85, 0.1, 0, COAL); l.box(0.34, 1.5, 0.5, 1.28, 0, 0, MID); l.box(0.2, 1.1, 0.66, 1.42, 0.1, 0, COAL); l.box(0.5, 0.24, 0.24, 0.8, -0.55, 0, PLAIN); l.box(0.14, 0.4, 0.2, 1.52, 0.55, 0, ACCENT);
+  }
+  // Below the hub: a white barrel, the dark flange, a cone of struts down to the works.
+  drums(k, [[1.12, 1.12, 2, 0.35, PALE], [1.2, 1.2, 0.14, 1.1, COAL], [1.2, 1.2, 0.14, 0.1, ACCENT], [1.7, 1.35, 0.3, -0.7, COAL], [1.95, 1.95, 0.22, -0.95, '#232326'], [1.6, 1.9, 0.5, -1.3, COAL]], 24);
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * PI * 2; k.box(0.06, 0.8, 0.3, cos(a) * 1.12, 0.6, sin(a) * 1.12, i % 3 ? PLAIN : COAL, [0, -a, 0]); k.light(0.05, cos(a) * 1.97, -0.95, sin(a) * 1.97, WARM); }
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * PI * 2; rod(k, [cos(a) * 1.75, -1, sin(a) * 1.75], [cos(a + 0.16) * 3.3, -3.9, sin(a + 0.16) * 3.3], 0.08, i % 2 ? PLAIN : MID, 6); }
+  // The works: a dense block of machines and bent pipes.
+  drums(k, [[1.5, 1.3, 2.4, -2.6, COAL], [2.7, 2.7, 0.24, -3.7, '#232326'], [2.3, 2.5, 1.3, -4.6, COAL], [2.6, 2.6, 0.2, -5.3, MID], [1.6, 2.2, 1.1, -5.95, COAL], [1.25, 1.5, 0.9, -6.9, MID]], 16);
+  for (let i = 0; i < 90; i++) {
+    const a = k.rnd() * PI * 2, y = -6.2 + k.rnd() * 4.4, r = y > -3.4 ? 1.45 + k.rnd() * 0.5 : 2.2 + k.rnd() * 0.55, s = 0.18 + k.rnd() * 0.42;
+    k.box(s, s * (0.6 + k.rnd() * 1.6), s * 1.2, cos(a) * r, y, sin(a) * r, [COAL, MID, PLAIN, COAL, PALE, MID, ACCENT][i % 7], [0, -a, 0]);
+    if (i % 4 === 0) k.light(0.05, cos(a) * (r + s * 0.55), y, sin(a) * (r + s * 0.55), i % 8 ? WARM : '#ffe9c8');
+  }
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * PI * 2 + 0.2, b = a + 0.5; let last = null; for (let j = 0; j <= 5; j++) { const t = j / 5, w = a + (b - a) * t, r = 2 + sin(t * PI) * 1.1, p = [cos(w) * r, -3.6 - t * 3.6, sin(w) * r]; if (last) rod(k, last, p, 0.13, i % 2 ? COAL : MID, 7); last = p; } }
+  k.arc(2.75, 3.15, 0.3, 2.6, -6.2, 0.42, PALE); k.arc(2.7, 2.8, 0.25, 2.65, -6.2, 0.55, COAL);
+  // Four arms in a cross.
+  for (let arm = 0; arm < 4; arm++) {
+    const turn = (arm / 4) * PI * 2, l = local(k, 0, -4.5, 0, turn), c = cos(turn), s = sin(turn);
+    const p = (u, dy, v) => [u * c + v * s, -4.5 + dy, -u * s + v * c], bar = (a, b, r, color, n, r1) => rod(k, p(...a), p(...b), r, color, n, r1), m = k.at(0, -4.5, 0, 0, turn, 0);
+    // The deck: a dark plate cut at its corners, one of them marked for landing.
+    plate(k, [[1.9, -0.9], [3.1, -1.75], [6.1, -1.75], [6.9, -1.05], [6.9, 1.05], [6.1, 1.75], [3.1, 1.75], [1.9, 0.9]], 0.22, '#29282b', m, 0.95);
+    plate(k, [[2.2, -0.8], [3.2, -1.55], [6, -1.55], [6.6, -1], [6.6, 1], [6, 1.55], [3.2, 1.55], [2.2, 0.8]], 0.3, MID, m, 0.72);
+    if (arm < 2) for (const v of [-0.85, 0.85]) { for (const e of [-1, 1]) { l.box(1.5, 0.03, 0.09, 4.6, 0.97, v + e * 0.5, ACCENT); l.box(0.09, 0.03, 0.5, 4.6 + e * 0.7, 0.97, v, ACCENT); } l.box(0.7, 0.03, 0.12, 4.6, 0.97, v, ACCENT); for (const e of [-1, 1]) l.light(0.07, 4.6 + e * 0.85, 1, v, BLUE); }
+    else { l.drum(0.3, 0.3, 0.05, 4.4, 0.97, 0, PALE, 16); for (const [u, v] of [[3.4, 1], [5.4, -1.1], [5.9, 0.8], [3.2, -1]]) l.light(0.05, u, 0.98, v, WARM); }
+    // Girder below it, ribbed, then the gear hung on both sides: rows of tanks lying across, red or yellow at the end.
+    l.box(7.4, 0.75, 0.9, 5.4, 0.1, 0, COAL); l.box(6.6, 0.16, 1.5, 5.2, -0.42, 0, MID); l.box(2.9, 0.5, 1.3, 7.8, 0.3, 0, PLAIN); l.box(2.7, 0.1, 1.36, 7.8, 0.58, 0, PALE);
+    for (let i = 0; i < 10; i++) l.box(0.1, 0.95, 1.15, 2.4 + i * 0.68, 0.05, 0, i % 3 ? MID : PLAIN);
+    for (const v of [-1, 1]) {
+      for (let i = 0; i < 5; i++) {
+        const u = 4.6 + i * 0.82;
+        bar([u, 0.05, v * 0.6], [u, -0.42, v * 1.95], 0.3, i % 2 ? PLAIN : PALE, 12); bar([u, -0.42, v * 1.95], [u, -0.5, v * 2.18], 0.31, ACCENT, 12, 0.24); bar([u, -0.1, v * 1.05], [u, -0.14, v * 1.17], 0.34, COAL, 12);
+        l.box(0.12, 0.5, 0.5, u + 0.41, -0.15, v * 0.95, COAL);
+      }
+      l.box(4, 0.14, 0.14, 6.2, 0.38, v * 1.05, MID); l.box(3.2, 0.12, 0.12, 6.4, -0.62, v * 1.3, COAL);
+      // Trusses that hold the deck to the works.
+      k.beam(p(2, -1.3, v * 0.9), p(4.4, 0.4, v * 1.3), 0.1, MID); k.beam(p(2, -1.3, v * 0.9), p(3, 0.5, v * 1.4), 0.08, MID);
     }
-    for (let i = 0; i < 16; i++) l.box(0.2 + k.rnd() * 0.5, 0.2 + k.rnd() * 0.7, 0.2 + k.rnd() * 0.5, 1.8 + k.rnd() * 5.6, 1 + k.rnd() * 0.25, (k.rnd() - 0.5) * 1.7, [METAL, STEEL, DARK, '#4b4d52', YELLOW][i % 5]);
-    l.box(2.2, 0.55, 0.7, 8.6, 0.1, 0, METAL); l.box(1.4, 0.3, 0.3, 10, 0.1, 0, STEEL);
-    for (const [v, y, len] of [[0, 0.1, 3], [0.28, 0.32, 1.9], [-0.28, -0.1, 2.3]]) l.box(len, 0.07, 0.07, 10 + len / 2, y, v, METAL);
-    l.light(0.12, 13.05, 0.1, 0, RED);
-    // Landing deck at the root of the arm.
-    l.box(2.4, 0.12, 2, 3.4, 0.35, -2.4, '#4b4d52'); l.box(2, 0.04, 0.12, 3.4, 0.43, -2.4, YELLOW); for (const u of [-1, 1]) for (const v of [-1, 1]) l.light(0.08, 3.4 + u * 1.1, 0.45, -2.4 + v * 0.9, BLUE);
+    for (let i = 0; i < 3; i++) { bar([7.7 + i * 0.62, 0.5, 0.3], [7.7 + i * 0.62, 1.42, 0.5], 0.17, PLAIN, 10); bar([7.7 + i * 0.62, 1.42, 0.5], [7.7 + i * 0.62, 1.54, 0.53], 0.18, ACCENT, 10); }
+    for (let i = 0; i < 26; i++) l.box(0.14 + k.rnd() * 0.4, 0.14 + k.rnd() * 0.36, 0.14 + k.rnd() * 0.4, 2.8 + k.rnd() * 6.2, -0.55 + k.rnd() * 0.5, (k.rnd() - 0.5) * 1.9, [COAL, MID, PLAIN, COAL, ACCENT][i % 5]);
+    // Booms: one thick and blunt, one long needle, one short.
+    bar([8.8, 0.15, -0.42], [11.2, 0.15, -0.42], 0.26, PLAIN, 12); bar([11.2, 0.15, -0.42], [11.5, 0.15, -0.42], 0.31, COAL, 12); bar([10, 0.15, -0.42], [10.15, 0.15, -0.42], 0.31, ACCENT, 12);
+    bar([8.8, 0.35, 0.34], [11, 0.35, 0.34], 0.15, MID, 8); bar([11, 0.35, 0.34], [13.4, 0.35, 0.34], 0.09, PLAIN, 6, 0.02); for (let i = 0; i < 4; i++) l.box(0.05, 0.34, 0.34, 9.5 + i * 0.5, 0.35, 0.34, COAL);
+    bar([8.8, -0.15, 0.1], [10.4, -0.15, 0.1], 0.1, COAL, 8); l.light(0.09, 13.4, 0.35, 0.34, RED); for (let i = 0; i < 6; i++) l.light(0.05, 3 + i * 1.05, 0.2, i % 2 ? 0.6 : -0.6, WARM);
   }
-  // Neck, and the arcs that shield the barrel, on their struts.
-  for (const [r0, r1, h, y, c] of [[0.95, 1.3, 1.2, -5.4, STEEL], [1.4, 1.4, 0.5, -6.1, WHITE], [1.15, 1.15, 1.6, -7.1, DARK], [1.45, 1.45, 0.5, -8.1, STEEL], [1, 1, 1.6, -9.1, METAL], [1.3, 1.3, 0.4, -10, YELLOW]]) k.drum(r0, r1, h, 0, y, 0, c, [0, 0, 0], 16);
+  // Neck, and the four shield arcs on their trusses, two high and two low.
+  drums(k, [[1.05, 1.2, 0.9, -7.7, PLAIN], [1.12, 1.12, 0.2, -8.2, COAL], [1, 1, 1.5, -9, PALE], [1.08, 1.08, 0.14, -9.4, ACCENT], [1.14, 1.14, 0.22, -9.85, COAL], [0.95, 0.95, 1.5, -10.7, PLAIN], [1.1, 1.1, 0.2, -11.4, COAL]], 22);
   for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * PI * 2 + 0.7, y = i % 2 ? -7.4 : -9.4, r = i % 2 ? 4.3 : 5.2, bend = i % 2 ? 0.5 : 0.6;
-    for (const [d0, d1, h, c] of [[0, 0.55, 0.9, STEEL], [-0.12, 0.05, 1.1, DARK], [0.5, 0.66, 0.6, WHITE]]) k.arc(r + d0, r + d1, a - bend, a + bend, y, h, c);
-    for (const s of [-1, 1]) { const w = a + s * bend * 0.7; k.beam([cos(a) * 1.2, -8.1, sin(a) * 1.2], [cos(w) * r, y, sin(w) * r], 0.16, METAL); k.beam([cos(a) * 1, y - 0.2, sin(a) * 1], [cos(w) * r, y - 0.2, sin(w) * r], 0.09, STEEL); k.box(0.7, 1.2, 0.35, cos(a + s * bend) * (r + 0.25), y, sin(a + s * bend) * (r + 0.25), DARK, [0, -(a + s * bend), 0]); k.light(0.1, cos(a + s * bend) * (r + 0.72), y, sin(a + s * bend) * (r + 0.72), WARM); }
+    const a = (i / 4) * PI * 2 + 0.72, high = i % 2 === 0, y = high ? -8.4 : -10.9, r = high ? 4.7 : 4.9, bend = 0.66;
+    const inner = [[r - 0.36, 0.34], [r - 0.42, 0], [r - 0.36, -0.34]], shell = [[r - 0.36, -0.34], [r + 0.05, -0.5], [r + 0.38, -0.34], [r + 0.5, 0], [r + 0.38, 0.34], [r + 0.05, 0.5], [r - 0.36, 0.34]];
+    // Lathe angles start on z and turn the other way from ours.
+    const from = PI / 2 - a - bend, n = 7;
+    for (let j = 0; j < n; j++) { const f = from + (bend * 2 * j) / n, t = from + (bend * 2 * (j + 1)) / n - 0.012; lathe(k, shell, j % 3 === 1 ? PLAIN : PALE, { from: f, to: t, sides: 3, matrix: k.at(0, y, 0) }); }
+    lathe(k, inner, COAL, { from, to: from + bend * 2, sides: 20, matrix: k.at(0, y, 0) });
+    for (const e of [-1, 1]) { const w = a + e * bend; k.put(new THREE.CylinderGeometry(0.52, 0.52, 0.12, 6), COAL, k.at(cos(w) * r, y, sin(w) * r, 0, -w, 0).multiply(new THREE.Matrix4().makeRotationX(PI / 2))); k.light(0.08, cos(w) * r, y + 0.56, sin(w) * r, RED); }
+    const at = (u, w, dy = 0) => [cos(a + w) * u, y + dy, sin(a + w) * u];
+    for (const e of [-0.22, 0.22]) { k.beam(at(0.9, e * 2.2), at(3.1, e * 0.75), 0.2, COAL, 0.26); k.beam(at(3.1, e * 0.75), at(4.3, e * 1.75), 0.13, MID, 0.18); k.beam(at(3.1, e * 0.75), at(4.35, e * 0.35), 0.1, MID); }
+    for (let j = 0; j < 4; j++) k.beam(at(1.2 + j * 0.48, (j % 2 ? 0.2 : -0.2) * (1 - j * 0.12)), at(1.7 + j * 0.48, (j % 2 ? -0.2 : 0.2) * (1 - j * 0.12)), 0.07, MID);
+    k.box(0.2, 0.3, 1.4, cos(a) * 3.1, y, sin(a) * 3.1, COAL, [0, -a, 0]);
   }
-  // Barrel: a long box with a yellow plate, side rails, coils and the muzzle.
-  k.box(1.7, 8.2, 1.5, 0, -14.4, 0, '#3a3a3d'); k.box(1.2, 7.6, 1.9, 0, -14.5, 0, METAL);
-  k.box(1.5, 5.6, 0.14, 0, -14.6, 1, YELLOW); k.box(1.5, 5.6, 0.14, 0, -14.6, -1, WHITE); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) k.box(1.56, 0.05, 0.18, 0, -12.2 - i * 0.95, s, DARK);
-  for (const s of [-1, 1]) {
-    k.box(0.22, 8.6, 0.6, s * 1.05, -14.4, 0, STEEL); k.box(0.34, 6.4, 0.3, s * 1.2, -14.2, 0.45, DARK); k.drum(0.12, 0.12, 7.4, s * 1.22, -14.2, -0.42, PAINT, [0, 0, 0], 8);
-    for (let i = 0; i < 9; i++) { k.box(0.4, 0.34, 0.95, s * 1.12, -11 - i * 0.85, 0, i % 2 ? METAL : DARK); k.light(0.06, s * 1.34, -11.3 - i * 0.85, 0.1, WARM); }
+  // Emitter: machines in brackets, a flat panel on one side and a lattice on the other, then the eight-sided block.
+  drums(k, [[0.72, 0.72, 5.4, -14, MID], [0.95, 0.85, 0.4, -11.9, COAL], [0.9, 0.9, 0.3, -13.2, PALE], [0.92, 0.92, 0.22, -14.4, ACCENT], [0.9, 0.9, 0.3, -15.5, PALE]], 16);
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
+    const y = -12.5 - i * 1.15;
+    k.box(0.6, 0.46, 0.7, s * 0.95, y, 0.12, COAL); k.box(0.24, 0.86, 0.5, s * 1.25, y - 0.1, 0.12, i % 2 ? PLAIN : MID); k.box(0.36, 0.16, 0.8, s * 1.12, y + 0.36, 0.12, i % 2 ? MID : ACCENT); k.light(0.05, s * 1.4, y, 0.2, WARM);
   }
-  k.drum(1.05, 1.25, 1.1, 0, -18.8, 0, WHITE, [0, 0, 0], 8); k.drum(0.7, 1, 0.8, 0, -19.6, 0, DARK, [0, 0, 0], 8);
-  for (let i = 0; i < 4; i++) { const a = (i / 4) * PI * 2 + PI / 4; k.beam([cos(a) * 1.1, -18.6, sin(a) * 1.1], [cos(a) * 0.6, -EMITTER + 0.1, sin(a) * 0.6], 0.2, STEEL); }
+  k.box(2, 5.3, 0.1, 0, -14.1, 1.12, livery === LIVERY.ruptura ? PLAIN : '#c39632'); k.box(2.1, 5.4, 0.08, 0, -14.1, 1.04, COAL); for (let i = 1; i < 5; i++) k.box(2, 0.03, 0.02, 0, -11.45 - i * 1.06, 1.18, '#7d5f1c'); for (const y of [-12.4, -14, -15.6]) k.box(0.5, 0.24, 0.6, 0, y, 0.78, MID);
+  for (const s of [-1, 1]) k.beam([s * 0.62, -11.4, -1.1], [s * 0.62, -16.6, -1.1], 0.12, MID); for (let i = 0; i < 8; i++) { const y = -11.5 - i * 0.63, s = i % 2 ? 1 : -1; k.beam([-0.62 * s, y, -1.1], [0.62 * s, y - 0.63, -1.1], 0.07, MID); if (i % 2) k.box(1.3, 0.1, 0.5, 0, y, -0.86, COAL); }
+  drums(k, [[1.12, 0.85, 0.5, -16.75, COAL], [1.24, 1.24, 0.16, -17.05, ACCENT], [1.28, 1.28, 2.3, -18.25, PLAIN], [0.98, 1.28, 0.55, -19.68, COAL], [0.72, 0.8, 0.3, -20.05, '#1a1a1c']], 8);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * PI * 2, c = cos(a), s = sin(a), e = a + PI / 8;
+    k.box(0.06, i % 2 ? 1.9 : 1.5, 0.78, c * 1.2, -18.25, s * 1.2, i % 2 ? PALE : COAL, [0, -a, 0]); k.box(0.12, 2.35, 0.14, cos(e) * 1.29, -18.25, sin(e) * 1.29, MID, [0, -e, 0]);
+    if (i % 2 === 0) k.beam([c * 0.95, -19.8, s * 0.95], [c * 0.6, -EMITTER, s * 0.6], 0.15, PLAIN);
+  }
   root.add(mesh(k.build(), material, lamp, false));
-  // Lamps lit once it is powered.
-  const signal = new THREE.MeshBasicMaterial({ color: '#3a2412', toneMapped: false }), ring = new Kit(2);
-  for (let i = 0; i < 72; i++) { const a = (i / 72) * PI * 2; if (i % 9 < 6) ring.put(new THREE.BoxGeometry(0.08, 0.1, 0.8), '#ffffff', ring.at(cos(a) * (R - 0.45), rimY - 0.72, sin(a) * (R - 0.45), 0, -a, 0), ring.lights); }
-  for (let i = 0; i < 24; i++) { const a = (i / 24) * PI * 2; ring.light(0.14, cos(a) * 2.34, 3.75, sin(a) * 2.34, '#ffffff'); ring.light(0.1, cos(a) * 1.32, -10, sin(a) * 1.32, '#ffffff'); }
-  for (const s of [-1, 1]) for (let i = 0; i < 8; i++) ring.put(new THREE.BoxGeometry(0.1, 0.5, 0.05), '#ffffff', ring.at(s * 0.88, -11.4 - i * 0.85, 0.98), ring.lights);
-  const b = ring.build();
-  b.lights.userData.shared = false; b.hull.dispose();
-  root.add(new THREE.Mesh(b.lights, signal));
-  return { root, signal };
+
+  // The wheel and its hub, on their own: they turn.
+  const w = new Kit(78), wheel = new THREE.Group(), R = 10.6, n = 40, Y = 2.7;
+  drums(w, [[0.95, 0.8, 0.3, 5.15, COAL], [1.02, 1.02, 0.2, 4.95, ACCENT], [1.15, 1.05, 0.35, 4.7, MID], [2.15, 2.15, 0.9, 2.85, COAL], [2.32, 2.32, 0.18, 3.35, PLAIN], [2.28, 2.28, 0.14, 2.35, MID], [1.7, 2.1, 0.55, 2, COAL], [1.35, 1.6, 0.4, 1.55, MID]], 28);
+  lathe(w, [[2.2, 3.42], [1.75, 4.1], [1.1, 4.55]], COAL, { sides: 28 });
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * PI * 2, c = cos(a), s = sin(a); w.beam([c * 2.26, 3.42, s * 2.26], [c * 1.8, 4.16, s * 1.8], 0.13, PALE); w.beam([c * 1.8, 4.16, s * 1.8], [c * 1.1, 4.62, s * 1.1], 0.13, PALE); }
+  for (let i = 0; i < 28; i++) { const a = (i / 28) * PI * 2; w.box(0.12, 0.8, 0.24, cos(a) * 2.17, 2.85, sin(a) * 2.17, i % 4 ? MID : PLAIN, [0, -a, 0]); w.light(0.055, cos(a + 0.11) * 2.2, 2.65 + (i % 3) * 0.2, sin(a + 0.11) * 2.2, i % 5 ? WARM : '#ffe9c8'); }
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * PI * 2, b = ((i + 1) / n) * PI * 2 - 0.007, pick = floor(w.rnd() * 6), at = w.at(0, Y, 0), arc = (pts, c) => lathe(w, pts, c, { from: a, to: b, sides: 3, matrix: at });
+    arc([[R + 0.55, -0.5], [R + 0.82, -0.2], [R + 0.82, 0.2], [R + 0.5, 0.56]], [PALE, PLAIN, PLAIN, PALE, PLAIN, MID][pick]); arc([[R + 0.5, 0.56], [R + 0.08, 0.7]], pick % 2 ? PALE : PLAIN); arc([[R + 0.08, 0.7], [R + 0.04, 0.58], [R - 0.2, 0.58], [R - 0.24, 0.68]], COAL);
+    arc([[R - 0.24, 0.68], [R - 0.56, 0.46]], PLAIN); arc([[R - 0.56, 0.46], [R - 0.5, 0], [R - 0.56, -0.46]], '#29292c'); arc([[R - 0.56, -0.46], [R - 0.1, -0.66], [R + 0.55, -0.5]], COAL);
+    const m = (a + b) / 2, c = cos(m), s = -sin(m);
+    if (pick === 5) w.box(0.3, 0.26, 0.8, c * (R + 0.74), Y + 0.1, s * (R + 0.74), COAL, [0, m, 0]);
+    if (i % 3 === 0) w.box(0.22, 0.1, 0.5, c * (R + 0.3), Y + 0.68, s * (R + 0.3), COAL, [0, m, 0]);
+    // Lattice inside the rim.
+    const q = (t, dy) => [cos(t) * (R - 0.62), Y + dy, -sin(t) * (R - 0.62)]; w.beam(q(a, -0.34), q(m, 0.34), 0.045, MID); w.beam(q(m, 0.34), q(b, -0.34), 0.045, MID);
+    if (i % 2) w.light(0.055, c * (R + 0.84), Y, s * (R + 0.84), WARM);
+  }
+  for (const dy of [-0.38, 0.38]) w.wheel(R - 0.62, 0.05, 0, Y + dy, 0, PLAIN, [PI / 2, 0, 0], 80);
+  for (const s of [-1, 1]) {
+    // Spokes: two rails and a trough; at right angles, the clamps that close the rim.
+    w.box(8, 0.44, 0.62, s * 6.1, Y, 0, COAL); for (const e of [-1, 1]) { w.box(8, 0.66, 0.13, s * 6.1, Y, e * 0.4, PLAIN); for (let i = 0; i < 10; i++) w.light(0.05, s * (2.7 + i * 0.75), Y + 0.12, e * 0.48, WARM); }
+    for (let i = 0; i < 11; i++) w.box(0.1, 0.5, 0.94, s * (2.5 + i * 0.72), Y + 0.02, 0, i % 3 ? MID : PLAIN);
+    w.box(0.9, 0.9, 1.5, s * (R - 0.75), Y, 0, MID); w.box(0.7, 0.9, 1.3, s * 2.35, Y, 0, MID); for (const e of [-1, 1]) w.beam([s * 2.4, Y + 0.6, e * 0.5], [s * 1.7, Y + 1.45, e * 0.4], 0.12, PLAIN);
+    for (const e of [-1, 1]) { // clamp
+      const a = (s * PI) / 2 + e * 0.12, c = cos(a), z = sin(a);
+      w.box(1.75, 1.5, 0.34, c * R, Y, z * R, PLAIN, [0, -a, 0]); w.box(1.95, 0.3, 0.44, c * R, Y + 0.72, z * R, PALE, [0, -a, 0]); w.box(0.24, 1.7, 0.5, c * (R + 0.95), Y, z * (R + 0.95), MID, [0, -a, 0]); w.light(0.1, c * (R + 0.6), Y + 0.95, z * (R + 0.6), RED);
+    }
+    w.box(2, 0.9, 1.5, 0, Y + 0.05, s * R, COAL); w.box(1.5, 0.24, 1.3, 0, Y + 0.6, s * R, MID); w.box(0.9, 0.7, 0.3, 0, Y, s * (R + 0.9), ACCENT);
+  }
+  wheel.add(mesh(w.build(), material, lamp, false));
+
+  // Lamps lit once it is powered, and those that follow the charge of the laser, down to the emitter.
+  const signal = new THREE.MeshBasicMaterial({ color: '#3a2412', toneMapped: false, fog: false }), rim = new Kit(2), body = new Kit(3), coil = new Kit(4);
+  for (let i = 0; i < 80; i++) { const a = (i / 80) * PI * 2; if (i % 10 < 6) rim.put(new THREE.BoxGeometry(0.05, 0.08, 0.72), '#ffffff', rim.at(cos(a) * (R - 0.05), Y + 0.61, sin(a) * (R - 0.05), 0, -a, 0), rim.lights); }
+  for (let i = 0; i < 20; i++) { const a = (i / 20) * PI * 2; body.light(0.09, cos(a) * 1.72, -0.62, sin(a) * 1.72, '#ffffff'); }
+  for (let arm = 0; arm < 4; arm++) { const c = cos((arm * PI) / 2), s = sin((arm * PI) / 2); for (let i = 0; i < 6; i++) body.light(0.08, c * (3 + i * 0.7) + s * 1.7, -3.7, -s * (3 + i * 0.7) + c * 1.7, '#ffffff'); }
+  for (const [r, y] of [[1.06, -8.7], [1.02, -10.3], [1.02, -10.9], [0.94, -12.9], [0.94, -14.05], [0.94, -15.15], [1.3, -17.2], [1.3, -19.38]]) coil.put(new THREE.TorusGeometry(r, 0.055, 6, y < -16 ? 8 : 28), '#ffffff', coil.at(0, y, 0, PI / 2, 0, y < -16 ? PI / 8 : 0), coil.lights);
+  const heat = new THREE.MeshBasicMaterial({ color: '#1c1210', toneMapped: false, fog: false });
+  const add = (kit, to, m) => { const b = kit.build(); b.lights.userData.shared = false; b.hull.dispose(); to.add(new THREE.Mesh(b.lights, m)); };
+  add(rim, wheel, signal); add(body, root, signal); add(coil, root, heat);
+  root.add(wheel);
+  return { root, wheel, signal, heat };
 }
