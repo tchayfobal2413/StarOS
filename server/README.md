@@ -18,7 +18,7 @@ Il faut le sous-domaine `staros.dev-board.cloud` (celui que StarOS utilise par d
 2. **Variables** : `ADMIN_TOKEN`, la clé de la page d'administration, cochée **Secret** (bouton **Générer**, à copier tout de suite : elle n'est plus réaffichée), et `CONTACT`, une adresse mail visible des joueurs.
 3. **Déployer**. L'image est construite sur le VPS : la première fois prend quelques minutes.
 4. Sur le serveur, onglet **Sites**, **Ajouter un site** : domaine `staros.dev-board.cloud`, cible `http://127.0.0.1:8090`, HTTPS **Let's Encrypt** avec la redirection. Puis **Obtenir un certificat**.
-5. Vérifier `https://staros.dev-board.cloud/privacy`, puis *Réglages › En ligne* dans StarOS : la carte partagée doit afficher un nombre de lieux.
+5. Vérifier `https://staros.dev-board.cloud/privacy`, puis l'onglet *Groupe* dans StarOS : la carte partagée doit afficher un nombre de lieux.
 
 Mise à jour : **Redéployer** ; la base est gardée. À la suppression de la stack, garder les volumes pour ne pas la perdre. Le `.cavalierignore` à la racine du dépôt évite d'envoyer au VPS autre chose que ce dossier.
 
@@ -78,7 +78,7 @@ Il faut Docker, Apache et le même enregistrement DNS.
 
    Accepte la redirection vers HTTPS. Certbot renouvelle ensuite le certificat tout seul.
 
-6. Vérifier `https://staros.dev-board.cloud/privacy`, puis *Réglages › En ligne* dans StarOS : la carte partagée doit afficher un nombre de lieux. Pour un autre serveur, change l'adresse au même endroit.
+6. Vérifier `https://staros.dev-board.cloud/privacy`, puis l'onglet *Groupe* dans StarOS : la carte partagée doit afficher un nombre de lieux. Pour un autre serveur, change l'adresse au même endroit.
 
 Si un autre proxy (Cloudflare, par exemple) se trouve devant Apache, les limites par adresse porteront sur ce proxy : active `mod_remoteip` dans Apache.
 

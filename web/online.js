@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
+import { Portal } from './nav.js';
 import { Card, Switch } from './settings-parts.js';
 import { STEPS } from './hathor.js';
 import { EXEC, PARTS } from './activities-data.js';
@@ -99,7 +100,59 @@ export function GroupRow({ online, onOpen }) {
     </button>`;
 }
 
-// MARK: - Settings
+// MARK: - The first time
+
+const WELCOMED = 'staros.welcomed';
+
+/** Whether to welcome the player: the first time StarOS is opened without a profile, once the server answers. */
+export function useWelcome(online) {
+  const [open, setOpen] = useState(false);
+  const fresh = !!online?.usable && !online.profile && online.map.ready && !online.map.error;
+  useEffect(() => { if (fresh && !localStorage.getItem(WELCOMED)) setOpen(true); }, [fresh]);
+  return [open, () => {
+    try { localStorage.setItem(WELCOMED, '1'); } catch { /* private browsing */ }
+    setOpen(false);
+  }];
+}
+
+/** A name, then friends. Both can wait: the Groupe page has the same. */
+export function Welcome({ online, connection, onClose, onGroup }) {
+  const [back, setBack] = useState(false);
+  const send = (type, payload, done) => connection.request(type, payload, done);
+  const named = online.profile;
+  return html`
+    <${Portal}>
+      <div class="modal-backdrop">
+        <div class="modal grp-welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+          <div class="modal-head">
+            <h2 id="welcome-title"><${Icon} name="group" /> Bienvenue dans StarOS</h2>
+            <button class="close" aria-label="Plus tard" onClick=${onClose}>✕</button>
+          </div>
+          <ol class="stepper">
+            ${['Ton pseudo', 'Tes amis'].map((label, i) => html`
+              <li class=${i === +named ? 'current' : i < +named ? 'done' : ''}><span>${i < +named ? '✓' : i + 1}</span><small>${label}</small></li>`)}
+          </ol>
+          ${!named ? html`
+            <p>Choisis un pseudo pour jouer avec tes amis : vous cocherez les étapes de Hathor et du hangar exécutif ensemble. Ni mot de passe, ni compte RSI.</p>
+            ${back ? html`<${RestoreField} send=${send} />` : html`<${NameField} send=${send} />`}`
+          : online.me ? html`<p>Donne ton code à tes amis, ou entre le leur. Ils reçoivent ta demande dans StarOS.</p><${Friends} online=${online} send=${send} />`
+          : html`<p class="muted">${online.error ?? 'Connexion au serveur StarOS…'}</p>`}
+          <div class="modal-foot compact">
+            ${named ? html`
+              <button class="mode" onClick=${() => { onClose(); onGroup(); }}>Créer un groupe</button>
+              <button class="mode on" onClick=${onClose}>Terminer</button>` : html`
+              <button class="mode" onClick=${() => setBack(!back)}>${back ? 'Choisir un pseudo' : "J'ai déjà un profil"}</button>
+              <button class="mode" onClick=${onClose}>Plus tard</button>`}
+          </div>
+        </div>
+      </div>
+    <//>`;
+}
+
+const NameField = ({ send }) => html`<${Field} label="Pseudo" button="Créer" placeholder="Ton pseudo" onSend=${(name) => send('profileCreate', { name }, 'Profil créé')} />`;
+const RestoreField = ({ send }) => html`<${Field} label="Déjà un profil sur un autre PC\u00a0?" button="Retrouver" placeholder="Code de secours" max=${40} code onSend=${(key) => send('profileRestore', { key }, 'Profil retrouvé')} />`;
+
+// MARK: - The page
 
 /** A text to type and a button. `keep`: shows what is saved, instead of emptying once sent. */
 function Field({ label, hint, button, value = '', placeholder, max = 24, code = false, keep = false, onSend }) {
@@ -140,13 +193,25 @@ function Person({ person, note, children }) {
     <span>${person.name}<small>${note ?? (person.online ? 'En ligne' : 'Hors ligne')}</small></span>${children}</div>`;
 }
 
-export function OnlineSettings({ connection, state: { online } }) {
-  if (!online) return html`<p class="muted">Connexion au relais…</p>`;
+/** What waits for an answer: shown on the tab. */
+export const pending = (online) => (online?.asks?.length ?? 0) + (online?.group ? 0 : online?.invites?.length ?? 0);
+
+/** The Groupe page: the group, the friends, the profile and the server. */
+export function GroupPage({ connection, state: { online }, onClose }) {
+  return html`
+    <section class="settings">
+      <div class="set-body">
+        <header><h1>Groupe</h1><button class="close" aria-label="Fermer la page Groupe" onClick=${onClose}>✕</button></header>
+        ${online ? html`<${Cards} connection=${connection} online=${online} />` : html`<p class="muted">Connexion au relais…</p>`}
+      </div>
+    </section>`;
+}
+
+function Cards({ connection, online }) {
   const send = (type, payload, done) => connection.request(type, payload, done);
-  const { group, me } = online;
   return html`
     <div class="set-grid">
-      ${online.usable && (me ? html`
+      ${online.usable && (online.me ? html`
         <${GroupSettings} online=${online} send=${send} />
         <${FriendSettings} online=${online} send=${send} />
         <${ProfileSettings} online=${online} send=${send} />`
@@ -159,8 +224,8 @@ export function OnlineSettings({ connection, state: { online } }) {
 function NewProfile({ send }) {
   return html`
     <${Card} title="Créer mon profil" note="Un pseudo suffit : ni mot de passe, ni compte RSI. Il sert à ajouter tes amis et à jouer en groupe.">
-      <${Field} label="Pseudo" button="Créer" placeholder="Ton pseudo" onSend=${(name) => send('profileCreate', { name }, 'Profil créé')} />
-      <${Field} label="Déjà un profil sur un autre PC ?" button="Retrouver" placeholder="Code de secours" max=${40} code onSend=${(key) => send('profileRestore', { key }, 'Profil retrouvé')} />
+      <${NameField} send=${send} />
+      <${RestoreField} send=${send} />
     <//>`;
 }
 
@@ -190,11 +255,12 @@ function GroupSettings({ online, send }) {
     <//>`;
 }
 
-function FriendSettings({ online, send }) {
-  const { me, friends, asks, sent } = online;
+const FriendSettings = (props) => html`<${Card} title="Amis"><${Friends} ...${props} /><//>`;
+
+/** The player's code to give, the field for a friend's, and who is a friend or about to be. */
+function Friends({ online: { me, friends, asks, sent }, send }) {
   const [dropping, setDropping] = useState(null);
   return html`
-    <${Card} title="Amis">
       <div class="row setting"><span>Mon code ami</span><b class="grp-code">${me.code}</b></div>
       <${Field} label="Ajouter un ami" button="Ajouter" placeholder="Son code ami" max=${12} code onSend=${(code) => send('friendAdd', { code }, 'Demande envoyée')} />
       <div class="grp-list">
@@ -206,8 +272,7 @@ function FriendSettings({ online, send }) {
             ${dropping === p.id ? 'Retirer ?' : html`<${Icon} name="trash" />`}</button><//>`)}
         ${sent.map((p) => html`<${Person} person=${p} note="N'a pas encore répondu">
           <button class="mode wide-btn" onClick=${() => send('friendRemove', { player: p.id }, 'Demande annulée')}>Annuler</button><//>`)}
-      </div>
-    <//>`;
+      </div>`;
 }
 
 function Forget({ send }) {
