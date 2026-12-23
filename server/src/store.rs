@@ -92,6 +92,8 @@ impl Store {
         db.pragma_update(None, "journal_mode", "WAL")?;
         db.pragma_update(None, "foreign_keys", "ON")?;
         db.execute_batch(crate::social::TABLES)?;
+        // Added after the first version: the databases made before don't have it.
+        if db.prepare("SELECT aboard FROM players").is_err() { db.execute("ALTER TABLE players ADD COLUMN aboard TEXT", [])?; }
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS places (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL UNIQUE,

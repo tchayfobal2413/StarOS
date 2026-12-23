@@ -115,7 +115,7 @@ export function useWelcome(online) {
   }];
 }
 
-/** A name, then friends. Both can wait: the Groupe page has the same. */
+/** A name, then friends. Both can wait: the settings have the same. */
 export function Welcome({ online, connection, onClose, onGroup }) {
   const [back, setBack] = useState(false);
   const send = (type, payload, done) => connection.request(type, payload, done);
@@ -152,7 +152,7 @@ export function Welcome({ online, connection, onClose, onGroup }) {
 const NameField = ({ send }) => html`<${Field} label="Pseudo" button="Créer" placeholder="Ton pseudo" onSend=${(name) => send('profileCreate', { name }, 'Profil créé')} />`;
 const RestoreField = ({ send }) => html`<${Field} label="Déjà un profil sur un autre PC\u00a0?" button="Retrouver" placeholder="Code de secours" max=${40} code onSend=${(key) => send('profileRestore', { key }, 'Profil retrouvé')} />`;
 
-// MARK: - The page
+// MARK: - Settings
 
 /** A text to type and a button. `keep`: shows what is saved, instead of emptying once sent. */
 function Field({ label, hint, button, value = '', placeholder, max = 24, code = false, keep = false, onSend }) {
@@ -196,18 +196,9 @@ function Person({ person, note, children }) {
 /** What waits for an answer: shown on the tab. */
 export const pending = (online) => (online?.asks?.length ?? 0) + (online?.group ? 0 : online?.invites?.length ?? 0);
 
-/** The Groupe page: the group, the friends, the profile and the server. */
-export function GroupPage({ connection, state: { online }, onClose }) {
-  return html`
-    <section class="settings">
-      <div class="set-body">
-        <header><h1>Groupe</h1><button class="close" aria-label="Fermer la page Groupe" onClick=${onClose}>✕</button></header>
-        ${online ? html`<${Cards} connection=${connection} online=${online} />` : html`<p class="muted">Connexion au relais…</p>`}
-      </div>
-    </section>`;
-}
-
-function Cards({ connection, online }) {
+/** Groupe in the settings: the group, the friends, the profile and the server. */
+export function GroupSettingsPage({ connection, state: { online } }) {
+  if (!online) return html`<p class="muted">Connexion au relais…</p>`;
   const send = (type, payload, done) => connection.request(type, payload, done);
   return html`
     <div class="set-grid">
@@ -283,7 +274,7 @@ function Forget({ send }) {
 function ProfileSettings({ online, send }) {
   const [key, setKey] = useState(null);
   return html`
-    <${Card} title="Mon profil" note="Tes amis et ton groupe voient ton pseudo et si StarOS est ouvert. Jamais ta position, ton vaisseau ni ton compte RSI.">
+    <${Card} title="Mon profil" note="Tes amis et ton groupe voient ton pseudo et si StarOS est ouvert. Ton groupe voit aussi le vaisseau que tu choisis dans l'escadre. Jamais ta position ni ton compte RSI.">
       <${Field} label="Pseudo" keep button="Changer" value=${online.me.name} onSend=${(name) => send('profileRename', { name }, 'Pseudo changé')} />
       ${key ? html`<div class="set-field"><span>Code de secours<small>Note-le et ne le donne à personne : il ouvre ton profil sur un autre PC.</small></span><b class="grp-code key">${key}</b></div>`
         : html`<button class="mode" onClick=${async () => { const reply = await send('profileKey', {}); if (reply?.outcome === 'ok') setKey(reply.message); }}>Voir mon code de secours</button>`}

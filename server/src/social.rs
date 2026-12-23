@@ -2,7 +2,8 @@
 //!
 //! A player is a name and a key made here: no password, no RSI account, no address. Only a
 //! fingerprint of the key is kept. A group shares what its members tick and time in StarOS (the
-//! Hathor tracker and the executive hangar): it never holds anything read from the game.
+//! Hathor tracker and the executive hangar), and the ship each one picked by hand for the others to
+//! see: it never holds anything read from the game.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -22,7 +23,8 @@ pub const TABLES: &str = "
         owner INTEGER NOT NULL, revision INTEGER NOT NULL DEFAULT 1, state TEXT NOT NULL, last TEXT);
     CREATE TABLE IF NOT EXISTS players (
         id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, code TEXT NOT NULL UNIQUE,
-        seen INTEGER NOT NULL, team INTEGER REFERENCES groups(id) ON DELETE SET NULL, joined INTEGER NOT NULL DEFAULT 0);
+        seen INTEGER NOT NULL, team INTEGER REFERENCES groups(id) ON DELETE SET NULL, joined INTEGER NOT NULL DEFAULT 0,
+        aboard TEXT);
     CREATE TABLE IF NOT EXISTS friends (
         asker INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
         asked INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
@@ -142,6 +144,25 @@ impl Shared {
 
 // MARK: - What a player sees
 
+/// Where a member says they are, for the squadron: picked by hand, never read from the game.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(tag = "in", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Aboard {
+    /// At the controls of this ship.
+    Ship { name: String },
+    /// In the ship of this other member.
+    Crew { player: i64 },
+    Foot,
+}
+
+/// The crew of someone who has no ship any more is nowhere.
+fn settle(members: &mut [Person]) {
+    let pilots: BTreeSet<i64> = members.iter().filter(|m| matches!(m.aboard, Some(Aboard::Ship { .. }))).map(|m| m.id).collect();
+    for m in members {
+        if matches!(m.aboard, Some(Aboard::Crew { player }) if !pilots.contains(&player)) { m.aboard = None; }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Person {
     pub id: i64,
@@ -149,6 +170,9 @@ pub struct Person {
     /// StarOS is open there.
     #[serde(default)]
     pub online: bool,
+    /// In the player's group only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aboard: Option<Aboard>,
 }
 #[derive(Serialize, Debug)]
 pub struct Me {
@@ -190,12 +214,22 @@ pub struct View {
 
 fn people(db: &Connection, sql: &str, id: i64) -> rusqlite::Result<Vec<Person>> {
     let mut query = db.prepare(sql)?;
-    let rows = query.query_map([id], |r| Ok(Person { id: r.get(0)?, name: r.get(1)?, online: false }))?;
+    let rows = query.query_map([id], |r| Ok(Person { id: r.get(0)?, name: r.get(1)?, online: false, aboard: None }))?;
     rows.collect()
 }
 const FRIENDS: &str = "SELECT p.id, p.name FROM friends f JOIN players p ON p.id = CASE f.asker WHEN ?1 THEN f.asked ELSE f.asker END
                        WHERE f.accepted = 1 AND ?1 IN (f.asker, f.asked) ORDER BY p.name COLLATE NOCASE";
-const MEMBERS: &str = "SELECT id, name FROM players WHERE team = ?1 ORDER BY joined, id";
+
+fn members(db: &Connection, team: i64) -> rusqlite::Result<Vec<Person>> {
+    let mut query = db.prepare("SELECT id, name, aboard FROM players WHERE team = ?1 ORDER BY joined, id")?;
+    let rows = query.query_map([team], |r| {
+        let aboard = r.get::<_, Option<String>>(2)?.and_then(|t| serde_json::from_str(&t).ok());
+        Ok(Person { id: r.get(0)?, name: r.get(1)?, online: false, aboard })
+    })?;
+    let mut list = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    settle(&mut list);
+    Ok(list)
+}
 
 impl Store {
     /// Gives the key of the new player, shown once: only its fingerprint stays here.
@@ -219,7 +253,7 @@ impl Store {
             .optional()?.ok_or(Refusal::Unknown)?;
         let lit = |mut list: Vec<Person>| { for p in &mut list { p.online = online(p.id); } list };
         let group = team.map(|team| -> Done<Team> {
-            let members = lit(people(db, MEMBERS, team)?);
+            let members = lit(members(db, team)?);
             Ok(db.query_row("SELECT name, code, owner, revision, state, last FROM groups WHERE id = ?1", [team], |r| {
                 Ok(Team {
                     id: team, name: r.get(0)?, code: r.get(1)?, owner: r.get(2)?, revision: r.get(3)?, members,
@@ -320,8 +354,29 @@ impl Store {
     }
 
     fn enter(&self, id: i64, team: i64) -> Done {
-        self.0.execute("UPDATE players SET team = ?2, joined = (SELECT COALESCE(MAX(joined), 0) + 1 FROM players WHERE team = ?2) WHERE id = ?1", params![id, team])?;
+        self.0.execute("UPDATE players SET team = ?2, aboard = NULL, joined = (SELECT COALESCE(MAX(joined), 0) + 1 FROM players WHERE team = ?2) WHERE id = ?1", params![id, team])?;
         self.0.execute("DELETE FROM invites WHERE team = ?1 AND player = ?2", params![team, id])?;
+        Ok(())
+    }
+
+    /// What the player shows the group; None shows nothing.
+    pub fn board(&mut self, id: i64, aboard: Option<Aboard>) -> Done {
+        let team = self.my_team(id)?;
+        let aboard = match aboard {
+            Some(Aboard::Ship { name }) => {
+                let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+                let fits = (2..=60).contains(&name.chars().count()) && !name.chars().any(|c| c.is_control() || "<>{}\\".contains(c)) && name.chars().any(char::is_alphanumeric);
+                if !fits { return Err(Refusal::Invalid("Nom de vaisseau invalide")); }
+                Some(Aboard::Ship { name })
+            }
+            Some(Aboard::Crew { player }) => {
+                let pilot = player != id && members(&self.0, team)?.iter().any(|m| m.id == player && matches!(m.aboard, Some(Aboard::Ship { .. })));
+                if !pilot { return Err(Refusal::Not("Ce joueur n'a pas de vaisseau")); }
+                Some(Aboard::Crew { player })
+            }
+            other => other,
+        };
+        self.0.execute("UPDATE players SET aboard = ?2 WHERE id = ?1", params![id, aboard.and_then(|a| serde_json::to_string(&a).ok())])?;
         Ok(())
     }
 
@@ -354,8 +409,8 @@ impl Store {
     /// The group goes to the member who has been there longest, or away with the last one.
     pub fn leave(&mut self, id: i64) -> Done {
         let team = self.my_team(id)?;
-        self.0.execute("UPDATE players SET team = NULL WHERE id = ?1", [id])?;
-        match people(&self.0, MEMBERS, team)?.first() {
+        self.0.execute("UPDATE players SET team = NULL, aboard = NULL WHERE id = ?1", [id])?;
+        match members(&self.0, team)?.first() {
             None => { self.0.execute("DELETE FROM groups WHERE id = ?1", [team])?; }
             Some(next) => { self.0.execute("UPDATE groups SET owner = ?3 WHERE id = ?1 AND owner = ?2", params![team, id, next.id])?; }
         }
