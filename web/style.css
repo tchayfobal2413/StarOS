@@ -1592,3 +1592,40 @@ main.floating > .hw { padding-right: calc(var(--panel) + 16px); }
 .ss-detail h3 { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .ss-jumps li { padding: 5px 0; font-size: 14px; }
 .ss-jumps span { display: inline-block; min-width: 58px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Aide-mémoire (game-keys.js) */
+.gk-list { list-style: none; margin: 0; padding: 0; }
+.gk-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.gk-list li:first-child { border-top: 0; }
+.gk-list span { min-width: 0; overflow-wrap: anywhere; }
+.gk-list b { flex: 0 1 auto; text-align: right; font-weight: 500; color: var(--accent); }
+.gk-list b.muted { color: var(--muted); }
+
+.row.setting > .mode { flex: 0 1 auto; }
+.gk-search { grid-column: 1 / -1; min-height: 46px; }
+
+/* MARK: Activities (activities.js) */
+.ac-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.ac-tabs .mode { min-width: 0; letter-spacing: 0.03em; }
+.ac-tabs .mode, .ac-sights .mode { min-height: 46px; padding: 0 16px; }
+.ac-clock { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; background: rgba(0, 0, 0, 0.28); --c: var(--orange); }
+.ac-clock.open { --c: var(--green); }
+.ac-clock div { display: flex; flex-direction: column; gap: 2px; }
+.ac-clock b { font-size: 16px; font-weight: 600; color: var(--c); }
+.ac-clock small { font-size: 12px; color: var(--muted); }
+.ac-clock strong { font-size: 32px; font-weight: 300; font-variant-numeric: tabular-nums; }
+.ac-lights { display: flex; gap: 8px; }
+.ac-lights i { flex: 1; height: 14px; border: 1px solid var(--line); }
+.ac-lights .green { background: var(--green); border-color: var(--green); }
+.ac-lights .red { background: var(--red); border-color: var(--red); height: 8px; align-self: center; }
+.ac-sights { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.ac-sights .mode { font-size: 13px; letter-spacing: 0.02em; padding: 6px 10px; }
+.ac-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 18px 28px; }
+.ac-groups h3 { margin-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.ac-step { width: 100%; min-height: 56px; padding: 8px 0; display: flex; align-items: center; gap: 12px; text-align: left; font: inherit; color: var(--text); background: none; border: 0; border-bottom: 1px solid var(--line); }
+.ac-step i { flex: none; width: 26px; height: 26px; display: grid; place-items: center; font-style: normal; border: 1px solid var(--muted); }
+.ac-step.on i { color: #04110a; background: var(--green); border-color: var(--green); }
+.ac-step span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ac-step b { font-weight: 500; }
+.ac-step small { font-size: 12px; color: var(--muted); }
+.ac-tips { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }

@@ -13,6 +13,7 @@ import { ShortcutEditor, ShortcutList } from './shortcuts.js';
 import { DECK_NAMES, SHORTCUT_DECKS, SIZES, arrange, arrangement, stored } from './tiles.js';
 import { autoNav } from './trip.js';
 import { PlacesSettings } from './discover.js';
+import { GameKeys } from './game-keys.js';
 import { showGear, useGear } from './character-gear.js';
 
 const html = htm.bind(h);
@@ -34,6 +35,7 @@ const SECTIONS = [
   ['nav', 'Navigation', 'nav', ({ nav }) => (nav.driver === 'unavailable' ? 'Indisponible ici' : ready(nav) ? 'Prête' : 'À configurer')],
   ['power', 'Énergie', 'power', ({ power }) => { const n = Object.keys(power?.settings?.ships ?? {}).length; return n ? `${n} vaisseau${n > 1 ? 'x' : ''}` : 'Aucun vaisseau configuré'; }],
   ['keys', 'Touches du jeu', 'gimbal', ({ nav }) => { const n = nav.shortcuts?.length ?? 0; return n ? `${n} raccourci${n > 1 ? 's' : ''} à toi` : 'Raccourcis pressés sur le PC'; }],
+  ['gamekeys', 'Aide-mémoire', 'search', () => 'Retrouver une touche du jeu'],
   ['afk', 'Anti-AFK', 'refresh', ({ nav }) => (nav.afk?.until ? 'Actif' : 'Arrêté')],
   ['about', 'À propos', 'view', ({ app }) => (app?.update ? `Version ${app.update} disponible` : `Version ${app?.version ?? '—'}`)],
 ];
@@ -153,6 +155,15 @@ function KeySettings({ connection, state }) {
         <${ShortcutList} connection=${connection} state=${state} />
       <//>
     </div>`;
+}
+
+function GameKeysSettings({ connection, state }) {
+  const use = ({ id, index, keys }) => {
+    if (id in state.nav.settings) return saveNav(connection, state.nav, { [id]: keys });
+    const p = state.power.settings;
+    return powerSaver(connection, p)({ [id]: index == null ? keys : p[id].map((k, i) => (i === index ? keys : k)) });
+  };
+  return html`<${GameKeys} connection=${connection} state=${state} Card=${Card} onUse=${use} />`;
 }
 
 const powerSaver = (connection, settings) => (patch) => {
@@ -362,4 +373,4 @@ function AfkSettings({ connection, state: { nav } }) {
     </div>`;
 }
 
-const BODIES = { display: TileSettings, character: CharacterSettings, nav: NavSettings, power: PowerTuning, keys: KeySettings, afk: AfkSettings, about: About };
+const BODIES = { display: TileSettings, character: CharacterSettings, nav: NavSettings, power: PowerTuning, keys: KeySettings, gamekeys: GameKeysSettings, afk: AfkSettings, about: About };

@@ -21,6 +21,12 @@ pub struct Report {
 }
 
 impl Report {
+    /// The keyboard shortcuts the player changed in the game. Reads files too.
+    pub fn game_keys(&self) -> crate::gamekeys::GameKeys {
+        let config = std::fs::read_to_string(&self.config_path).ok().and_then(|t| toml::from_str::<Config>(&t).ok()).unwrap_or_default();
+        crate::gamekeys::read(find_game_folder(&config.game_folder).as_deref())
+    }
+
     /// Reads files: not for an async task.
     pub fn text(&self) -> String {
         let config = std::fs::read_to_string(&self.config_path).ok().and_then(|t| toml::from_str::<Config>(&t).ok()).unwrap_or_default();

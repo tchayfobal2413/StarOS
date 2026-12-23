@@ -10,6 +10,7 @@ import { Icon } from './icons.js';
 import { Card } from './settings.js';
 import { ago, useCatalog } from './explorer.js';
 import { focus } from './navfocus.js';
+import { Activities } from './activities.js';
 import { Sessions } from './sessions.js';
 import { GROUPS, merge, search } from './blueprint-match.js';
 
@@ -54,11 +55,12 @@ const plural = (n, word, many = `${word}s`) => `${n} ${n > 1 ? many : word}`;
 export function HangarPage({ connection, state, onClose, onMap }) {
   const [section, setSection] = useState(lastSection);
   const choose = (id) => { lastSection = id; setSection(id); };
-  const { fleet, blueprints, sessions } = state;
+  const { fleet, blueprints, sessions, activities } = state;
   const names = blueprints?.channels?.[blueprints.channel];
   const sections = [
     ['ships', 'Vaisseaux', 'ship', fleet?.ships.length ? plural(fleet.ships.length, 'vaisseau', 'vaisseaux') : 'Où tu les as laissés'],
     ['blueprints', 'Blueprints', 'mobiglas', names ? plural(Object.keys(names).length, 'reçu') : 'Plans de fabrication'],
+    ['activities', 'Activités', 'route', 'Étapes et minuteurs'],
     ['sessions', 'Sessions', 'refresh', 'Ton temps de jeu'],
   ];
   return html`
@@ -70,8 +72,9 @@ export function HangarPage({ connection, state, onClose, onMap }) {
           </button>`)}
       </nav>
       <div class="set-body" key=${section}>
-        <header><h1>${{ ships: 'Mes vaisseaux', blueprints: 'Blueprints', sessions: 'Sessions de jeu' }[section]}</h1><button class="close" aria-label="Fermer le hangar" onClick=${onClose}>✕</button></header>
-        ${section === 'sessions' ? (sessions ? html`<${Sessions} connection=${connection} data=${sessions} />` : html`<p class="muted">Connexion au relais…</p>`)
+        <header><h1>${{ ships: 'Mes vaisseaux', blueprints: 'Blueprints', activities: 'Activités', sessions: 'Sessions de jeu' }[section]}</h1><button class="close" aria-label="Fermer le hangar" onClick=${onClose}>✕</button></header>
+        ${section === 'activities' ? (activities ? html`<${Activities} connection=${connection} data=${activities} skew=${state.hathor?.offset ?? 0} />` : html`<p class="muted">Connexion au relais…</p>`)
+          : section === 'sessions' ? (sessions ? html`<${Sessions} connection=${connection} data=${sessions} />` : html`<p class="muted">Connexion au relais…</p>`)
           : section === 'ships' ? (fleet ? html`<${Ships} connection=${connection} fleet=${fleet} catalogStatus=${state.catalog} onMap=${onMap} />` : html`<p class="muted">Connexion au relais…</p>`)
           : blueprints ? html`<${Blueprints} connection=${connection} data=${blueprints} />` : html`<p class="muted">Connexion au relais…</p>`}
       </div>
