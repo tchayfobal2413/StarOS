@@ -25,6 +25,18 @@ pub struct State {
     pub timers: BTreeMap<String, u64>,
 }
 
+impl State {
+    /// Up to 0.2.57 the Vault of Ruin Station was an activity of its own ("ruin/…"); it is now part of
+    /// the executive hangar. Its two tablets and its timer move there, its other steps are gone.
+    fn join_vault(&mut self) {
+        for step in ["board-5", "board-6"] {
+            if self.done.contains(&format!("ruin/{step}")) { self.done.insert(format!("exec/{step}")); }
+        }
+        self.done.retain(|k| !k.starts_with("ruin/"));
+        if let Some(started) = self.timers.remove("ruin/vault") { self.timers.insert("exec/vault".into(), started); }
+    }
+}
+
 #[derive(Deserialize, Debug)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Edit {
@@ -53,7 +65,8 @@ fn valid(key: &str) -> bool {
 
 impl Store {
     pub fn load(path: PathBuf) -> Arc<Self> {
-        let state = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let mut state: State = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        state.join_vault();
         let store = Arc::new(Self { path, state: Mutex::new(state), status: watch::channel(Arc::from("")).0 });
         store.publish();
         store
@@ -120,6 +133,16 @@ mod tests {
         let state = again.state.lock().unwrap().clone();
         assert_eq!(state.done.iter().collect::<Vec<_>>(), ["other/a"]);
         assert!((60_000..70_000).contains(&(now_ms() - state.timers["exec/cycle"])));
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn the_vault_joins_the_hangar() {
+        let path = std::env::temp_dir().join(format!("staros-vault-{}.json", std::process::id()));
+        std::fs::write(&path, r#"{"done":["exec/board-1","ruin/board-5","ruin/crypt"],"timers":{"ruin/vault":42}}"#).unwrap();
+        let state = Store::load(path.clone()).state.lock().unwrap().clone();
+        assert_eq!(state.done.iter().collect::<Vec<_>>(), ["exec/board-1", "exec/board-5"]);
+        assert_eq!(state.timers.iter().collect::<Vec<_>>(), [(&"exec/vault".to_string(), &42)]);
         std::fs::remove_file(path).ok();
     }
 }

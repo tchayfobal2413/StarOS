@@ -53,8 +53,9 @@ function App() {
     setPage(id);
     try { localStorage.setItem(PAGE_KEY, id); } catch { /* private browsing */ }
   };
-  // The activity on screen: 'hathor', one of activities-data.js, or null.
+  // The activity on screen: 'hathor', 'exec' (activities.js), or null; and the part of 'exec' to open, as { id }.
   const [activity, setActivity] = useState(() => (localStorage.getItem(HATHOR_KEY) === '1' ? 'hathor' : null));
+  const [part, setPart] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const hathorOpen = activity === 'hathor';
   const [guideOpen, setGuideOpen] = useState(false);
@@ -65,7 +66,7 @@ function App() {
     try { localStorage.setItem(HATHOR_KEY, next === 'hathor' ? '1' : '0'); } catch { /* private browsing */ }
   };
   // An activity, the hangar and the settings: opening one closes the others.
-  const openActivity = (id) => { setSettingsOpen(false); setHangarOpen(false); showActivity(id); };
+  const openActivity = (id, at) => { setSettingsOpen(false); setHangarOpen(false); setPart(at ? { id: at } : null); showActivity(id); };
   const closeActivity = () => showActivity(null);
   const openMenu = () => setMenuOpen(true);
   const toggleHangar = () => { setSettingsOpen(false); showActivity(null); setHangarOpen(!hangarOpen); };
@@ -94,7 +95,7 @@ function App() {
   // Left: the big view of the screen. Below it, the screen's action tiles.
   const left = settingsOpen ? html`<${SettingsPage} key="settings" connection=${connection} state=${state} onClose=${toggleSettings} />`
     : hangarOpen ? html`<${HangarPage} key="hangar" connection=${connection} state=${state} onClose=${toggleHangar} onMap=${() => openPage('nav')} />`
-    : activity && !hathorOpen ? html`<${ActivityPage} key=${activity} id=${activity} connection=${connection} state=${state} onMenu=${openMenu} onClose=${closeActivity} />`
+    : activity && !hathorOpen ? html`<${ActivityPage} key="exec" part=${part} connection=${connection} state=${state} onMenu=${openMenu} onClose=${closeActivity} />`
     : hathorOpen && guideOpen ? html`<${HathorGuide} key="guide" onClose=${() => setGuideOpen(false)} />`
     : hathorOpen ? html`<${HathorView} key="hathor" hathor=${state.hathor} />`
     : person ? html`<${CharacterViewport} key="foot" state=${state} />`
