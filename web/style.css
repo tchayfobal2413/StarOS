@@ -1374,7 +1374,7 @@ main.floating .hx-place { max-width: calc(100% - var(--panel) - 150px); }
 .deck.favs.tall { max-height: 212px; }
 .deck.favs .tile { min-height: 56px; padding: 6px 12px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; --fill: linear-gradient(180deg, rgba(14, 28, 36, 0.94), rgba(7, 14, 19, 0.94)); }
 .fav-tile svg.icon { flex: none; font-size: 18px; color: var(--accent); }
-.deck.favs .tile b { font-size: 14px; font-weight: 600; line-height: 1.2; min-width: 0; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.deck.favs .tile b { font-size: 14px; font-weight: 600; line-height: 1.2; min-width: 0; white-space: normal; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .deck.favs > .wide b { font-size: 16px; }
 .deck.favs > .large .tile { flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 14px 16px; }
 .deck.favs > .large b { font-size: 21px; }
@@ -1511,3 +1511,55 @@ main.floating > .hw { padding-right: calc(var(--panel) + 16px); }
 .bug-text:focus { outline: none; border-color: var(--accent); }
 .bug-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .bug-actions .mode { min-height: 46px; padding: 0 16px; display: grid; place-items: center; text-decoration: none; }
+
+/* MARK: Phones, in portrait (iPads are wider than this) */
+@media (max-width: 600px) {
+  /* One scrolling column between the header and the tiles. */
+  main { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  main > .viewport { flex: none; height: max(300px, 38vh); }
+  main > .viewport:only-child, main > .settings { flex: 1; height: auto; }
+  main > aside.context { flex: none; }
+  main > aside.context .panels { overflow: visible; }
+  .app > header h1 { font-size: 17px; }
+  /* The mode above the tabs, the tabs over the whole width. */
+  .tabbar { flex-direction: column-reverse; align-items: stretch; gap: 0; min-height: 0; padding: 0 12px env(safe-area-inset-bottom); }
+  .tabbar::before { left: 12px; right: 12px; bottom: calc(46px + env(safe-area-inset-bottom)); margin: 0; }
+  .tabs { height: 46px; gap: 8px; justify-content: space-between; align-self: auto; }
+  .tabs button { padding: 0; font-size: clamp(9px, 2.65vw, 11.5px); letter-spacing: 0; }
+  .modesw { width: 100%; margin: 0 0 8px; }
+  .portal .afk-menu { bottom: calc(112px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(112px + env(safe-area-inset-bottom)); max-width: 92vw; }
+  /* Tiles: three a row, their name on two lines rather than cut. */
+  .deck { --cols: 3 !important; --gap: 6px; padding: 4px 12px 8px; }
+  .deck .tile { min-height: 50px; padding: 7px 10px; gap: 3px; }
+  .deck .tile span { font-size: 9px; letter-spacing: 0.08em; }
+  .deck .tile b { font-size: 13px; line-height: 1.15; white-space: normal; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .deck.favs svg.icon { display: none; }
+  .deck.favs .tile { min-height: 48px; padding: 6px 8px; }
+  .deck.favs { --cols: 4 !important; }
+  .deck.favs .tile b { font-size: 12px; overflow-wrap: normal; hyphens: auto; }
+  /* On foot: the figure beside its readings. */
+  main > .viewport:has(.vitals) { height: 380px; }
+  /* Energy. */
+  main > .pw-view { flex: 1 0 auto; height: auto; min-height: 0; container-type: inline-size; }
+  .pw-pip { height: clamp(16px, calc(84px / var(--n, 3)), 28px); }
+  .pw-label { font-size: 12px; letter-spacing: 0.04em; gap: 5px; }
+  .pw-btn { min-height: 52px; font-size: 26px; }
+  .pw-btn small { font-size: 9px; white-space: nowrap; letter-spacing: 0; }
+  .pw-zero { height: 22px; }
+  .pw-col.off .pw-value { font-size: 15px; line-height: 40px; }
+  .pw-col.off .pw-value small { display: none; }
+  /* Hathor: the site above, the steps under it. */
+  main.floating { --panel: 0px; }
+  main.floating > .viewport { flex: none; height: max(320px, 42vh); }
+  main.floating > aside.context { position: static; width: auto; padding: 10px 12px; }
+  main.floating .legal { text-shadow: none; }
+  main.floating .hx-place, .hx-place { left: 12px; bottom: 12px; max-width: calc(100% - 140px); }
+  .hx-tools { right: 12px !important; bottom: 12px; }
+  /* Settings and hangar. */
+  .set-body h1 { font-size: 22px; }
+  .set-card { padding: 14px; }
+  .set-preview span { padding: 4px 2px; font-size: 9px; hyphens: auto; }
+  .set-tile, .set-tile > * { min-width: 0; }
+  .hg-state { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); }
+}
