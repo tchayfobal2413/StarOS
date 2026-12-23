@@ -24,6 +24,7 @@
 //   node tools/asgard/export.mjs mustang    → web/models/mustang.glb (tools/mustang/mustang.js)
 //   node tools/asgard/export.mjs zeus       → web/models/zeus.glb (tools/zeus/zeus.js)
 //   node tools/asgard/export.mjs lightning  → web/models/lightning.glb (tools/lightning/lightning.js)
+//   node tools/asgard/export.mjs eclipse    → web/models/eclipse.glb (tools/eclipse/eclipse.js)
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -56,6 +57,7 @@ const SHIPS = {
   mustang: { module: '/tools/mustang/mustang.js', build: 'buildMustang', file: 'mustang.glb' },
   zeus: { module: '/tools/zeus/zeus.js', build: 'buildZeus', file: 'zeus.glb' },
   lightning: { module: '/tools/lightning/lightning.js', build: 'buildLightning', file: 'lightning.glb' },
+  eclipse: { module: '/tools/eclipse/eclipse.js', build: 'buildEclipse', file: 'eclipse.glb' },
 };
 const ship = SHIPS[process.argv[2] ?? 'asgard'];
 if (!ship) throw new Error(`modèle inconnu : ${process.argv[2]} (${Object.keys(SHIPS).join(', ')})`);
