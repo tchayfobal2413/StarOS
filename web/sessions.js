@@ -4,7 +4,7 @@ import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import htm from 'htm';
 
-import { Card } from './settings.js';
+import { Card } from './settings-parts.js';
 import { byDay, duration, totals } from './session-stats.js';
 
 const html = htm.bind(h);

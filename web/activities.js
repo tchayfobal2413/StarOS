@@ -7,7 +7,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
-import { Card } from './settings.js';
+import { GroupChip, GroupRow } from './online.js';
+import { Card } from './settings-parts.js';
 import { Portal } from './nav.js';
 import { STEPS, timer as hathorTimer } from './hathor.js';
 import { EXEC, PARTS, SIGHTS, hangarAt } from './activities-data.js';
@@ -108,7 +109,7 @@ export function ActivityTimer({ state, onOpen }) {
 }
 
 /** The activities, each with where the player stands. */
-export function ActivityMenu({ state, current, onChoose, onClose }) {
+export function ActivityMenu({ state, current, onChoose, onGroup, onClose }) {
   const now = useNow() + (state.hathor?.offset ?? 0);
   const laser = hathorTimer(state.hathor);
   const aligned = state.hathor?.state?.steps.filter(Boolean).length ?? 0;
@@ -127,6 +128,7 @@ export function ActivityMenu({ state, current, onChoose, onClose }) {
             <${Icon} name=${c.icon} /><b>${c.name}</b><p>${c.short}</p>
             <div><span>${c.status}</span>${c.left > 0 ? html`<strong>${clock(c.left)}</strong>` : html`<small>Aucun minuteur</small>`}</div>
           </button>`)}</div>
+        <${GroupRow} online=${state.online} onOpen=${onGroup} />
       </div>
     <//>`;
 }
@@ -134,7 +136,7 @@ export function ActivityMenu({ state, current, onChoose, onClose }) {
 // MARK: - The page
 
 /** `part`: the tab to open, as { id }, or null for the first that is not finished. */
-export function ActivityPage({ part: asked, connection, state, onMenu, onClose }) {
+export function ActivityPage({ part: asked, connection, state, onMenu, onGroup, onClose }) {
   // The PC's clock, as the timers are started there.
   const now = useNow() + (state.hathor?.offset ?? 0);
   const data = state.activities;
@@ -154,6 +156,7 @@ export function ActivityPage({ part: asked, connection, state, onMenu, onClose }
         <button class="mode" onClick=${onMenu}>‹ Activités</button>
         <h1>${EXEC.name}</h1>
         ${data && html`<span class="cz-count">${tabletCount(countOf(data))}</span>`}
+        <${GroupChip} online=${state.online} onOpen=${onGroup} />
         <button class="close" aria-label="Fermer l'activité" onClick=${onClose}>✕</button>
       </header>
       ${!data || !part ? html`<p class="muted">Connexion au relais…</p>` : html`
@@ -163,7 +166,7 @@ export function ActivityPage({ part: asked, connection, state, onMenu, onClose }
             ${ZONES[p.id] && html`<em aria-hidden="true">${tabletsOf(p).map((id) => html`<i class=${has(data, tablet(id)) ? 'on' : ''}></i>`)}</em>`}
             <small>${tabNote(p, data, now)}</small>
           </button>`)}</nav>
-        <${Page} key=${ZONES[tab] ? 'zone' : tab} part=${part} data=${data} now=${now} connection=${connection} tick=${tick} start=${start} />`}
+        <${Page} key=${ZONES[tab] ? 'zone' : tab} part=${part} data=${data} now=${now} connection=${connection} tick=${tick} start=${start} group=${state.online?.group} />`}
     </section>`;
 }
 
@@ -178,7 +181,7 @@ function tabNote(part, data, now) {
 }
 
 /** The red cards and the hangar: timers on the left, steps on the right. */
-function StepsPart({ part, data, now, connection, tick, start }) {
+function StepsPart({ part, data, now, connection, tick, start, group }) {
   const count = part.steps.filter(([id]) => has(data, id)).length;
   return html`
     <div class="ac-cols">
@@ -196,7 +199,7 @@ function StepsPart({ part, data, now, connection, tick, start }) {
               <i>${on ? '✓' : ''}</i><span><b>${label}</b><small>${tip}</small></span></button>`;
           })}</div>
           ${part.id === 'pyam' && data.done.some((k) => k.startsWith(key(''))) && html`
-            <button class="mode" onClick=${() => connection.request('activityReset', { activity: EXEC.id }, 'Tout est décoché')}><${Icon} name="refresh" /> Tout décocher, tablettes comprises</button>`}
+            <button class="mode" onClick=${() => connection.request('activityReset', { activity: EXEC.id }, 'Tout est décoché')}><${Icon} name="refresh" /> Tout décocher, tablettes comprises${group ? ', pour le groupe' : ''}</button>`}
         <//>
         <${Card} title="Bon à savoir"><ul class="ac-tips">${part.tips.map((tip) => html`<li>${tip}</li>`)}</ul>
           <p class="muted small">D'après le <a href=${EXEC.source} target="_blank" rel="noopener noreferrer">Star Citizen Wiki</a>. ${EXEC.data} : une mise à jour du jeu peut avoir changé ces étapes et ces durées.</p>

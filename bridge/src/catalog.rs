@@ -22,10 +22,12 @@ use tokio::sync::watch;
 
 use crate::{
     hub::TriggerReply,
-    places::{Edit, Places, PLACES_FILE},
+    places::{compact, Edit, Places, PLACES_FILE, WORLDS},
 };
 
 pub const CATALOG_FILE: &str = "staros-catalog.json";
+/// Start of the ids of the places shared by the players.
+pub const SHARED: &str = "cm";
 /// The documented host first, then the older one.
 const BASES: [&str; 2] = ["https://api.uexcorp.uk/2.0/", "https://api.uexcorp.space/2.0/"];
 const ENDPOINTS: [&str; 7] = ["star_systems", "planets", "moons", "space_stations", "cities", "outposts", "poi"];
@@ -116,6 +118,36 @@ impl Catalog {
             }
         }
         Some(&node.id)
+    }
+}
+
+// MARK: - Places shared by the players
+
+/// A place of the StarOS server (see online.rs): the world and the system by name.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct SharedPlace {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<u64>,
+    pub name: String,
+    pub kind: String,
+    pub parent: String,
+    pub system: String,
+}
+
+/// Puts them on the map, but for those it already has.
+fn add_shared(catalog: &mut Catalog, places: &[SharedPlace]) {
+    for place in places {
+        let (Some(id), true) = (place.id, ["station", "outpost", "poi"].contains(&place.kind.as_str())) else { continue };
+        let named = |n: &Node, name: &str| compact(&n.name) == compact(name) || (!n.alias.is_empty() && compact(&n.alias) == compact(name));
+        let Some(system) = catalog.nodes.iter().find(|n| n.kind == "system" && named(n, &place.system)).map(|n| n.id.clone()) else { continue };
+        let inside = |n: &&Node| catalog.system_of(&n.id) == Some(&system);
+        let world = catalog.nodes.iter().filter(|n| WORLDS.contains(&n.kind.as_str())).find(|n| named(n, &place.parent) && inside(n)).map(|n| n.id.clone());
+        let known = catalog.nodes.iter().filter(|n| !WORLDS.contains(&n.kind.as_str())).any(|n| named(n, &place.name) && inside(&n));
+        if known { continue; }
+        catalog.nodes.push(Node {
+            id: format!("{SHARED}{id}"), name: place.name.chars().take(80).collect(), kind: place.kind.clone(),
+            parent: Some(world.unwrap_or(system)), detail: "Communauté".into(), ..Node::default()
+        });
     }
 }
 
@@ -457,6 +489,7 @@ pub struct Store {
     path: PathBuf,
     /// As downloaded, without the player's places.
     base: RwLock<Catalog>,
+    shared: RwLock<Vec<SharedPlace>>,
     places: RwLock<Places>,
     places_path: PathBuf,
     /// Goes up at each change, so the web app loads the catalog again.
@@ -485,6 +518,7 @@ impl Store {
         let store = Arc::new(Self {
             path,
             base: RwLock::new(catalog),
+            shared: RwLock::default(),
             places: RwLock::new(places),
             places_path,
             revision: AtomicU64::new(now),
@@ -545,13 +579,41 @@ impl Store {
         self.rebuild();
     }
 
-    /// The catalog with the player's places on it.
+    /// The catalog with everyone's places and the player's on it.
     fn rebuild(&self) {
         let mut catalog = self.base.read().unwrap().clone();
+        add_shared(&mut catalog, &self.shared.read().unwrap());
         self.places.read().unwrap().apply(&mut catalog);
         *self.json.write().unwrap() = Arc::from(serde_json::to_string(&catalog).unwrap_or_default());
         *self.catalog.write().unwrap() = Arc::new(catalog);
         self.revision.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// The places of the StarOS server.
+    pub fn share(&self, places: Vec<SharedPlace>) {
+        if std::mem::replace(&mut *self.shared.write().unwrap(), places.clone()) != places {
+            self.rebuild();
+            self.publish();
+        }
+    }
+
+    /// A place the player added, as it is sent: without the game's id.
+    pub fn to_share(&self, game: &str) -> Option<SharedPlace> {
+        let place = self.places.read().unwrap().added.iter().find(|p| p.game == game)?.clone();
+        let catalog = self.catalog.read().unwrap().clone();
+        let world = catalog.find(&place.parent).or_else(|| catalog.nodes.iter().find(|n| WORLDS.contains(&n.kind.as_str()) && n.name == place.parent_name))?;
+        let system = catalog.find(catalog.system_of(&world.id)?)?.name.clone();
+        Some(SharedPlace { id: None, name: place.name, kind: place.kind, parent: world.name.clone(), system })
+    }
+
+    pub fn was_shared(&self, game: &str) {
+        let saved = {
+            let mut places = self.places.write().unwrap();
+            if let Some(place) = places.added.iter_mut().find(|p| p.game == game) { place.shared = true; }
+            serde_json::to_string_pretty(&*places).unwrap_or_default()
+        };
+        let _ = std::fs::write(&self.places_path, saved);
+        self.publish();
     }
 
     /// The player adds, links, ignores or forgets a place.
@@ -811,5 +873,25 @@ mod tests {
 
     fn place_json(id: i64, name: &str) -> Value {
         place(id, name, 68, 116, 0)
+    }
+
+    #[test]
+    fn shared_places_join_the_map() {
+        let path = std::env::temp_dir().join(format!("staros-shared-{}", std::process::id())).join(CATALOG_FILE);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let store = Store::load(path.clone());
+        store.replace(build(&sample(), 1));
+        let shared = |id, name: &str, parent: &str, system: &str| SharedPlace { id: Some(id), name: name.into(), kind: "outpost".into(), parent: parent.into(), system: system.into() };
+        store.share(vec![shared(1, "Old Camp", "Aberdeen", "Stanton"), shared(2, "everus harbor", "Hurston", "Stanton"), shared(3, "Lost", "Nowhere", "Stanton"), shared(4, "Far", "X", "Odin")]);
+        assert_eq!((store.find("cm1").unwrap().parent.as_deref(), store.find("cm3").unwrap().parent.as_deref()), (Some("m1"), Some("s68")));
+        assert!(store.find("cm2").is_none() && store.find("cm4").is_none(), "already there, or in a system the map lacks");
+        // The player's own of the same name stays theirs, and is sent without the game's id.
+        store.edit(Edit::PlaceAdd { id: 1, game: "g-1".into(), name: "Old Camp".into(), kind: "poi".into(), parent: "m1".into() });
+        assert!(store.find("cm1").is_none() && store.find(&crate::places::node_id("g-1")).unwrap().mine);
+        let sent = serde_json::to_value(store.to_share("g-1").unwrap()).unwrap();
+        assert_eq!(sent, json!({ "name": "Old Camp", "kind": "poi", "parent": "Aberdeen", "system": "Stanton" }));
+        store.was_shared("g-1");
+        assert!(Store::load(path.clone()).places.read().unwrap().added[0].shared);
+        std::fs::remove_dir_all(path.parent().unwrap()).ok();
     }
 }

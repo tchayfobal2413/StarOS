@@ -1,12 +1,11 @@
 //! What the player ticked and timed in the activities of the web app (web/activities-data.js): the
 //! steps done and when each timer was started. Like the Hathor tracker, kept on the PC so every
 //! device shows the same and a sleeping iPad loses nothing. The player says it all: nothing is read
-//! from or sent to the game.
+//! from or sent to the game. In a group (online.rs), the group's are shown and these wait here.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
@@ -15,6 +14,7 @@ use crate::hub::TriggerReply;
 
 pub const ACTIVITIES_FILE: &str = "staros-activities.json";
 const MAX: usize = 300;
+const UNKNOWN: &str = "Étape ou minuteur inconnu";
 
 /// Keys are "activity/step" and "activity/timer".
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -26,6 +26,31 @@ pub struct State {
 }
 
 impl State {
+    fn room(&self) -> bool {
+        self.done.len() + self.timers.len() < MAX
+    }
+
+    pub fn step(&mut self, key: &str, done: bool) -> Result<(), String> {
+        if !valid(key) || (done && !self.room()) { return Err(UNKNOWN.into()); }
+        if done { self.done.insert(key.into()); } else { self.done.remove(key); }
+        Ok(())
+    }
+
+    /// `started` (Unix ms); None stops it.
+    pub fn timer(&mut self, key: &str, started: Option<u64>) -> Result<(), String> {
+        if !valid(key) || (started.is_some() && !self.room()) { return Err(UNKNOWN.into()); }
+        match started {
+            Some(at) => { self.timers.insert(key.into(), at); }
+            None => { self.timers.remove(key); }
+        }
+        Ok(())
+    }
+
+    /// Unticks the steps of an activity; its timers go on.
+    pub fn reset(&mut self, activity: &str) {
+        self.done.retain(|k| k.split_once('/').is_none_or(|(a, _)| a != activity));
+    }
+
     /// Up to 0.2.57 the Vault of Ruin Station was an activity of its own ("ruin/…"); it is now part of
     /// the executive hangar. Its two tablets and its timer move there, its other steps are gone.
     fn join_vault(&mut self) {
@@ -37,24 +62,12 @@ impl State {
     }
 }
 
-#[derive(Deserialize, Debug)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum Edit {
-    ActivityStep { id: u64, key: String, done: bool },
-    /// Starts the timer as if `ago` ms had already passed; None stops it.
-    ActivityTimer { id: u64, key: String, ago: Option<u64> },
-    /// Unticks the steps of an activity; its timers go on.
-    ActivityReset { id: u64, activity: String },
-}
-
 pub struct Store {
     path: PathBuf,
     state: Mutex<State>,
+    /// The group's, shown instead.
+    shared: Mutex<Option<State>>,
     status: watch::Sender<Arc<str>>,
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
 fn valid(key: &str) -> bool {
@@ -67,7 +80,7 @@ impl Store {
     pub fn load(path: PathBuf) -> Arc<Self> {
         let mut state: State = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         state.join_vault();
-        let store = Arc::new(Self { path, state: Mutex::new(state), status: watch::channel(Arc::from("")).0 });
+        let store = Arc::new(Self { path, state: Mutex::new(state), shared: Mutex::default(), status: watch::channel(Arc::from("")).0 });
         store.publish();
         store
     }
@@ -78,41 +91,31 @@ impl Store {
     }
 
     fn publish(&self) {
-        let message = serde_json::json!({ "type": "activities", "data": *self.state.lock().unwrap() });
+        let message = serde_json::json!({ "type": "activities", "data": self.shared.lock().unwrap().clone().unwrap_or_else(|| self.own()) });
         self.status.send_replace(Arc::from(message.to_string()));
     }
 
-    pub fn edit(&self, edit: Edit) -> (u64, TriggerReply) {
-        let (id, ok, text) = {
+    /// This PC's own, in a group or not.
+    pub fn own(&self) -> State {
+        self.state.lock().unwrap().clone()
+    }
+
+    pub fn share(&self, state: Option<State>) {
+        let changed = { let mut shared = self.shared.lock().unwrap(); let changed = *shared != state; *shared = state; changed };
+        if changed { self.publish(); }
+    }
+
+    pub fn change(&self, edit: impl FnOnce(&mut State) -> Result<(), String>) -> TriggerReply {
+        let text = {
             let mut state = self.state.lock().unwrap();
-            let room = state.done.len() + state.timers.len() < MAX;
-            let (id, ok) = match edit {
-                Edit::ActivityStep { id, key, done } => (id, valid(&key) && (!done || room) && {
-                    if done { state.done.insert(key); } else { state.done.remove(&key); }
-                    true
-                }),
-                Edit::ActivityTimer { id, key, ago } => (id, valid(&key) && (ago.is_none() || room) && {
-                    match ago {
-                        Some(ago) => { state.timers.insert(key, now_ms().saturating_sub(ago)); }
-                        None => { state.timers.remove(&key); }
-                    }
-                    true
-                }),
-                Edit::ActivityReset { id, activity } => {
-                    state.done.retain(|k| k.split_once('/').is_none_or(|(a, _)| a != activity));
-                    (id, true)
-                }
-            };
-            (id, ok, serde_json::to_string_pretty(&*state).unwrap_or_default())
+            if let Err(message) = edit(&mut state) { return TriggerReply::new("notAllowed", message); }
+            serde_json::to_string_pretty(&*state).unwrap_or_default()
         };
-        if !ok {
-            return (id, TriggerReply::new("notAllowed", "Étape ou minuteur inconnu"));
-        }
         self.publish();
-        (id, match std::fs::write(&self.path, text) {
+        match std::fs::write(&self.path, text) {
             Ok(()) => TriggerReply::new("ok", ""),
             Err(e) => TriggerReply::new("error", format!("Impossible d'enregistrer {} : {e}", self.path.display())),
-        })
+        }
     }
 }
 
@@ -125,14 +128,14 @@ mod tests {
         let path = std::env::temp_dir().join(format!("staros-activities-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let store = Store::load(path.clone());
-        let step = |key: &str, done| store.edit(Edit::ActivityStep { id: 1, key: key.into(), done }).1.outcome;
+        let step = |key: &str, done| store.change(|s| s.step(key, done)).outcome;
         assert_eq!((step("exec/board-1", true), step("other/a", true), step("bad", true), step("a/<b>", true)), ("ok", "ok", "notAllowed", "notAllowed"));
-        assert_eq!(store.edit(Edit::ActivityTimer { id: 2, key: "exec/cycle".into(), ago: Some(60_000) }).1.outcome, "ok");
-        store.edit(Edit::ActivityReset { id: 3, activity: "exec".into() });
+        assert_eq!(store.change(|s| s.timer("exec/cycle", Some(60_000))).outcome, "ok");
+        store.change(|s| { s.reset("exec"); Ok(()) });
         let again = Store::load(path.clone());
         let state = again.state.lock().unwrap().clone();
         assert_eq!(state.done.iter().collect::<Vec<_>>(), ["other/a"]);
-        assert!((60_000..70_000).contains(&(now_ms() - state.timers["exec/cycle"])));
+        assert_eq!(state.timers["exec/cycle"], 60_000);
         std::fs::remove_file(path).ok();
     }
 

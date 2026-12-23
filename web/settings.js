@@ -13,6 +13,8 @@ import { ShortcutEditor, ShortcutList } from './shortcuts.js';
 import { DECK_NAMES, SHORTCUT_DECKS, SIZES, arrange, arrangement, stored } from './tiles.js';
 import { autoNav } from './trip.js';
 import { PlacesSettings } from './discover.js';
+import { Card, Switch } from './settings-parts.js';
+import { OnlineSettings } from './online.js';
 import { GameKeys } from './game-keys.js';
 import { showGear, useGear } from './character-gear.js';
 
@@ -36,11 +38,13 @@ const SECTIONS = [
   ['power', 'Énergie', 'power', ({ power }) => { const n = Object.keys(power?.settings?.ships ?? {}).length; return n ? `${n} vaisseau${n > 1 ? 'x' : ''}` : 'Aucun vaisseau configuré'; }],
   ['keys', 'Touches du jeu', 'gimbal', ({ nav }) => { const n = nav.shortcuts?.length ?? 0; return n ? `${n} raccourci${n > 1 ? 's' : ''} à toi` : 'Raccourcis pressés sur le PC'; }],
   ['gamekeys', 'Aide-mémoire', 'search', () => 'Retrouver une touche du jeu'],
+  ['online', 'En ligne', 'group', ({ online }) => online?.group?.name ?? (online?.me ? online.me.name : 'Amis, groupes et carte partagée')],
   ['afk', 'Anti-AFK', 'refresh', ({ nav }) => (nav.afk?.until ? 'Actif' : 'Arrêté')],
   ['about', 'À propos', 'view', ({ app }) => (app?.update ? `Version ${app.update} disponible` : `Version ${app?.version ?? '—'}`)],
 ];
 const ready = (nav) => POINTS.every((id) => nav.calibrated[id]);
 let lastSection = 'display'; // reopened where it was left
+export const openSection = (id) => { lastSection = id; };
 
 /** The whole screen: the sections on the left, the one chosen on the right. */
 export function SettingsPage({ connection, state, onClose }) {
@@ -65,25 +69,7 @@ export function SettingsPage({ connection, state, onClose }) {
     </section>`;
 }
 
-/** A block of settings: a title, what it is for, its rows. */
-export function Card({ title, note, wide = false, children }) {
-  return html`
-    <section class="set-card ${wide ? 'wide' : ''}">
-      <h2>${title}</h2>
-      ${note && html`<p class="muted small">${note}</p>`}
-      ${children}
-    </section>`;
-}
-
-/** A row with an on/off switch; the whole row can be tapped. */
-function Switch({ label, hint, on, disabled = false, onChange }) {
-  return html`
-    <button class="set-switch ${on ? 'on' : ''}" role="switch" aria-checked=${on} disabled=${disabled} onClick=${() => onChange(!on)}>
-      <span>${label}${hint && html`<small>${hint}</small>`}</span><i></i>
-    </button>`;
-}
-
-function NavSettings({ connection, state: { nav, catalog: status } }) {
+function NavSettings({ connection, state: { nav, catalog: status, online } }) {
   const [wizard, setWizard] = useState(false);
   const [auto, setAuto] = useState(autoNav.get);
   const usable = nav.driver !== 'unavailable', calibrated = ready(nav), s = nav.settings;
@@ -121,7 +107,7 @@ function NavSettings({ connection, state: { nav, catalog: status } }) {
         <${FavoritesSettings} nav=${nav} connection=${connection} />
       <//>
       <${Card} wide title="Lieux découverts" note="Quand un quantum t'amène à un lieu absent de la carte, ou que le jeu nomme autrement, StarOS te propose de la mettre à jour. Le jeu ne donne pas sa position exacte : seul l'astre le plus proche est connu.">
-        <${PlacesSettings} status=${status} connection=${connection} />
+        <${PlacesSettings} status=${status} connection=${connection} online=${online} />
       <//>
     </div>
     ${wizard && html`<${SetupWizard} nav=${nav} connection=${connection} onClose=${() => setWizard(false)} />`}`;
@@ -373,4 +359,4 @@ function AfkSettings({ connection, state: { nav } }) {
     </div>`;
 }
 
-const BODIES = { display: TileSettings, character: CharacterSettings, nav: NavSettings, power: PowerTuning, keys: KeySettings, gamekeys: GameKeysSettings, afk: AfkSettings, about: About };
+const BODIES = { display: TileSettings, character: CharacterSettings, nav: NavSettings, power: PowerTuning, keys: KeySettings, gamekeys: GameKeysSettings, afk: AfkSettings, about: About, online: OnlineSettings };

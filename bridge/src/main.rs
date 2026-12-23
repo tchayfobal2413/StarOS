@@ -24,6 +24,7 @@ mod hub;
 mod layout;
 mod model;
 mod nav;
+mod online;
 mod places;
 mod power;
 mod report;
@@ -221,6 +222,8 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
         tokio::spawn(blueprints.clone().run(config.game_folder.clone()));
     }
     let activities = activities::Store::load(own_file(activities::ACTIVITIES_FILE));
+    let online = online::Online::load(own_file(online::ONLINE_FILE), hathor.clone(), activities.clone(), catalog.clone());
+    online.run();
     let sessions = sessions::Store::load(own_file(sessions::SESSIONS_DIR));
     if args.demo || args.demo_on_foot {
         sessions.demo();
@@ -231,7 +234,8 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
             let mut was = fired(&state.borrow_and_update());
             while state.changed().await.is_ok() {
                 let now = fired(&state.borrow_and_update());
-                if was.is_none() && now.is_some() {
+                // Just now: joining a group that has already fired is not a shot.
+                if was.is_none() && now.is_some_and(|at| hathor::now_ms().saturating_sub(at) < 120_000) {
                     sessions.hathor_fired();
                 }
                 was = now;
@@ -314,7 +318,7 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     let bridge = Bridge { port, access_code, status, clients: clients.clone(), config_path, source, passphrase_note, update };
     let models = bridge.models_dir();
     let _ = std::fs::create_dir_all(&models);
-    let app = web::router(hub, nav, catalog, hathor, layouts, power, fleet, blueprints, sessions, activities, bridge.report(), code_rx, update_rx, models, clients, on_show);
+    let app = web::router(hub, nav, catalog, hathor, layouts, power, fleet, blueprints, sessions, activities, online, bridge.report(), code_rx, update_rx, models, clients, on_show);
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await {
             tracing::error!(%error, "serveur web arrêté");

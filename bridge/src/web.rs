@@ -68,6 +68,7 @@ use crate::{
     report::Report,
     sessions,
     activities,
+    online::{self, Online, Op},
     power::{Model as PowerModel, Power, Settings as PowerSettings},
     hub::{Command, Hub, TriggerReply},
     nav::{DestinationIn, Nav, Shortcut},
@@ -92,6 +93,7 @@ struct AppState {
     blueprints: Arc<blueprints::Store>,
     sessions: Arc<sessions::Store>,
     activities: Arc<activities::Store>,
+    online: Arc<Online>,
     report: Report,
     /// Can change while running ("new code" in the desktop window).
     access_code: watch::Receiver<Arc<str>>,
@@ -115,6 +117,7 @@ pub fn router(
     blueprints: Arc<blueprints::Store>,
     sessions: Arc<sessions::Store>,
     activities: Arc<activities::Store>,
+    online: Arc<Online>,
     report: Report,
     access_code: watch::Receiver<Arc<str>>,
     update: watch::Receiver<Option<Arc<str>>>,
@@ -130,7 +133,7 @@ pub fn router(
         .route("/models/{file}", get(model_file))
         .route("/local/show", post(show))
         .fallback(static_file)
-        .with_state(AppState { hub, nav, catalog, hathor, layouts, power, fleet, blueprints, sessions, activities, report, access_code, update, models: Arc::new(models), clients, on_show })
+        .with_state(AppState { hub, nav, catalog, hathor, layouts, power, fleet, blueprints, sessions, activities, online, report, access_code, update, models: Arc::new(models), clients, on_show })
 }
 
 /// From this PC only: another copy of the bridge asks this one to show its window, then quits.
@@ -236,7 +239,7 @@ async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, 
         if authorized {
             state.clients.fetch_add(1, Ordering::Relaxed);
         }
-        client(socket, state.hub, state.nav, state.catalog, state.hathor, state.layouts, state.power, state.fleet, state.blueprints, state.sessions, state.activities, state.report, state.update, authorized).await;
+        client(socket, state.hub, state.nav, state.catalog, state.hathor, state.layouts, state.power, state.fleet, state.blueprints, state.sessions, state.activities, state.online, state.report, state.update, authorized).await;
         if authorized {
             state.clients.fetch_sub(1, Ordering::Relaxed);
         }
@@ -287,6 +290,7 @@ async fn client(
     blueprints: Arc<blueprints::Store>,
     sessions: Arc<sessions::Store>,
     activities: Arc<activities::Store>,
+    online: Arc<Online>,
     report: Report,
     mut update: watch::Receiver<Option<Arc<str>>>,
     authorized: bool,
@@ -307,6 +311,7 @@ async fn client(
     let mut sessions_state = sessions.subscribe();
     let mut activities_state = activities.subscribe();
     let mut blueprints_state = blueprints.subscribe();
+    let mut online_state = online.subscribe();
 
     // First messages: current state.
     let hello = [
@@ -323,6 +328,7 @@ async fn client(
         Message::Text(sessions_state.borrow_and_update().as_ref().into()),
         Message::Text(activities_state.borrow_and_update().as_ref().into()),
         Message::Text(blueprints_state.borrow_and_update().as_ref().into()),
+        Message::Text(online_state.borrow_and_update().as_ref().into()),
         app_message(&update.borrow_and_update()),
     ];
     for message in hello {
@@ -370,6 +376,10 @@ async fn client(
                 if changed.is_err() { break }
                 Message::Text(activities_state.borrow_and_update().as_ref().into())
             }
+            changed = online_state.changed() => {
+                if changed.is_err() { break }
+                Message::Text(online_state.borrow_and_update().as_ref().into())
+            }
             changed = sessions_state.changed() => {
                 if changed.is_err() { break }
                 Message::Text(sessions_state.borrow_and_update().as_ref().into())
@@ -392,9 +402,14 @@ async fn client(
             incoming = socket.recv() => {
                 match incoming {
                     Some(Ok(Message::Text(body))) => {
-                        if let Ok(message) = serde_json::from_str::<HathorIn>(&body) {
-                            let (id, reply) = hathor_message(&hathor, message);
-                            let _ = replies_tx.send((id, reply)).await;
+                        if let Ok(tap) = serde_json::from_str::<TapIn>(&body) {
+                            let (id, op) = tap.op();
+                            let _ = replies_tx.send((id, online.tap(op))).await;
+                            continue;
+                        }
+                        if let Ok(edit) = serde_json::from_str::<online::Edit>(&body) {
+                            let (online, replies) = (online.clone(), replies_tx.clone());
+                            tokio::spawn(async move { let _ = replies.send(online.edit(edit).await).await; });
                             continue;
                         }
                         if let Ok(edit) = serde_json::from_str::<places::Edit>(&body) {
@@ -410,10 +425,6 @@ async fn client(
                                 };
                                 let _ = replies.blocking_send((id, TriggerReply::new("ok", text)));
                             });
-                            continue;
-                        }
-                        if let Ok(edit) = serde_json::from_str::<activities::Edit>(&body) {
-                            let _ = replies_tx.send(activities.edit(edit)).await;
                             continue;
                         }
                         if let Ok(edit) = serde_json::from_str::<sessions::Edit>(&body) {
@@ -455,24 +466,30 @@ async fn client(
     tracing::info!("web app disconnected");
 }
 
-/// Hathor tracker messages (see hathor.rs), answered at once by a result.
+/// What the player ticks and times (see hathor.rs, activities.rs), answered at once by a result.
 #[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
-enum HathorIn {
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+enum TapIn {
     HathorStep { id: u64, step: usize, done: bool },
     HathorFire { id: u64 },
     HathorReset { id: u64 },
-    #[serde(rename_all = "camelCase")]
     HathorSettings { id: u64, site: String, duration_min: u32, respawn_min: u32, warn_min: u32 },
+    ActivityStep { id: u64, key: String, done: bool },
+    /// Starts the timer as if `ago` ms had already passed; None stops it.
+    ActivityTimer { id: u64, key: String, ago: Option<u64> },
+    ActivityReset { id: u64, activity: String },
 }
 
-fn hathor_message(hathor: &Hathor, message: HathorIn) -> (u64, TriggerReply) {
-    match message {
-        HathorIn::HathorStep { id, step, done } => (id, hathor.step(step, done)),
-        HathorIn::HathorFire { id } => (id, hathor.fire()),
-        HathorIn::HathorReset { id } => (id, hathor.reset()),
-        HathorIn::HathorSettings { id, site, duration_min, respawn_min, warn_min } => {
-            (id, hathor.settings(site, duration_min, respawn_min, warn_min))
+impl TapIn {
+    fn op(self) -> (u64, Op) {
+        match self {
+            TapIn::HathorStep { id, step, done } => (id, Op::HathorStep { step, done }),
+            TapIn::HathorFire { id } => (id, Op::HathorFire { ago: 0 }),
+            TapIn::HathorReset { id } => (id, Op::HathorReset),
+            TapIn::HathorSettings { id, site, duration_min, respawn_min, warn_min } => (id, Op::HathorSettings { site, duration_min, respawn_min, warn_min }),
+            TapIn::ActivityStep { id, key, done } => (id, Op::Step { key, done }),
+            TapIn::ActivityTimer { id, key, ago } => (id, Op::Timer { key, ago }),
+            TapIn::ActivityReset { id, activity } => (id, Op::Reset { activity }),
         }
     }
 }

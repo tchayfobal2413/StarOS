@@ -1,0 +1,24 @@
+// The blocks the settings pages are made of.
+
+import { h } from 'preact';
+import htm from 'htm';
+
+const html = htm.bind(h);
+
+/** A block of settings: a title, what it is for, its rows. */
+export function Card({ title, note, wide = false, children }) {
+  return html`
+    <section class="set-card ${wide ? 'wide' : ''}">
+      <h2>${title}</h2>
+      ${note && html`<p class="muted small">${note}</p>`}
+      ${children}
+    </section>`;
+}
+
+/** A row with an on/off switch; the whole row can be tapped. */
+export function Switch({ label, hint, on, disabled = false, onChange }) {
+  return html`
+    <button class="set-switch ${on ? 'on' : ''}" role="switch" aria-checked=${on} disabled=${disabled} onClick=${() => onChange(!on)}>
+      <span>${label}${hint && html`<small>${hint}</small>`}</span><i></i>
+    </button>`;
+}
