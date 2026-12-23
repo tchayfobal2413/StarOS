@@ -36,10 +36,14 @@ export class ShipCamera {
     // What is near looks larger: aim at the middle of the picture, not of the ship.
     for (let round = 0; round < 5; round++) {
       distance = 0;
+      let near = -Infinity, far = Infinity;
       for (const p of points) {
         v.subVectors(p, target);
+        near = max(near, v.dot(direction)); far = min(far, v.dot(direction));
         distance = max(distance, v.dot(direction) + max(abs(v.dot(right)) / wide, abs(v.dot(up)) / tall));
       }
+      // Not with the nose on a wing tip: the far end is at most 5 times farther than the near one.
+      distance = max(distance, near + (near - far) / 4);
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const p of points) {
         v.subVectors(p, target);
