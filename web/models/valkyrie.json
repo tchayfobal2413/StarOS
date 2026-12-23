@@ -1,0 +1,10 @@
+{
+  "ramp": { "node": "Ramp", "axis": "x", "angle": -51.5 },
+  "gear": [
+    { "nodes": ["Gear_RF", "Gear_LF", "Gear_RB", "Gear_LB"], "axis": "x", "angle": 90 },
+    { "nodes": ["Foot_RF", "Foot_LF", "Foot_RB", "Foot_LB"], "axis": "x", "angle": -90 }
+  ],
+  "vtol": [
+    { "nodes": ["EngineFrontR", "EngineFrontL", "EngineRearR", "EngineRearL"], "axis": "x", "angle": -90 }
+  ]
+}

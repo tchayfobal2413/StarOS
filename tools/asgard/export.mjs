@@ -30,6 +30,7 @@
 //   node tools/asgard/export.mjs hull-a     → web/models/hull-a.glb (tools/hull-a/hull-a.js)
 //   node tools/asgard/export.mjs retaliator → web/models/retaliator.glb (tools/retaliator/retaliator.js)
 //   node tools/asgard/export.mjs reliant    → web/models/reliant.glb (tools/reliant/reliant.js)
+//   node tools/asgard/export.mjs valkyrie   → web/models/valkyrie.glb (tools/valkyrie/valkyrie.js)
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -68,6 +69,7 @@ const SHIPS = {
   'hull-a': { module: '/tools/hull-a/hull-a.js', build: 'buildHullA', file: 'hull-a.glb' },
   retaliator: { module: '/tools/retaliator/retaliator.js', build: 'buildRetaliator', file: 'retaliator.glb' },
   reliant: { module: '/tools/reliant/reliant.js', build: 'buildReliant', file: 'reliant.glb' },
+  valkyrie: { module: '/tools/valkyrie/valkyrie.js', build: 'buildValkyrie', file: 'valkyrie.glb' },
 };
 const ship = SHIPS[process.argv[2] ?? 'asgard'];
 if (!ship) throw new Error(`modèle inconnu : ${process.argv[2]} (${Object.keys(SHIPS).join(', ')})`);
