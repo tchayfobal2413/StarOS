@@ -7,20 +7,23 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
-import { modelFor } from './models.js';
+import { baseShip, modelFor, shipWords } from './models.js';
 import { Portal } from './nav.js';
 import { pending } from './online.js';
 import { SHIPS } from './ships-data.js';
 
 const html = htm.bind(h);
 const compact = (text) => (text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const LIST = SHIPS.map(([name, length]) => ({ name, length, key: compact(name) }));
+const words = (name) => shipWords(name).sort().join(' ');
+const LIST = SHIPS.map(([name, length]) => ({ name, length, key: compact(name), words: words(name) }));
 
-/** The ship of the list that has this name: "Asgard" → Anvil Asgard. */
-function known(name, maker = '') {
+/** The ship of the list that has this name: "Asgard" → Anvil Asgard, "Corsair PYAM Exec" → Drake Corsair. */
+function known(given, maker = '') {
+  const name = LIST.some((s) => s.key === compact(given)) ? given : baseShip(given);
   const key = compact(name), full = compact(maker) + key;
   if (key.length < 3) return null;
   return LIST.find((s) => s.key === key || s.key === full)
+    ?? LIST.find((s) => s.words === words(name))
     ?? LIST.filter((s) => s.key.endsWith(key)).sort((a, b) => a.key.length - b.key.length)[0]
     ?? LIST.filter((s) => key.endsWith(s.key)).sort((a, b) => b.key.length - a.key.length)[0] ?? null;
 }
