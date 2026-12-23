@@ -1,0 +1,17 @@
+{
+  "ramp": {"node": "Ramp", "axis": "x", "angle": 54},
+  "gear": [
+    {"nodes": ["ArmPitch_R", "ArmPitch_L"], "axis": "x", "angle": 14},
+    {"node": "ArmYaw_R", "axis": "y", "angle": -11.5},
+    {"node": "ArmYaw_L", "axis": "y", "angle": 11.5},
+    {"node": "Link_R", "axis": "y", "angle": 48},
+    {"node": "Link_L", "axis": "y", "angle": -48},
+    {"nodes": ["Gear_RF", "Gear_LF"], "axis": "x", "angle": 76},
+    {"nodes": ["Foot_R", "Foot_L"], "axis": "x", "angle": -90},
+    {"node": "GearSplay_R", "axis": "z", "angle": 20},
+    {"node": "GearSplay_L", "axis": "z", "angle": -20},
+    {"nodes": ["Gear_RB", "Gear_LB"], "axis": "x", "angle": -51.57},
+    {"node": "GearDoor_R", "axis": "z", "angle": 100},
+    {"node": "GearDoor_L", "axis": "z", "angle": -100}
+  ]
+}
