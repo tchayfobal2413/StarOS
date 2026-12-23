@@ -2,7 +2,7 @@
 // Unofficial and independent: not affiliated with, endorsed or supported by Cloud Imperium Games.
 
 import { h, render } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import * as F from './format.js';
@@ -12,12 +12,19 @@ import { ShipScene } from './scene.js';
 import { modelFor } from './models.js';
 import { Icon } from './icons.js';
 import { CharacterViewport, CharacterContext, CharacterDeck } from './character.js';
-import { NavPage, viewReset } from './nav.js';
+import { Portal, viewReset } from './nav.js';
+import { Discovery } from './discover.js';
+import { Onward } from './onward.js';
 import { StarMapView } from './mapview.js';
-import { HathorView, HathorPanel, HathorButton, HathorAlert, useHathorAlert } from './hathor.js';
+import { useCatalog } from './explorer.js';
+import { autoNav, useTripTracking } from './trip.js';
+import { HathorGuide } from './hathor-wiki.js';
+import { HathorView, HathorPanel, HathorTab, HathorAlert, useHathorAlert, useHathorPreload } from './hathor.js';
 import { PowerView, PowerContext, PowerDeck, PowerShipSetup } from './power.js';
 import { SettingsPage } from './settings.js';
+import { HangarPage, ShipQuestion, useNewShip } from './hangar.js';
 import { sweep, wave, centerOf, useTween, installTapFx } from './fx.js';
+import { shortcutTiles } from './shortcuts.js';
 import { Tile, ArrangedDeck, Context, Line, Segments } from './tiles.js';
 import { MiningView, MiningPage } from './mining.js';
 
@@ -40,18 +47,24 @@ function App() {
     return PAGES.some(([id]) => id === saved) ? saved : 'ship';
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [hangarOpen, setHangarOpen] = useState(false);
+  const [newShip, askLater] = useNewShip(state.fleet);
   const choose = (id) => {
     setPage(id);
     try { localStorage.setItem(PAGE_KEY, id); } catch { /* private browsing */ }
   };
   const [hathorOpen, setHathorOpen] = useState(() => localStorage.getItem(HATHOR_KEY) === '1');
+  const [guideOpen, setGuideOpen] = useState(false);
   const showHathor = (next) => {
+    setGuideOpen(false);
     setHathorOpen(next);
     try { localStorage.setItem(HATHOR_KEY, next ? '1' : '0'); } catch { /* private browsing */ }
   };
-  // Hathor and the settings each take the right column: opening one closes the other.
-  const toggleHathor = () => { setSettingsOpen(false); showHathor(!hathorOpen); };
-  const toggleSettings = () => { if (!settingsOpen) showHathor(false); setSettingsOpen(!settingsOpen); };
+  // Hathor, the hangar and the settings: opening one closes the others.
+  const toggleHathor = () => { setSettingsOpen(false); setHangarOpen(false); showHathor(!hathorOpen); };
+  const toggleHangar = () => { setSettingsOpen(false); showHathor(false); setHangarOpen(!hangarOpen); };
+  const toggleSettings = () => { setHangarOpen(false); showHathor(false); setSettingsOpen(!settingsOpen); };
+  const wide = settingsOpen || hangarOpen; // they take the whole width
   const [alert, closeAlert] = useHathorAlert(state.hathor);
   // Opens the Mining page when the player takes the mining or scanning seat (only on the change, so
   // the player can still leave it).
@@ -61,49 +74,51 @@ function App() {
     const was = lastSeat.current;
     lastSeat.current = seat;
     const mining = (s) => s === 'mining' || s === 'scanning';
-    if (mining(seat) && !mining(was) && state.mining?.mode !== 'off') { setSettingsOpen(false); showHathor(false); choose('mining'); }
+    if (mining(seat) && !mining(was) && state.mining?.mode !== 'off') { setSettingsOpen(false); setHangarOpen(false); showHathor(false); choose('mining'); }
   }, [seat]);
+  useHathorPreload(state.hathor);
   const vehicle = state.snapshot?.vehicle ?? null;
   // The game sends the vehicle only while the player sits at its controls: out of it, show the character.
   const onFoot = !vehicle && !!state.snapshot?.pilot;
-  // Tabs close Hathor and the settings: the tab bar stays the way to every page.
-  const openPage = (id) => { setSettingsOpen(false); showHathor(false); choose(id); };
+  if (onFoot) boarded = null;
+  // Tabs close all of them: the tab bar stays the way to every page.
+  const openPage = (id) => { setSettingsOpen(false); setHangarOpen(false); showHathor(false); choose(id); };
+  // A jump starts: the map follows it (trip.js); this device may also open the Nav page by itself.
+  useTripTracking(state, useCatalog(state.catalog), () => { if (autoNav.get() && !wide) openPage('nav'); });
+  // On foot the pages are the character and the Star Map.
+  const person = onFoot && page !== 'nav';
   const tone = hathorOpen ? 'hx' : onFoot ? 'foot' : vehicle?.masterMode === 'scm' ? 'scm' : 'nav';
   useTone(tone);
-  const screen = hathorOpen ? 'hathor' : settingsOpen ? 'settings' : onFoot ? 'foot' : page;
+  const screen = hathorOpen ? 'hathor' : settingsOpen ? 'settings' : hangarOpen ? 'hangar' : person ? 'foot' : page;
   useSweep(screen);
   if (state.link === 'needCode') return html`<${CodeScreen} />`;
   const actions = state.actions;
   const reset = viewReset(connection, state.nav, actions);
   const trigger = (action) => connection.trigger(action);
   // Left: the big view of the screen. Below it, the screen's action tiles.
-  const left = hathorOpen ? html`<${HathorView} key="hathor" hathor=${state.hathor} />`
-    : onFoot ? html`<${CharacterViewport} key="foot" state=${state} />`
+  const left = settingsOpen ? html`<${SettingsPage} key="settings" connection=${connection} state=${state} onClose=${toggleSettings} />`
+    : hangarOpen ? html`<${HangarPage} key="hangar" connection=${connection} state=${state} onClose=${toggleHangar} onMap=${() => openPage('nav')} />`
+    : hathorOpen && guideOpen ? html`<${HathorGuide} key="guide" onClose=${() => setGuideOpen(false)} />`
+    : hathorOpen ? html`<${HathorView} key="hathor" hathor=${state.hathor} />`
+    : person ? html`<${CharacterViewport} key="foot" state=${state} />`
     : page === 'nav' ? html`<${StarMapView} key="nav" state=${state} connection=${connection} />`
-    : page === 'power' ? html`<${PowerView} key="power" connection=${connection} power=${state.power} nav=${state.nav} />`
+    : page === 'power' ? html`<${PowerView} key="power" connection=${connection} power=${state.power} nav=${state.nav} vehicle=${vehicle} />`
     : page === 'mining' ? html`<${MiningView} key="mining" state=${state} connection=${connection} />`
     : html`<${Viewport} key="ship" state=${state} vehicle=${vehicle} />`;
-  const deck = hathorOpen ? null
-    : onFoot ? html`<${CharacterDeck} key="foot" state=${state} onTrigger=${trigger} onViewReset=${reset} />`
+  const deck = hathorOpen || wide ? null
+    : person ? html`<${CharacterDeck} key="foot" state=${state} connection=${connection} onTrigger=${trigger} onViewReset=${reset} />`
     : page === 'power' ? html`<${PowerDeck} key="power" connection=${connection} power=${state.power} nav=${state.nav} layout=${state.layout} />`
-    : page === 'ship' ? html`<${ShipDeck} key="ship" vehicle=${vehicle} actions=${actions} layout=${state.layout} onViewReset=${reset} />`
+    : page === 'ship' ? html`<${ShipDeck} key="ship" vehicle=${vehicle} actions=${actions} layout=${state.layout} nav=${state.nav} onViewReset=${reset} />`
     : null;
   // Right: the context column. Each gets its own key, so it opens scrolled to the top.
-  const right = settingsOpen ? html`
-      <${Context} key="settings">
-        <button class="mode wide back" onClick=${toggleSettings}>‹ Retour</button>
-        <${SettingsPage} connection=${connection} state=${state} />
-      <//>`
+  const right = wide ? null
     : hathorOpen ? html`
       <${Context} key="hathor">
-        <${HathorPanel} hathor=${state.hathor} connection=${connection} onClose=${toggleHathor} />
+        <${HathorPanel} hathor=${state.hathor} connection=${connection} guide=${guideOpen} onGuide=${() => setGuideOpen(!guideOpen)} onClose=${toggleHathor} />
       <//>`
-    : onFoot ? html`<${CharacterContext} key="foot" state=${state} onTrigger=${trigger} />`
+    : person ? html`<${CharacterContext} key="foot" state=${state} onTrigger=${trigger} />`
     : page === 'power' ? html`<${PowerContext} key="power" connection=${connection} power=${state.power} nav=${state.nav} />`
-    : page === 'nav' ? html`
-      <${Context} key="nav">
-        <${NavPage} connection=${connection} nav=${state.nav} vehicle=${vehicle} catalogStatus=${state.catalog} />
-      <//>`
+    : page === 'nav' ? null // the map takes the whole width
     : page === 'mining' ? html`
       <${Context} key="mining">
         <${MiningPage} connection=${connection} mining=${state.mining} />
@@ -111,16 +126,21 @@ function App() {
     : html`<${ShipContext} key="ship" state=${state} vehicle=${vehicle} onPower=${() => choose('power')} />`;
   return html`
     <div class="app">
-      <${TopBar} state=${state} hathorOpen=${hathorOpen} onHathor=${toggleHathor}
-                 settingsOpen=${settingsOpen} onSettings=${toggleSettings} />
+      <${TopBar} state=${state} />
       <${Banner} state=${state} />
       ${state.link === 'open' && actions.size === 0 && state.status?.state === 'connected' && html`
         <p class="banner">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
-      <main>${left}${right}</main>
+      <main class=${hathorOpen ? 'floating' : ''}>${left}${right}</main>
       ${deck}
-      <${TabBar} screen=${screen} onPage=${openPage} vehicle=${vehicle} actions=${actions} onFoot=${onFoot} />
+      <${TabBar} state=${state} screen=${screen} onPage=${openPage} vehicle=${vehicle} actions=${actions} onFoot=${onFoot}
+                 onHathor=${toggleHathor} onHangar=${toggleHangar} onSettings=${toggleSettings} />
       <${HathorAlert} alert=${alert} onClose=${closeAlert} />
-      <${PowerShipSetup} power=${state.power} connection=${connection} />
+      <div class="asks">
+        ${newShip && html`<${ShipQuestion} key=${newShip.id} ship=${newShip} connection=${connection} onLater=${askLater} />`}
+        <${Onward} state=${state} connection=${connection} />
+        <${Discovery} state=${state} connection=${connection} />
+      </div>
+      <${PowerShipSetup} power=${state.power} connection=${connection} wait=${!!newShip} />
       <${Toast} feedback=${state.feedback} />
     </div>`;
 }
@@ -128,6 +148,7 @@ function App() {
 const PAGE_KEY = 'staros.page';
 const HATHOR_KEY = 'staros.hathorOpen';
 const PAGES = [['ship', 'Vol', 'ship'], ['power', 'Énergie', 'power'], ['nav', 'Nav', 'nav'], ['mining', 'Minage', 'mining']];
+const FOOT_PAGES = [['foot', 'Personnage'], ['nav', 'Nav']];
 
 /** The colour of the whole app follows the master mode; a ring spreads from the selector when it changes. */
 function useTone(tone) {
@@ -151,30 +172,36 @@ function useSweep(screen) {
   }, [screen]);
 }
 
-/** Bottom bar: the pages with a sliding marker, the ship's state in words, and the SCM / NAV selector. */
-function TabBar({ screen, onPage, vehicle, actions, onFoot }) {
-  const index = PAGES.findIndex(([id]) => id === screen);
-  const v = vehicle;
-  const facts = v ? [
-    v.gear === 'deployed' || v.gear === 'deploying' ? 'Train sorti' : 'Train rentré',
-    v.doors ? (v.doors.open ? 'Portes ouvertes' : v.doors.locked ? 'Portes verrouillées' : 'Portes fermées') : null,
-  ].filter(Boolean) : [];
+/** Bottom bar: the pages, then Hathor, the anti-AFK and the settings, with a sliding marker; the SCM / NAV selector. */
+function TabBar({ state, screen, onPage, vehicle, actions, onFoot, onHathor, onHangar, onSettings }) {
+  const pages = onFoot ? FOOT_PAGES : PAGES;
+  const tabs = useRef(null);
+  // The marker takes the place and the width of the open tab: labels change (timers), so it is measured.
+  useLayoutEffect(() => {
+    const place = () => {
+      const on = tabs.current?.querySelector('button.on');
+      if (!on) return;
+      tabs.current.style.setProperty('--x', `${on.offsetLeft}px`);
+      tabs.current.style.setProperty('--w', `${on.offsetWidth}px`);
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  });
   return html`
     <footer class="tabbar">
-      ${onFoot ? html`
-        <nav class="tabs" role="tablist" style="--i: 0">
-          <button role="tab" aria-selected="true" class="on"><span>Personnage</span></button>
-          <span class="tab-marker"></span>
-        </nav>
-        <p class="tab-facts">Monte aux commandes d'un vaisseau pour passer en vue Vol</p>` : html`
-        <nav class="tabs" role="tablist" style=${`--i: ${index}`}>
-          ${PAGES.map(([id, label]) => html`
-            <button role="tab" aria-selected=${screen === id} class=${screen === id ? 'on' : ''} onClick=${() => onPage(id)}>
-              <span>${label}</span>
-            </button>`)}
-          <span class="tab-marker" hidden=${index < 0}></span>
-        </nav>
-        <p class="tab-facts">${facts.map((f) => html`<span>${f}</span>`)}</p>`}
+      <nav class="tabs" ref=${tabs}>
+        ${pages.map(([id, label]) => html`
+          <button key=${id} aria-current=${screen === id ? 'page' : undefined} class=${screen === id ? 'on' : ''} onClick=${() => onPage(id === 'foot' ? 'ship' : id)}>
+            <span>${label}</span>
+          </button>`)}
+        <i class="tab-split"></i>
+        <${HathorTab} hathor=${state.hathor} open=${screen === 'hathor'} onToggle=${onHathor} />
+        <button class=${screen === 'hangar' ? 'on' : ''} aria-pressed=${screen === 'hangar'} onClick=${onHangar}><span>Hangar</span></button>
+        <${AfkTab} afk=${state.nav?.afk} mapKey=${state.nav?.settings?.openKey ?? 'F2'} />
+        <button class=${screen === 'settings' ? 'on' : ''} aria-pressed=${screen === 'settings'} onClick=${onSettings}><span>Réglages</span></button>
+        <span class="tab-marker"></span>
+      </nav>
       ${vehicle && html`<${ModeSwitch} vehicle=${vehicle} actions=${actions} />`}
     </footer>`;
 }
@@ -212,8 +239,10 @@ function Percent({ value }) {
   return shown == null ? '—' : `${Math.round(shown)} %`;
 }
 
+const VTOL_LABELS = { deploying: 'VTOL · Déploiement…', deployed: 'VTOL actif', retracting: 'VTOL · Rétraction…', retracted: 'VTOL inactif' };
+
 /** Tiles of the Vol page: power, then the ship's controls. One action per tap. */
-function ShipDeck({ vehicle: v, actions, layout, onViewReset }) {
+function ShipDeck({ vehicle: v, actions, layout, nav, onViewReset }) {
   const power = v?.power;
   const master = power ? power.powerplants : null;
   const masterAction = master == null ? null : A.masterAction(!master, actions);
@@ -222,7 +251,9 @@ function ShipDeck({ vehicle: v, actions, layout, onViewReset }) {
   const gearOut = v ? v.gear === 'deployed' || v.gear === 'deploying' : null;
   const lights = v ? v.lightsOn : null;
   const vtol = A.vtolControl(actions);
-  const vtolOn = v && v.vtol !== 'unknown' ? v.vtol === 'deployed' || v.vtol === 'deploying' : null;
+  // The game sends no VTOL state for ships that have none.
+  const hasVtol = !!v && v.vtol !== 'unknown';
+  const vtolOn = hasVtol ? v.vtol === 'deployed' || v.vtol === 'deploying' : null;
   const two = (control, current) => () => connection.trigger(A.resolve(control, !current, actions));
   const modes = { scm: 'navigation', navigation: 'scm' };
   const modeTarget = A.MASTER_MODES[modes[v?.masterMode]] ?? null;
@@ -233,6 +264,7 @@ function ShipDeck({ vehicle: v, actions, layout, onViewReset }) {
                      onPress=${() => connection.trigger(A.resolve(g, !on, actions))} />`];
   }));
   const tiles = {
+    ...shortcutTiles(connection, nav),
     master: html`<${Tile} key="master" label="Alimentation" value=${master ? 'Tout éteindre' : 'Allumer'} on=${!!master}
       primary=${master === false && !!masterAction} enabled=${!!masterAction} onPress=${() => connection.trigger(masterAction)} />`,
     ...groups,
@@ -245,12 +277,13 @@ function ShipDeck({ vehicle: v, actions, layout, onViewReset }) {
       enabled=${!!v?.doors && A.canUse(A.DOOR_LOCKS, actions)} onPress=${two(A.DOOR_LOCKS, locked)} />`,
     gear: html`<${Tile} key="gear" label=${gearOut ? 'Train sorti' : 'Train rentré'} value=${gearOut ? 'Rentrer le train' : 'Sortir le train'} on=${!!gearOut}
       enabled=${!!v && A.canUse(A.GEAR, actions)} onPress=${two(A.GEAR, gearOut)} />`,
-    vtol: html`<${Tile} key="vtol" label=${vtolOn ? 'VTOL actif' : 'VTOL'} value=${vtolOn ? 'Désactiver' : 'Activer'} on=${!!vtolOn}
-      enabled=${!!v && A.canUse(vtol, actions)} onPress=${two(vtol, vtolOn)} />`,
+    vtol: html`<${Tile} key="vtol" label=${v ? VTOL_LABELS[v.vtol] ?? 'VTOL' : 'VTOL'}
+      value=${v && !hasVtol ? 'Non équipé' : vtolOn ? 'Désactiver' : 'Activer'} on=${!!vtolOn}
+      enabled=${hasVtol && A.canUse(vtol, actions)} onPress=${two(vtol, vtolOn)} />`,
     lights: html`<${Tile} key="lights" label=${lights ? 'Lumières allumées' : 'Lumières éteintes'} value=${lights ? 'Éteindre' : 'Allumer'} on=${!!lights}
       enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />`,
   };
-  return html`<${ArrangedDeck} deck="ship" layout=${layout} tiles=${tiles} />`;
+  return html`<${ArrangedDeck} deck="ship" layout=${layout} tiles=${tiles} shortcuts=${nav?.shortcuts} connection=${connection} />`;
 }
 
 function CodeScreen() {
@@ -284,7 +317,7 @@ function linkLabel(state) {
   }
 }
 
-function TopBar({ state, hathorOpen, onHathor, settingsOpen, onSettings }) {
+function TopBar({ state }) {
   const vehicle = state.snapshot?.vehicle;
   const location = state.snapshot?.pilot?.location ?? [];
   const subtitle = location.length ? location.join(' › ') : vehicle?.manufacturer ?? state.snapshot?.seatName ?? 'En attente de la télémétrie';
@@ -297,10 +330,6 @@ function TopBar({ state, hathorOpen, onHathor, settingsOpen, onSettings }) {
       </div>
       <div class="header-right">
         <${UpdateButton} app=${state.app} />
-        <${AfkButton} afk=${state.nav?.afk} mapKey=${state.nav?.settings?.openKey ?? 'F2'} />
-        <${HathorButton} hathor=${state.hathor} open=${hathorOpen} onToggle=${onHathor} />
-        <button class="hbtn ${settingsOpen ? 'open' : ''}" aria-label="Réglages" aria-pressed=${settingsOpen}
-                onClick=${onSettings}><${Icon} name="settings" /><span>Réglages</span></button>
         <span class="status ${color}"><i></i>${label}</span>
       </div>
     </header>`;
@@ -326,9 +355,9 @@ function UpdateButton({ app }) {
 
 const AFK_DURATIONS = [[15, '15 min'], [30, '30 min'], [60, '1 h'], [120, '2 h']];
 
-/** Anti-AFK while it runs (started from the Settings page): time left, extend or stop. */
-function AfkButton({ afk, mapKey }) {
-  const [open, setOpen] = useState(false);
+/** The anti-AFK in the bottom bar: a tap opens its menu (start, time left, stop). */
+function AfkTab({ afk, mapKey }) {
+  const [left, setLeft] = useState(null); // where the open menu stands, null when closed
   const [, tick] = useState(0);
   const active = !!afk?.until;
   useEffect(() => {
@@ -336,28 +365,32 @@ function AfkButton({ afk, mapKey }) {
     const timer = setInterval(() => tick((n) => n + 1), 15000);
     return () => clearInterval(timer);
   }, [active]);
-  if (!afk || !active) return null;
-  const left = active ? Math.max(1, Math.ceil((afk.until - Date.now()) / 60000)) : 0;
-  const start = (minutes) => { setOpen(false); connection.request('afkStart', { minutes }, `Anti-AFK : ${minutes} min`); };
-  const stop = () => { setOpen(false); connection.request('afkStop', {}, 'Anti-AFK arrêté'); };
+  if (!afk) return null;
+  const minutes = active ? Math.max(1, Math.ceil((afk.until - Date.now()) / 60000)) : 0;
+  const close = () => setLeft(null);
+  const toggle = (e) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    setLeft(left == null ? Math.max(12, Math.min(box.left - 14, window.innerWidth - 332)) : null);
+  };
+  const start = (m, label) => { close(); connection.request('afkStart', { minutes: m }, `Anti-AFK : ${label}`); };
+  const stop = () => { close(); connection.request('afkStop', {}, 'Anti-AFK arrêté'); };
   return html`
-    <div class="afk">
-      <button class="hbtn ${afk.error ? 'orange' : 'green'}" onClick=${() => setOpen(!open)}
-              aria-expanded=${open} title=${afk.error ?? ''}>
-        <${Icon} name="refresh" /><span>AFK · ${left} min</span>
-      </button>
-      ${open && html`
-        <div class="afk-menu" role="menu">
-          <p>${active
-            ? afk.error ? `En pause : ${afk.error}` : `Actif encore ${left} min. Ouvre et referme la mobiGlas (${mapKey}) toutes les 2 min.`
-            : `Ouvre et referme la mobiGlas (${mapKey}) toutes les 2 min pour ne pas être déconnecté. Star Citizen doit rester au premier plan sur le PC.`}</p>
+    <button class=${!active ? '' : afk.error ? 'orange' : 'green'} aria-expanded=${left != null} title=${afk.error ?? undefined} onClick=${toggle}>
+      <span>${active ? `AFK · ${minutes} min` : 'Anti-AFK'}</span>
+    </button>
+    ${left != null && html`
+      <${Portal}>
+        <div class="afk-back" onClick=${close}></div>
+        <div class="afk-menu" role="dialog" aria-label="Anti-AFK" style=${`left: ${left}px`}>
+          <p>${!active ? `Ouvre et referme la mobiGlas (${mapKey}) toutes les 2 min pour ne pas être déconnecté. Star Citizen doit rester au premier plan sur le PC.`
+            : afk.error ? `En pause : ${afk.error}` : `Actif encore ${minutes} min. Ouvre et referme la mobiGlas (${mapKey}) toutes les 2 min.`}</p>
           <div class="afk-choices">
-            ${AFK_DURATIONS.map(([m, label]) => html`<button class="mode" onClick=${() => start(m)}>${label}</button>`)}
+            ${AFK_DURATIONS.map(([m, label]) => html`<button class="mode" onClick=${() => start(m, label)}>${label}</button>`)}
           </div>
           ${active && html`<button class="mode afk-stop" onClick=${stop}>Arrêter</button>`}
           <small>Automatisme hors des règles de CIG : à utiliser à tes risques.</small>
-        </div>`}
-    </div>`;
+        </div>
+      <//>`}`;
 }
 
 function Banner({ state }) {
@@ -374,6 +407,9 @@ function Toast({ feedback }) {
 
 // MARK: - 3D viewport and overlays
 
+/** The ship the camera already flew to: it does again after a walk, or in another ship. */
+let boarded = null;
+
 function Viewport({ state, vehicle }) {
   const container = useRef(null);
   const scene = useRef(null);
@@ -386,6 +422,11 @@ function Viewport({ state, vehicle }) {
   // A model from the bridge's models/ folder, when one matches the ship.
   const [model, setModel] = useState({ state: 'none' });
   const shipKey = vehicle ? `${vehicle.name}|${vehicle.className}` : '';
+  const arrive = () => {
+    if (!shipKey || boarded === shipKey) return;
+    boarded = shipKey;
+    scene.current.board();
+  };
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -394,12 +435,13 @@ function Viewport({ state, vehicle }) {
       if (!found) {
         setModel({ state: 'none' });
         await scene.current.useModel(null);
+        arrive();
         return;
       }
       setModel({ state: 'loading', file: found.file });
       try {
         await scene.current.useModel(found.url, found.options);
-        if (!cancelled) setModel({ state: 'ready', file: found.file });
+        if (!cancelled) { setModel({ state: 'ready', file: found.file }); arrive(); }
       } catch (error) {
         console.error(error);
         if (!cancelled) setModel({ state: 'error', file: found.file });
@@ -418,6 +460,7 @@ function Viewport({ state, vehicle }) {
       ${model.state === 'loading' && html`<div class="generic">Chargement du modèle 3D ${model.file}…</div>`}
       ${model.state === 'error' && html`<div class="generic warning">Impossible de charger ${model.file} : forme stylisée affichée.</div>`}
       ${vehicle && html`<${FlightHero} vehicle=${vehicle} />`}
+      ${vehicle && html`<${FuelAlerts} vehicle=${vehicle} />`}
     </section>`;
 }
 
@@ -447,6 +490,33 @@ function FlightHero({ vehicle: v }) {
       </div>
       ${(i.boostEngaged || i.boostCritical) && html`<div class="hero-flag ${i.boostCritical ? 'red' : ''}">${i.boostCritical ? 'Boost critique' : 'Boost'}</div>`}
       ${q && ['aligning', 'traveling'].includes(q.state) && html`<${QuantumBanner} quantum=${q} />`}
+    </div>`;
+}
+
+const FUEL_LOW = 0.25, FUEL_CRITICAL = 0.1;
+const fuelSeen = {}; // the alerts closed: ship and fuel → the level of alert closed (1 low, 2 critical)
+
+/** Pop-ups of the Vol page when a tank runs low. A tap closes one until it gets critical, or until the next time. */
+function FuelAlerts({ vehicle: v }) {
+  const [, redraw] = useState(0);
+  // Without instruments the bridge gives 0 hydrogen and no quantum fuel: that isn't an empty tank.
+  const hydrogen = v.hydrogenFuel === 0 && v.quantumFuel == null ? null : v.hydrogenFuel;
+  const low = [['Quantum', v.quantumFuel], ['Hydrogène', hydrogen]].filter(([name, value]) => {
+    const key = `${v.name}|${name}`;
+    if (value == null) return false;
+    if (value > FUEL_LOW + 0.02) delete fuelSeen[key]; // refuelled
+    return value <= FUEL_LOW && (fuelSeen[key] ?? 0) < (value <= FUEL_CRITICAL ? 2 : 1);
+  });
+  const close = (name, value) => { fuelSeen[`${v.name}|${name}`] = value <= FUEL_CRITICAL ? 2 : 1; redraw((n) => n + 1); };
+  if (!low.length) return null;
+  return html`
+    <div class="fuel-pops" role="alert">
+      ${low.map(([name, value]) => html`
+        <button key=${name} class="fuel-pop ${value <= FUEL_CRITICAL ? 'critical' : ''}" aria-label=${`${name} bas, fermer l'alerte`} onClick=${() => close(name, value)}>
+          <${Icon} name="warning" />
+          <span><b>${name} ${value <= FUEL_CRITICAL ? 'critique' : 'bas'} : ${F.percent(value)}</b><small>Pense à faire le plein</small></span>
+          <i>✕</i>
+        </button>`)}
     </div>`;
 }
 

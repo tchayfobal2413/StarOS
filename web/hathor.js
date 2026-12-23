@@ -1,10 +1,10 @@
 // Hathor tracker: the steps of a Hathor orbital laser site (PAF-I, II, III, the OLP, the control
 // bunker), then a timer from the laser shot, with an alert when the first rocks mined come back and
 // one before the end. The state lives on the PC (bridge/src/hathor.rs); the player ticks each step.
-// The scene is an original 2D drawing (SVG + CSS animation), not taken from the game.
+// The scene is an original 3D model (hathor3d.js), with a 2D drawing where WebGL is missing; nothing is taken from the game.
 
 import { h } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Icon } from './icons.js';
 
@@ -134,24 +134,144 @@ export function HathorAlert({ alert, onClose }) {
 
 // MARK: - Top bar button
 
-export function HathorButton({ hathor, open, onToggle }) {
+/** The tracker's button in the bottom bar: the time left once the laser was fired. */
+export function HathorTab({ hathor, open, onToggle }) {
   const t = timer(hathor);
   useTick(1000, !!t && !t.done);
   const label = !t ? 'Hathor' : t.done ? 'Hathor · fini' : `Hathor · ${clock(t.left)}`;
   const tone = !t ? '' : t.done ? 'orange' : t.respawnIn <= 0 ? 'green' : 'purple';
   return html`
-    <button class="hbtn ${tone} ${open ? 'open' : ''}" aria-pressed=${open} onClick=${onToggle}>
-      <${Icon} name="hathor" /><span>${label}</span>
-    </button>`;
+    <button class="${tone} ${open ? 'on' : ''}" aria-pressed=${open} onClick=${onToggle}><span>${label}</span></button>`;
 }
 
-// MARK: - Left: the animated site
+// MARK: - Left: the site
 
-/** Original 2D scene, drawn after public views of the sites (not taken from the game): a dusty moon
+/** What is said of each place, on its label and on its card. */
+function placesOf(s, t, steps) {
+  const paf = (i) => ({ on: steps[i], text: steps[i] ? 'Antenne alignée' : 'Antenne à aligner' });
+  const field = !t ? { on: false, text: 'Pas encore ouvert' } : t.done ? { on: false, text: 'Site refermé' }
+    : t.elapsed < SHOT_MS ? { on: true, text: 'Tir en cours' } : { on: true, text: t.respawnIn <= 0 ? 'Cailloux réapparus' : 'Cailloux à miner' };
+  return {
+    paf1: { name: 'PAF-I', kind: "Plateforme d'alignement", ...paf(0) },
+    paf2: { name: 'PAF-II', kind: "Plateforme d'alignement", ...paf(1) },
+    paf3: { name: 'PAF-III', kind: "Plateforme d'alignement", ...paf(2) },
+    olp: { name: 'OLP', kind: 'Laser en orbite', on: steps[3], text: steps[3] ? 'Batteries posées' : 'Batteries à poser' },
+    bunker: { name: 'Bunker', kind: 'Poste de contrôle', on: steps[4], text: steps[4] ? (t ? 'Laser tiré' : 'Laser prêt') : "Carte d'accès à insérer" },
+    field: { name: 'Zone d’impact', kind: 'Caverne ouverte par le laser', ...field },
+  };
+}
+
+const PAUSE_KEY = 'staros.hathorPaused';
+
+const USED_KEY = 'staros.hathorUsed';
+let loaded = null; // the site, kept between two visits of the page
+const load = () => import('./hathor3d.js').then(({ hathorSite }) => (loaded = hathorSite()));
+
+/** Gets the 3D site ready before it is asked for: only its code for a player who has never opened it. */
+export function useHathorPreload(hathor) {
+  const s = hathor?.state, wanted = !!s && (!!s.firedAt || s.steps.some(Boolean));
+  useEffect(() => {
+    const used = wanted || localStorage.getItem(USED_KEY);
+    // Once the first page is up.
+    const timer = setTimeout(() => (used ? load().then((site) => site.ready) : import('./hathor3d.js')).catch((e) => console.warn('Hathor 3D', e)), PRELOAD_MS);
+    return () => clearTimeout(timer);
+  }, [wanted]);
+}
+const PRELOAD_MS = 5000;
+
+/** The site in 3D. One touch on a place flies to it; it never ticks a step. */
+export function HathorView({ hathor }) {
+  const s = hathor?.state;
+  const t = timer(hathor);
+  useTick(1000, !!t && !t.done);
+  const steps = s?.steps ?? [false, false, false, false, false];
+  const host = useRef(null), site = useRef(null);
+  const [failed, setFailed] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [build, setBuild] = useState(0); // goes up when the site has to be built again
+  const [picked, setPicked] = useState(null);
+  const [visited, setVisited] = useState(null); // the place of the step just ticked, while the camera shows it
+  const [paused, setPaused] = useState(() => localStorage.getItem(PAUSE_KEY) === '1');
+  const places = placesOf(s, t, steps);
+
+  useEffect(() => {
+    let gone = false;
+    try { localStorage.setItem(USED_KEY, '1'); } catch { /* private browsing */ }
+    const show = (s) => {
+      if (gone) return undefined;
+      site.current = s;
+      s.attach(host.current, { select: setPicked, visit: setVisited, lost: () => { loaded = null; setReady(false); setBuild((n) => n + 1); } });
+      push.current();
+      return s.ready.then(() => { if (!gone) setReady(true); });
+    };
+    // Already there: shown in the same frame as the page.
+    (loaded && !loaded.renderer.getContext().isContextLost() ? show(loaded) : load().then(show))?.catch((e) => { console.warn('Hathor 3D', e); if (!gone) setFailed(true); });
+    return () => { gone = true; site.current?.detach(); site.current = null; };
+  }, [build]);
+
+  const push = useRef(null);
+  push.current = () => site.current?.update({
+    steps, shot: t ? t.elapsed / 1000 : null, done: !!t?.done, respawned: !!t && t.respawnIn <= 0, site: s?.site, paused, selected: picked, notes: places,
+  });
+  useEffect(() => push.current());
+
+  const togglePause = () => {
+    setPaused(!paused);
+    try { localStorage.setItem(PAUSE_KEY, paused ? '0' : '1'); } catch { /* private browsing */ }
+  };
+  if (failed) return html`<${DrawnView} hathor=${hathor} />`;
+  const place = places[visited ?? picked];
+  return html`
+    <section class="viewport hx-view hx-3d ${ready || loaded?.built ? 'ready' : ''} ${t && !t.done ? 'fired' : ''}">
+      <div class="hx-stage" ref=${host}></div>
+      <p class="hx-loading" aria-hidden=${ready}><i></i>Projection du site…</p>
+      <${Hud} s=${s} t=${t} steps=${steps} back=${picked && (() => setPicked(null))} />
+      <div class="hx-tools">
+        <button class="sm-btn" aria-label=${paused ? 'Relancer le mouvement' : 'Figer le mouvement'} onClick=${togglePause}>${paused ? '▶' : '❚❚'}</button>
+        <button class="sm-btn" aria-label="Recentrer" onClick=${() => site.current?.recenter()}>⌖</button>
+      </div>
+      ${place && html`
+        <div class="hx-place ${place.on ? 'on' : ''}" key=${visited ?? picked}>
+          <small>${place.kind}</small><b>${place.name}</b><span>${place.text}</span>
+        </div>`}
+    </section>`;
+}
+
+/** Title and timer ring over the scene. */
+function Hud({ s, t, steps, back }) {
+  const ringPct = t ? 1 - t.left / t.total : 0;
+  const ringLen = 2 * Math.PI * 54;
+  const charging = steps[4] && !t;
+  return html`
+    <div class="hx-hud">
+      <div class="hx-head">
+        ${back && html`<button class="sm-btn" aria-label="Vue d'ensemble" onClick=${back}>‹</button>`}
+        <div class="hx-title">
+          <small>HATHOR${s?.site ? ` · ${s.site.toUpperCase()}` : ''}</small>
+          <b>${!t ? (charging ? 'Laser prêt' : `${steps.filter(Boolean).length} / ${STEPS.length} étapes`) : t.done ? 'Site refermé' : t.elapsed < SHOT_MS ? 'Tir en cours' : 'Laser tiré'}</b>
+        </div>
+      </div>
+      ${t && html`
+        <div class="hx-timer">
+          <svg viewBox="0 0 120 120">
+            <circle class="hx-timer-track" cx="60" cy="60" r="54" />
+            <circle class="hx-timer-fill" cx="60" cy="60" r="54"
+                    style=${{ strokeDasharray: ringLen, strokeDashoffset: ringLen * (1 - ringPct) }} />
+            ${[s.respawnMin / s.durationMin, 1 - s.warnMin / s.durationMin].map((f, i) => {
+              const a = f * 2 * Math.PI - Math.PI / 2;
+              return html`<circle class="hx-mark ${i ? 'warn' : 'respawn'}" cx=${60 + 54 * Math.cos(a)} cy=${60 + 54 * Math.sin(a)} r="4" />`;
+            })}
+          </svg>
+          <div><b>${clock(t.left)}</b><small>${t.done ? 'terminé' : `fin à ${at(s.firedAt + t.total)}`}</small></div>
+        </div>`}
+    </div>`;
+}
+
+/** Without WebGL. Original 2D scene, drawn after public views of the sites (not taken from the game): a dusty moon
  *  under a banded gas giant, the orbital laser platform (spoked ring, emitter needle), the three
  *  alignment towers whose dishes swing onto the platform as they are ticked, the control bunker,
  *  and the shot: the emitter charges, the beam drops to the ground, then the rock field glows. */
-export function HathorView({ hathor }) {
+function DrawnView({ hathor }) {
   const s = hathor?.state;
   const t = timer(hathor);
   useTick(1000, !!t && !t.done);
@@ -160,8 +280,6 @@ export function HathorView({ hathor }) {
   // The shot sequence plays for its first seconds only (it picks up where it is if opened mid-way).
   const shooting = !!t && t.elapsed < SHOT_MS;
   const charging = steps[4] && !t;
-  const ringPct = t ? 1 - t.left / t.total : 0;
-  const ringLen = 2 * Math.PI * 54;
 
   return html`
     <section class="viewport hx-view ${fired ? 'fired' : ''} ${t?.done ? 'closed' : ''} ${charging ? 'charging' : ''}">
@@ -290,37 +408,19 @@ export function HathorView({ hathor }) {
             <ellipse class="hx-shot-wave two" cx=${IMPACT.x} cy=${IMPACT.y} rx="30" ry="8" />
             ${DEBRIS.map(([dx, h, d]) => html`
               <circle class="hx-shot-debris" cx=${IMPACT.x + dx} cy=${IMPACT.y} r="3"
-                      style=${{ '--h': `${-h}px`, '--x': `${dx * 0.8}px`, animationDelay: `calc(var(--d) + ${1.15 + d}s)` }} />`)}
+                      style=${{ '--h': `${-h}px`, '--x': `${dx * 0.8}px`, animationDelay: `calc(var(--d) + ${6 + d}s)` }} />`)}
             <ellipse class="hx-shot-dust" cx=${IMPACT.x} cy=${IMPACT.y - 8} rx="60" ry="24" filter="url(#hx-soft)" />
           </g>`}
       </svg>
 
-      <div class="hx-hud">
-        <div class="hx-title">
-          <small>HATHOR${s?.site ? ` · ${s.site.toUpperCase()}` : ''}</small>
-          <b>${!t ? (charging ? 'Laser prêt' : `${steps.filter(Boolean).length} / ${STEPS.length} étapes`) : t.done ? 'Site refermé' : 'Laser tiré'}</b>
-        </div>
-        ${t && html`
-          <div class="hx-timer">
-            <svg viewBox="0 0 120 120">
-              <circle class="hx-timer-track" cx="60" cy="60" r="54" />
-              <circle class="hx-timer-fill" cx="60" cy="60" r="54"
-                      style=${{ strokeDasharray: ringLen, strokeDashoffset: ringLen * (1 - ringPct) }} />
-              ${[s.respawnMin / s.durationMin, 1 - s.warnMin / s.durationMin].map((f, i) => {
-                const a = f * 2 * Math.PI - Math.PI / 2;
-                return html`<circle class="hx-mark ${i ? 'warn' : 'respawn'}" cx=${60 + 54 * Math.cos(a)} cy=${60 + 54 * Math.sin(a)} r="4" />`;
-              })}
-            </svg>
-            <div><b>${clock(t.left)}</b><small>${t.done ? 'terminé' : `fin à ${at(s.firedAt + t.total)}`}</small></div>
-          </div>`}
-      </div>
+      <${Hud} s=${s} t=${t} steps=${steps} />
     </section>`;
 }
 
 // MARK: - Scene layout
 
-/** How long the shot sequence lasts (charge, beam, impact, fade), in ms. */
-const SHOT_MS = 8000;
+/** How long the shot sequence lasts (charge, beam, impact, fade), in ms: one minute, as SHOT in hathor3d.js. */
+const SHOT_MS = 60_000;
 const OLP = { x: 420, y: 170 };
 const IMPACT = { x: 420, y: 534 };
 const BUNKER = { x: 580, y: 538 };
@@ -359,9 +459,9 @@ function rock(x, y, r, i) {
   }).join(' ') + ' Z';
 }
 
-// MARK: - Right: steps, laser, timer, settings
+// MARK: - Over the scene, on the right: steps, laser, timer
 
-export function HathorPanel({ hathor, connection, onClose }) {
+export function HathorPanel({ hathor, connection, guide, onGuide, onClose }) {
   const s = hathor?.state;
   const t = timer(hathor);
   useTick(1000, !!t && !t.done);
@@ -377,6 +477,7 @@ export function HathorPanel({ hathor, connection, onClose }) {
         <h2>Suivi Hathor</h2>
         <button class="close" aria-label="Fermer le suivi Hathor" onClick=${onClose}>✕</button>
       </div>
+      <button class="mode hx-guide ${guide ? 'on' : ''}" aria-pressed=${guide} onClick=${onGuide}>${guide ? 'Revenir au site en 3D' : 'Guide et minerais'}</button>
       <ol class="hx-steps">
         ${STEPS.map((step, i) => html`
           <li>
@@ -403,33 +504,5 @@ export function HathorPanel({ hathor, connection, onClose }) {
           <button class="mode hx-danger" onClick=${() => { setConfirmReset(false); send('hathorReset', {}, 'Suivi Hathor remis à zéro'); }}>Confirmer</button>` : html`
           <button class="mode" onClick=${() => setConfirmReset(true)}>Nouveau site / remettre à zéro</button>`}
       </div>
-    </section>
-    <${HathorSettings} state=${s} send=${send} />`;
-}
-
-function HathorSettings({ state, send }) {
-  const [draft, setDraft] = useState(state);
-  useEffect(() => setDraft(state), [state.site, state.durationMin, state.respawnMin, state.warnMin]);
-  const save = (next) => {
-    setDraft(next);
-    send('hathorSettings', { site: next.site, durationMin: next.durationMin, respawnMin: next.respawnMin, warnMin: next.warnMin });
-  };
-  const num = (label, field, min, max) => html`
-    <label class="hx-field"><span>${label}</span>
-      <input type="number" inputmode="numeric" min=${min} max=${max} value=${draft[field]}
-             onChange=${(e) => save({ ...draft, [field]: Math.max(min, Math.min(max, parseInt(e.target.value, 10) || min)) })} />
-    </label>`;
-  return html`
-    <section class="panel">
-      <h2>Réglages</h2>
-      <label class="hx-field"><span>Site</span>
-        <input value=${draft.site} maxlength="40" placeholder="Ex. Ruptura, Attritus…" onChange=${(e) => save({ ...draft, site: e.target.value })} />
-      </label>
-      <div class="hx-nums">
-        ${num('Durée (min)', 'durationMin', 5, 600)}
-        ${num('Respawn (min)', 'respawnMin', 1, 600)}
-        ${num('Alerte avant fin (min)', 'warnMin', 1, 120)}
-      </div>
-      <p class="muted small">Durées à ajuster selon ce que tu observes en jeu. Le bip a besoin que StarOS reste ouvert sur l'iPad.</p>
     </section>`;
 }

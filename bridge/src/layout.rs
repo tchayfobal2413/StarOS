@@ -1,5 +1,6 @@
 //! Tiles shown on screen: for each row of tiles (flight, on foot, power presets), the order the
-//! player chose and the tiles they hid. Only what the iPad shows changes: no key is pressed.
+//! player chose, the tiles they hid and the size they gave some. Only what the iPad shows changes:
+//! no key is pressed.
 //!
 //! Kept on the PC, so every iPad shows the same tiles, and the same for every ship; saved in
 //! `staros-layout.json`. The web app knows the tiles: it adds the ones missing from a list (a tile
@@ -18,6 +19,8 @@ pub const LAYOUT_FILE: &str = "staros-layout.json";
 
 /// The rows of tiles that can be set: Vol, À pied, Énergie presets.
 pub const DECKS: [&str; 3] = ["ship", "foot", "power"];
+/// Petit, Large, Grand.
+pub const SIZES: [&str; 3] = ["small", "wide", "large"];
 const MAX_TILES: usize = 40;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -25,6 +28,9 @@ pub struct Tile {
     pub id: String,
     #[serde(default = "shown")]
     pub shown: bool,
+    /// One of `SIZES`; none: the tile fits in with the others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
 }
 
 fn shown() -> bool {
@@ -54,6 +60,9 @@ fn clean(layout: Layout) -> Result<Layout, String> {
             if !is_id(&tile.id) {
                 return Err("Identifiant de tuile invalide".into());
             }
+            if tile.size.as_deref().is_some_and(|s| !SIZES.contains(&s)) {
+                return Err("Taille de tuile inconnue".into());
+            }
             if seen.insert(tile.id.clone()) {
                 kept.push(tile);
             }
@@ -75,7 +84,14 @@ impl Layouts {
     pub fn load(path: PathBuf) -> Arc<Self> {
         let layout = std::fs::read_to_string(&path)
             .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
+            .and_then(|t| serde_json::from_str::<Layout>(&t).ok())
+            .map(|mut l| {
+                // A size from a newer version: the tile keeps its place, without it.
+                for tile in l.values_mut().flatten() {
+                    tile.size = tile.size.take().filter(|s| SIZES.contains(&s.as_str()));
+                }
+                l
+            })
             .and_then(|l| clean(l).ok())
             .unwrap_or_default();
         let layouts = Arc::new(Self { path, layout: Mutex::new(layout), status: watch::channel(Arc::from("")).0 });
@@ -83,7 +99,7 @@ impl Layouts {
         layouts
     }
 
-    /// The `{"type":"layout","data":{deck:[{id,shown}]}}` message.
+    /// The `{"type":"layout","data":{deck:[{id,shown,size?}]}}` message.
     pub fn subscribe(&self) -> watch::Receiver<Arc<str>> {
         self.status.subscribe()
     }
@@ -124,7 +140,7 @@ mod tests {
     use super::*;
 
     fn tiles(list: &[(&str, bool)]) -> Vec<Tile> {
-        list.iter().map(|(id, shown)| Tile { id: (*id).into(), shown: *shown }).collect()
+        list.iter().map(|(id, shown)| Tile { id: (*id).into(), shown: *shown, size: None }).collect()
     }
 
     #[test]
@@ -155,6 +171,27 @@ mod tests {
         let mut bad = Layout::new();
         bad.insert("foot".into(), tiles(&[("a b", true)]));
         assert_eq!(again.save(bad).outcome, "notAllowed");
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn sizes() {
+        let path = std::env::temp_dir().join(format!("staros-layout-sizes-{}.json", std::process::id()));
+        // A file from before the sizes, then one from a later version.
+        std::fs::write(&path, r#"{"ship":[{"id":"gear","shown":false}]}"#).unwrap();
+        let l = Layouts::load(path.clone());
+        assert_eq!(l.layout.lock().unwrap()["ship"], tiles(&[("gear", false)]));
+        assert!(!l.subscribe().borrow().contains("size"), "as before for the tiles without one");
+        std::fs::write(&path, r#"{"ship":[{"id":"gear","shown":false,"size":"giant"},{"id":"kabc","size":"wide"}]}"#).unwrap();
+        let l = Layouts::load(path.clone());
+        let ship = l.layout.lock().unwrap()["ship"].clone();
+        assert_eq!((ship[0].size.as_deref(), ship[0].shown, ship[1].size.as_deref()), (None, false, Some("wide")));
+
+        for (size, outcome) in [("small", "ok"), ("wide", "ok"), ("large", "ok"), ("giant", "notAllowed"), ("", "notAllowed")] {
+            let decks = serde_json::from_value(serde_json::json!({ "foot": [{ "id": "helmet", "shown": true, "size": size }] })).unwrap();
+            assert_eq!(l.save(decks).outcome, outcome, "{size}");
+        }
+        assert_eq!(Layouts::load(path.clone()).layout.lock().unwrap()["foot"][0].size.as_deref(), Some("large"), "the last one accepted");
         std::fs::remove_file(path).ok();
     }
 }

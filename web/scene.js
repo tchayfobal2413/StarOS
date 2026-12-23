@@ -1,4 +1,4 @@
-// Stylized Anvil Asgard in Three.js, with the parts that show telemetry: shield quadrants, rear ramp,
+// Stylized Anvil Asgard in Three.js, with the parts that show telemetry: shield, rear ramp,
 // landing gear, engine glow, weapon tips, lights and hull damage.
 //
 // It is an original simplified shape, not the game's model (game assets are not licensed for reuse).
@@ -12,6 +12,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
+import { bleed, watch } from './bleed.js';
+import { Exhaust, findNozzles, thrustOf } from './exhaust.js';
+import { Shield, outline } from './shield.js';
+import { ShipCamera, sideOf } from './ship-camera.js';
+
 const COLORS = {
   engine: new THREE.Color(0.35, 0.7, 1),
   weapon: new THREE.Color(1, 0.45, 0.1),
@@ -22,42 +27,9 @@ const COLORS = {
   dim: new THREE.Color(0.15, 0.15, 0.15),
 };
 
-function healthColor(value) {
-  const v = Math.min(1, Math.max(0, value));
-  return v > 0.5 ? new THREE.Color((1 - v) * 2 * 0.9, 0.8, 0.3 * v) : new THREE.Color(0.9, v * 2 * 0.8, 0.05);
-}
-
-// Quadrants by azimuth from +Z (front) toward +X (right).
-const QUADRANTS = [
-  ['front', -Math.PI / 4], ['right', Math.PI / 4], ['back', (3 * Math.PI) / 4], ['left', (5 * Math.PI) / 4],
-];
-
-/** Bubble that glows at its rim and stays see-through in the middle, so the ship shows. */
-function shieldMaterial() {
-  return new THREE.ShaderMaterial({
-    uniforms: { color: { value: healthColor(1) }, opacity: { value: 1 } },
-    vertexShader: `
-      varying vec3 vNormal;
-      varying vec3 vView;
-      void main() {
-        vec4 world = modelViewMatrix * vec4(position, 1.0);
-        vNormal = normalize(normalMatrix * normal);
-        vView = normalize(-world.xyz);
-        gl_Position = projectionMatrix * world;
-      }`,
-    fragmentShader: `
-      uniform vec3 color;
-      uniform float opacity;
-      varying vec3 vNormal;
-      varying vec3 vView;
-      void main() {
-        float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vView)));
-        float glow = 0.025 + 0.45 * pow(rim, 4.0);
-        gl_FragColor = vec4(color * glow * opacity, 1.0);
-      }`,
-    transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
-  });
-}
+/** Deployed, or on its way there (landing gear, VTOL). */
+const isOut = (state) => state === 'deployed' || state === 'deploying';
+const known = (state) => !!state && state !== 'unknown';
 
 /** Health of a quadrant whatever the ship's shield layout (1 bubble, 2 front/back, 4 quadrants). */
 export function shieldValue(shields, quadrant) {
@@ -67,6 +39,10 @@ export function shieldValue(shields, quadrant) {
   if (f.length < 4) return quadrant === 'back' ? f[1] : f[0];
   return { front: f[0], back: f[1], left: f[2], right: f[3] }[quadrant];
 }
+
+/** Room taken by the moving parts of the stylized ship. */
+const box3 = (...a) => [new THREE.Box3(new THREE.Vector3(...a.slice(0, 3)), new THREE.Vector3(...a.slice(3)))];
+const STYLIZED_PARTS = { ramp: box3(-2.6, -3.5, -16.6, 2.6, 2.1, -11.9), gear: box3(-4, -5.5, -10, 4, -2, 10) };
 
 export class ShipScene {
   constructor(container) {
@@ -78,11 +54,10 @@ export class ShipScene {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.5, 500);
-    this.camera.position.set(34, 20, 40);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.enablePan = false;
-    this.controls.minDistance = 25;
+    this.controls.minDistance = 8;
     this.controls.maxDistance = 120;
 
     this.scene.add(new THREE.HemisphereLight(0x9fb4e6, 0x1a1d24, 1.2));
@@ -96,14 +71,18 @@ export class ShipScene {
     this.ship = new THREE.Group();
     this.scene.add(this.ship);
     this.build();
+    this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.eye = new ShipCamera(this.camera, this.controls);
+    this.fitShip();
 
     // Animated parts move toward these targets each frame.
-    this.target = { ramp: 0, gear: 0 };
-    this.state = { ramp: 0, gear: 0 };
+    this.target = { ramp: 0, gear: 0, vtol: 0, thrust: 0 };
+    this.state = { ramp: 0, gear: 0, vtol: 0, thrust: 0 };
+    this.pace = { speed: 0, at: 0, gain: 0 };
+    this.wait = 0; // parts wait for the camera
 
     this.resize = this.resize.bind(this);
-    this.observer = new ResizeObserver(this.resize);
-    this.observer.observe(container);
+    this.observer = watch(container, this.resize);
     this.resize();
     this.renderer.setAnimationLoop(() => this.frame());
   }
@@ -116,6 +95,8 @@ export class ShipScene {
    *   (a list of these moves several parts, each its own way: gear legs and folding wings),
    *   or {clip: 'name'} plays an animation of the file; clips named like ramp/door or gear/landing
    *   are used on their own.
+   * - vtol: the same, for engines that tilt; they follow the ship's VTOL state only, never the gear.
+   * - look: [x, y, z], where to see the main door from, when something hides it from the usual side.
    * Throws if the file can't be loaded.
    */
   async useModel(url, options = {}) {
@@ -124,15 +105,9 @@ export class ShipScene {
       this.removeModel();
       return;
     }
-    if (!this.loader) {
-      const draco = new DRACOLoader().setDecoderPath('vendor/draco/');
-      this.loader = new GLTFLoader().setDRACOLoader(draco);
-      // Reflections for the model's metal and paint (the stylized ship doesn't need them).
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      pmrem.dispose();
-    }
-    const gltf = await this.loader.loadAsync(url);
+    // The stylized ship doesn't need the reflections.
+    this.environment ??= studio(this.renderer);
+    const gltf = await loadShip(url);
     if (token !== this.modelToken) return; // another model was asked for meanwhile
     this.removeModel();
     this.model = new LoadedModel(gltf, options);
@@ -140,7 +115,7 @@ export class ShipScene {
     this.scene.environment = this.environment;
     this.scene.environmentIntensity = 0.6;
     this.stylized.visible = false;
-    this.fitShields(this.model.size);
+    this.fitShip();
     this.update(this.vehicle);
   }
 
@@ -151,33 +126,49 @@ export class ShipScene {
     this.model = null;
     this.scene.environment = null;
     this.stylized.visible = true;
-    this.fitShields(null);
+    this.fitShip();
   }
 
-  /** Sizes the shield bubble around the model (half extents in m), or back to the stylized ship. */
-  fitShields(size) {
-    for (const mesh of Object.values(this.shieldMeshes)) {
-      if (size) {
-        // An ellipsoid around a box needs about √3 × its half extents; real hulls are rounder.
-        mesh.scale.set(size.x * 0.8, Math.max(size.y * 0.8, size.x * 0.22), size.z * 0.8);
-        mesh.position.y = 0;
-      } else {
-        mesh.scale.set(17, 7.5, 21);
-        mesh.position.y = 0.3;
-      }
-    }
-    if (size) {
-      this.spot.position.set(0, 0, size.z / 2);
-      this.spot.target.position.set(0, -6, size.z / 2 + 22);
+  /** Wraps the shield round the ship shown and frames it. */
+  fitShip() {
+    const pose = (gear) => {
+      this.model?.animate({ ...this.state, ramp: 0, gear, vtol: 0 });
+      return outline(this.model?.root ?? this.stylized, this.ship);
+    };
+    this.outlines = [pose(0), pose(1)];
+    this.shield.fit(...this.outlines);
+    this.eye.setShip(this.outlines[this.target?.gear ?? 0]);
+    this.box = new THREE.Box3().setFromPoints(this.outlines[0]);
+    const { min, max } = this.box, nose = max.z;
+    this.spot.position.set(0, (min.y + max.y) / 2, nose);
+    this.spot.target.position.set(0, -6, nose + 22);
+  }
+
+  /** The player takes the controls: the camera comes to the ship. */
+  board() { this.eye.board(); }
+
+  /** Shows a part that starts to move: 'ramp', 'gear' or 'vtol'. */
+  show(kind, opening) {
+    const corners = (box) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z));
+    const boxes = this.model ? this.model.reach(kind) : STYLIZED_PARTS[kind];
+    let view;
+    if (kind === 'ramp') {
+      if (!boxes?.length) return;
+      view = { points: corners(boxes[0]), direction: this.model?.look ?? sideOf(boxes[0], this.box), fill: 0.6 }; // the first one is the main door
+    } else if (kind === 'gear') {
+      view = { points: boxes?.length ? boxes.flatMap(corners) : this.eye.points, direction: new THREE.Vector3(0.75, -0.1, 0.65).normalize(), fill: 0.85 };
     } else {
-      this.spot.position.set(0, -1.2, 18);
-      this.spot.target.position.set(0, -6, 40);
+      const right = boxes?.filter((b) => b.max.x > 0) ?? [];
+      view = right.length ? { points: right.flatMap(corners), direction: new THREE.Vector3(0.9, 0.2, -0.38).normalize(), fill: 0.72 }
+        : { points: this.eye.points, direction: new THREE.Vector3(0.8, -0.12, -0.55).normalize(), fill: 0.9 };
     }
+    if (this.eye.look(view, opening ? 4500 : 2800)) this.wait = performance.now() + 800;
   }
 
   dispose() {
-    this.removeModel();
     this.renderer.setAnimationLoop(null);
+    this.model?.dispose();
+    this.shield.dispose();
     this.observer.disconnect();
     this.controls.dispose();
     this.renderer.dispose();
@@ -185,17 +176,25 @@ export class ShipScene {
   }
 
   resize() {
-    const { clientWidth: w, clientHeight: h } = this.container;
-    if (!w || !h) return;
-    this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    bleed(this.container, this.renderer, this.camera);
+    this.eye.resized();
   }
 
   frame() {
     const ease = (from, to, rate) => from + (to - from) * rate;
-    this.state.ramp = ease(this.state.ramp, this.target.ramp, 0.06);
-    this.state.gear = ease(this.state.gear, this.target.gear, 0.08);
+    const now = performance.now(), beats = Math.min(12, (now - (this.beat ?? now)) / 16.7);
+    this.beat = now;
+    if (now > this.wait) {
+      // The same pace whatever the frame rate.
+      const part = (kind, rate) => { this.state[kind] = ease(this.state[kind], this.target[kind], 1 - (1 - rate) ** beats); };
+      part('ramp', 0.035);
+      part('gear', 0.045);
+      part('vtol', 0.04);
+    }
+    // Engines flare while they tilt, and answer the throttle faster than they cool down.
+    const tilting = this.state.thrust > 0.05 ? Math.min(0.25, Math.abs(this.target.vtol - this.state.vtol)) : 0;
+    const thrust = Math.min(1.3, this.target.thrust + tilting);
+    this.state.thrust = ease(this.state.thrust, thrust, thrust > this.state.thrust ? 0.07 : 0.03);
     this.rampHinge.rotation.x = -1.75 * this.state.ramp;
     if (this.model) this.model.animate(this.state);
     for (const leg of this.gear) {
@@ -203,17 +202,16 @@ export class ShipScene {
       leg.scale.setScalar(s);
       leg.visible = this.state.gear > 0.03;
     }
-    // Slow shield shimmer.
     const t = performance.now() / 1000;
-    for (const [i, mesh] of Object.values(this.shieldMeshes).entries()) {
-      mesh.material.uniforms.opacity.value = mesh.userData.baseOpacity * (0.85 + 0.15 * Math.sin(t * 2 + i));
-    }
-    this.controls.update();
+    this.shield.animate(t, this.still, this.state.gear, !!this.eye.away);
+    if (this.stylized.visible) this.jets.animate(this.state.thrust, this.state.vtol, t);
+    this.eye.animate();
     this.renderer.render(this.scene, this.camera);
   }
 
   /** Applies a vehicle from a snapshot (or null when the player isn't in a vehicle). */
   update(vehicle) {
+    const before = this.vehicle;
     this.vehicle = vehicle;
     this.ship.visible = !!vehicle;
     if (!vehicle) return;
@@ -223,21 +221,14 @@ export class ShipScene {
     const damage = Math.max(0, 0.6 - (vehicle.health ?? 1)) * 1.2;
     this.hull.emissive.setRGB(damage, damage * 0.1, damage * 0.05);
 
-    const shieldsOn = shipOn && (power ? power.shieldGenerators && power.shieldEmitters : true);
-    for (const [quadrant, mesh] of Object.entries(this.shieldMeshes)) {
-      if (vehicle.shields && shieldsOn) {
-        const value = shieldValue(vehicle.shields, quadrant);
-        mesh.visible = true;
-        mesh.material.uniforms.color.value.copy(healthColor(value));
-        mesh.userData.baseOpacity = 0.25 + 0.75 * value;
-      } else {
-        mesh.visible = false;
-      }
-    }
+    // The game has no shields in NAV.
+    const shieldsOn = !!vehicle.shields && vehicle.masterMode !== 'navigation' && shipOn && (power ? power.shieldGenerators && power.shieldEmitters : true);
+    this.shield.set(shieldsOn, (face) => shieldValue(vehicle.shields, face));
 
     const enginesOn = shipOn && !!power?.engines;
     for (const m of this.engineGlows) m.color.copy(enginesOn ? COLORS.engine : COLORS.off);
     this.model?.setEngines(enginesOn);
+    this.target.thrust = thrustOf(vehicle, this.gain(vehicle));
     const weaponsOn = shipOn && !!power?.weapons;
     for (const m of this.weaponTips) m.color.copy(weaponsOn ? COLORS.weapon : COLORS.dim);
 
@@ -245,10 +236,30 @@ export class ShipScene {
     const locked = vehicle.doors?.locked;
     this.rampEdge.color.copy(locked == null ? COLORS.dim : locked ? COLORS.locked : COLORS.unlocked);
 
-    this.target.gear = vehicle.gear === 'deployed' || vehicle.gear === 'deploying' ? 1 : 0;
+    this.target.gear = isOut(vehicle.gear) ? 1 : 0;
+    this.target.vtol = isOut(vehicle.vtol) ? 1 : 0;
+    this.eye.points = this.outlines[this.target.gear];
+    // Something moves on this same ship: go and look.
+    if (before && before !== vehicle && before.name === vehicle.name) {
+      const door = vehicle.doors?.open;
+      if (door != null && before.doors?.open != null && door !== before.doors.open) this.show('ramp', door);
+      else if (known(before.vtol) && known(vehicle.vtol) && isOut(before.vtol) !== isOut(vehicle.vtol)) this.show('vtol', isOut(vehicle.vtol));
+      else if (known(before.gear) && known(vehicle.gear) && isOut(before.gear) !== isOut(vehicle.gear)) this.show('gear', isOut(vehicle.gear));
+    }
 
     this.spot.visible = !!vehicle.lightsOn;
     for (const m of this.beacons) m.color.copy(vehicle.lightsOn ? COLORS.beacon : COLORS.dim);
+  }
+
+  /** How fast the speed changes, m/s², smoothed over a few snapshots. */
+  gain(vehicle) {
+    const speed = vehicle.instruments?.speed ?? 0;
+    const now = performance.now() / 1000;
+    const seconds = now - this.pace.at;
+    if (seconds < 0.05) return this.pace.gain;
+    const gain = seconds < 2 ? (speed - this.pace.speed) / seconds : 0;
+    this.pace = { speed, at: now, gain: this.pace.gain + (gain - this.pace.gain) * 0.3 };
+    return this.pace.gain;
   }
 
   // MARK: - Construction
@@ -289,6 +300,14 @@ export class ShipScene {
       this.glow(side * 2.4, 1.6, -14.1, 0.9);
     }
 
+    this.stylized.updateMatrixWorld(true);
+    this.jets = new Exhaust(COLORS.engine);
+    for (const [x, y, z, r] of [[13, -0.6, -8.2, 1.2], [2.4, 1.6, -14.2, 0.9]]) {
+      for (const side of [-1, 1]) {
+        this.jets.add(this.stylized, this.stylized, { position: new THREE.Vector3(side * x, y, z), direction: new THREE.Vector3(0, 0, -1), rx: r, ry: r });
+      }
+    }
+
     // Rear ramp: hinge at the bottom of the rear opening; closed = vertical, open = lowered backward.
     this.rampHinge = new THREE.Group();
     this.rampHinge.position.set(0, -2.5, -12.1);
@@ -324,19 +343,8 @@ export class ShipScene {
       this.add(new THREE.SphereGeometry(0.35, 12, 8), material, x, y, z);
     }
 
-    // Shields: one ellipsoid quadrant per face.
-    this.shieldMeshes = {};
-    for (const [name, from] of QUADRANTS) {
-      const geometry = new THREE.SphereGeometry(1, 32, 20, from + Math.PI / 2 + 0.02, Math.PI / 2 - 0.04);
-      const material = shieldMaterial();
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.scale.set(17, 7.5, 21);
-      mesh.position.y = 0.3;
-      mesh.renderOrder = 10;
-      mesh.userData.baseOpacity = 0.3;
-      this.ship.add(mesh);
-      this.shieldMeshes[name] = mesh;
-    }
+    this.shield = new Shield();
+    this.ship.add(this.shield.mesh);
   }
 
   add(geometry, material, x, y, z) {
@@ -359,12 +367,27 @@ export class ShipScene {
   }
 }
 
+let loader = null;
+/** The content of a ship's .glb file. */
+export function loadShip(url) {
+  loader ??= new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('vendor/draco/'));
+  return loader.loadAsync(url);
+}
+
+/** Reflections for a model's metal and paint. */
+export function studio(renderer) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const { texture } = pmrem.fromScene(new RoomEnvironment(), 0.04);
+  pmrem.dispose();
+  return texture;
+}
+
 /** Longest side of a loaded model, in scene units, so it fits the view like the stylized ship. */
-const MODEL_SIZE = 30;
+export const MODEL_SIZE = 30;
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 
 /** A glTF model, centered and scaled to fit the view, with its moving parts. */
-class LoadedModel {
+export class LoadedModel {
   constructor(gltf, options) {
     const deg = THREE.MathUtils.degToRad;
     const model = gltf.scene;
@@ -421,12 +444,44 @@ class LoadedModel {
     });
     this.glowIntensity = this.glows.map((m) => m.emissiveIntensity);
     this.glowColor = this.glows.map((m) => m.color.clone());
+    this.look = options.look ? new THREE.Vector3(...options.look).normalize() : null;
     this.ramp = part(options.ramp, /ramp|door|hatch|rampe|porte/i);
     this.gear = part(options.gear, /gear|landing|train/i);
+    this.vtol = part(options.vtol, /vtol/i);
     this.turn = new THREE.Quaternion();
+    // Jets behind the nozzles, before any part moves.
+    this.enginesOn = false;
+    const nozzles = [];
+    model.traverse((o) => { if (o.isMesh && [o.material].flat().some((m) => this.glows.includes(m))) nozzles.push(o); });
+    this.root.updateMatrixWorld(true);
+    this.exhaust = new Exhaust(this.glows[0]?.emissive ?? COLORS.engine);
+    for (const nozzle of findNozzles(nozzles, this.root)) this.exhaust.add(nozzle.parent, this.root, nozzle);
+  }
+
+  /** The room each moving part takes, closed and open: one box per node (legs only for 'gear', when they are named so). */
+  reach(kind) {
+    let nodes = this[kind]?.nodes;
+    if (!nodes) return null;
+    if (kind === 'gear' && nodes.some(({ n }) => /gear/i.test(n.name))) nodes = nodes.filter(({ n }) => /^gear(?!door)/i.test(n.name));
+    const back = new THREE.Matrix4(), box = new THREE.Box3();
+    const boxes = nodes.map(() => new THREE.Box3()), now = nodes.map(({ n }) => n.quaternion.clone());
+    for (const value of [0, 1]) {
+      for (const { n, base, axis, angle } of nodes) n.quaternion.copy(base).multiply(this.turn.setFromAxisAngle(axis, angle * value));
+      this.root.updateWorldMatrix(true, true);
+      back.copy(this.root.matrixWorld).invert();
+      nodes.forEach(({ n }, i) => n.traverse((o) => {
+        if (!o.isMesh || o.userData.effect) return;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        boxes[i].union(box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(back));
+      }));
+    }
+    nodes.forEach(({ n }, i) => n.quaternion.copy(now[i]));
+    this.root.updateWorldMatrix(true, true);
+    return boxes;
   }
 
   setEngines(on) {
+    this.enginesOn = on;
     this.glows.forEach((m, i) => {
       m.emissiveIntensity = on ? this.glowIntensity[i] : 0;
       if (on) m.color.copy(this.glowColor[i]);
@@ -436,7 +491,7 @@ class LoadedModel {
 
   animate(state) {
     let changed = false;
-    for (const [moving, value] of [[this.ramp, state.ramp], [this.gear, state.gear]]) {
+    for (const [moving, value = 0] of [[this.ramp, state.ramp], [this.gear, state.gear], [this.vtol, state.vtol]]) {
       if (!moving) continue;
       if (moving.action) {
         moving.action.time = value * moving.clip.duration;
@@ -448,10 +503,15 @@ class LoadedModel {
       }
     }
     if (changed) this.mixer.update(0);
+    const thrust = state.thrust ?? 0;
+    this.exhaust.animate(thrust, state.vtol ?? 0, performance.now() / 1000);
+    // The nozzles themselves heat up too.
+    if (this.enginesOn) this.glows.forEach((m, i) => { m.emissiveIntensity = this.glowIntensity[i] * (0.7 + 0.9 * thrust); });
   }
 
   dispose() {
     this.mixer.stopAllAction();
+    this.exhaust.dispose();
     this.root.traverse((o) => {
       if (!o.isMesh) return;
       o.geometry.dispose();

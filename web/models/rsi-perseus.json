@@ -1,4 +1,13 @@
 {
-  "ramp": { "node": "Ramp", "axis": "x", "angle": 28 },
-  "gear": { "nodes": ["Gear_RF", "Gear_LF", "Gear_RB", "Gear_LB"], "axis": "x", "angle": 90 }
+  "ramp": { "node": "Ramp", "axis": "x", "angle": 22 },
+  "gear": [
+    { "nodes": ["Gear_RF", "Gear_LF", "Gear_RB", "Gear_LB"], "axis": "x", "angle": 90 },
+    { "nodes": ["Foot_RF", "Foot_LF", "Foot_RB", "Foot_LB"], "axis": "x", "angle": -90 },
+    { "nodes": ["GearDoor_RF", "GearDoor_RB1", "GearDoor_LB2"], "axis": "z", "angle": 98 },
+    { "nodes": ["GearDoor_LF", "GearDoor_LB1", "GearDoor_RB2"], "axis": "z", "angle": -98 },
+    { "node": "WingTipR", "axis": "y", "angle": 36 },
+    { "node": "WingTipL", "axis": "y", "angle": -36 },
+    { "nodes": ["FinTopR", "FinTopL"], "axis": "x", "angle": -19.5 },
+    { "nodes": ["FinLowR", "FinLowL"], "axis": "x", "angle": 18.3 }
+  ]
 }

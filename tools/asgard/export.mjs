@@ -15,6 +15,8 @@
 //   node tools/asgard/export.mjs prospector → web/models/misc-prospector.glb (tools/prospector/prospector.js)
 //   node tools/asgard/export.mjs freelancer → web/models/misc-freelancer.glb (tools/freelancer/freelancer.js)
 //   node tools/asgard/export.mjs andromeda  → web/models/constellation-andromeda.glb (tools/andromeda/andromeda.js)
+//   node tools/asgard/export.mjs mole       → web/models/argo-mole.glb (tools/mole/mole.js)
+//   node tools/asgard/export.mjs shiv       → web/models/shiv.glb (tools/shiv/shiv.js)
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -38,6 +40,8 @@ const SHIPS = {
   prospector: { module: '/tools/prospector/prospector.js', build: 'buildProspector', file: 'misc-prospector.glb' },
   freelancer: { module: '/tools/freelancer/freelancer.js', build: 'buildFreelancer', file: 'misc-freelancer.glb' },
   andromeda: { module: '/tools/andromeda/andromeda.js', build: 'buildAndromeda', file: 'constellation-andromeda.glb' },
+  mole: { module: '/tools/mole/mole.js', build: 'buildMole', file: 'argo-mole.glb' },
+  shiv: { module: '/tools/shiv/shiv.js', build: 'buildShiv', file: 'shiv.glb' },
 };
 const ship = SHIPS[process.argv[2] ?? 'asgard'];
 if (!ship) throw new Error(`modèle inconnu : ${process.argv[2]} (${Object.keys(SHIPS).join(', ')})`);
@@ -72,8 +76,9 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const browser = await chromium.launch();
 const tab = await browser.newPage();
 tab.on('pageerror', (e) => console.error(e));
-await tab.goto(`http://127.0.0.1:${server.address().port}/`);
-const base64 = await tab.waitForFunction(() => window.result, null, { timeout: 30000 }).then((h) => h.jsonValue());
+tab.on('console', (m) => /normalized normal/.test(m.text()) || console.log(m.text()));
+await tab.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'commit' });
+const base64 = await tab.waitForFunction(() => window.result, null, { timeout: 300000 }).then((h) => h.jsonValue());
 await browser.close();
 server.close();
 

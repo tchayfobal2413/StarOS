@@ -1,9 +1,12 @@
 {
-  "ramp": { "node": "Ramp", "axis": "x", "angle": -100 },
+  "ramp": [
+    { "node": "Ramp", "axis": "x", "angle": -108 },
+    { "node": "RampFlap", "axis": "x", "angle": -180 }
+  ],
   "gear": [
     { "nodes": ["Gear_RF", "Gear_LF", "Gear_RB", "Gear_LB"], "axis": "x", "angle": 90 },
-    { "node": "WingR", "axis": "z", "angle": 80 },
-    { "node": "WingLUpper", "axis": "z", "angle": -32 },
-    { "node": "WingLLower", "axis": "z", "angle": -118 }
+    { "node": "WingR", "axis": "z", "angle": -80 },
+    { "node": "WingLUpper", "axis": "z", "angle": 40 },
+    { "node": "WingLLower", "axis": "z", "angle": 131 }
   ]
 }

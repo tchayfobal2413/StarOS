@@ -21,6 +21,7 @@ const SYSTEMS = [
   ['thrusters', 'Moteurs', 'engines'],
   ['shields', 'Boucliers', 'shields'],
 ];
+const IS_ON = { weapons: (p) => p.weapons, thrusters: (p) => p.engines, shields: (p) => p.shieldGenerators && p.shieldEmitters };
 const PRESETS = [
   ['weapons', 'Attaque'],
   ['thrusters', 'Fuite'],
@@ -36,17 +37,17 @@ export const MODELS = [
 const sender = (connection) => (type, payload) => connection.request(type, payload);
 
 /** Left area of the Énergie tab: one tall column per system, tap a slot to go to that level. */
-export function PowerView({ connection, power, nav }) {
+export function PowerView({ connection, power, nav, vehicle }) {
   if (!power) {
     return html`<section class="viewport pw-view"><p class="pw-empty muted">En attente du relais…</p></section>`;
   }
   const { levels, settings: s, max } = power;
-  const busy = !!nav?.running;
+  const busy = !!nav?.running && !power.pending; // another macro has the keyboard
   const send = sender(connection);
   const top = Math.max(...max);
 
   return html`
-    <section class="viewport pw-view ${busy ? 'busy' : ''}">
+    <section class="viewport pw-view ${busy || power.pending ? 'busy' : ''}">
       <header class="pw-head rv">
         <div class="tone-tag"><i></i>${MODE_LABEL[power.mode] ?? 'SCM'} · Répartition d'énergie</div>
         <p>${power.ship
@@ -54,25 +55,32 @@ export function PowerView({ connection, power, nav }) {
           : 'Aucun vaisseau piloté : valeurs par défaut'}</p>
       </header>
       <div class="pw-columns" style=${`--n: ${top}`}>
-        ${SYSTEMS.map(([id, label, icon], i) => html`
-          <div class="pw-col pw-${id}">
+        ${SYSTEMS.map(([id, label, icon], i) => {
+          const off = id === 'shields' && power.mode === 'nav'; // the game has no shields in NAV
+          // At 0 its component is turned off in the game (power.rs); + turns it back on.
+          const down = !off && (levels[i] === 0 || (vehicle?.power?.powerplants && !IS_ON[id](vehicle.power)));
+          return html`
+          <div class="pw-col pw-${id} ${off || down ? 'off' : ''}">
             <div class="pw-label"><${Icon} name=${icon} /><span>${label}</span></div>
-            <b class="pw-value"><${Count} value=${levels[i]} /><small>/${max[i]}</small></b>
-            <div class="pw-pips" role="group" aria-label=${`${label} : ${levels[i]} sur ${max[i]}`}>
+            ${off ? html`<b class="pw-value">Désactivés<small>en mode NAV</small></b>`
+              : down ? html`<b class="pw-value">${id === 'weapons' ? 'Éteintes' : 'Éteints'}<small>${levels[i]}/${max[i]}</small></b>`
+              : html`<b class="pw-value"><${Count} value=${levels[i]} /><small>/${max[i]}</small></b>`}
+            <div class="pw-pips" role="group" aria-label=${off ? `${label} : désactivés en mode NAV` : `${label} : ${levels[i]} sur ${max[i]}`}>
               ${Array.from({ length: top }, (_, k) => top - k).map((n) => n > max[i]
                 ? html`<span class="pw-pip none"></span>`
-                : html`<button class="pw-pip ${n <= levels[i] ? 'on' : ''}" disabled=${busy}
+                : html`<button class="pw-pip ${!off && n <= levels[i] ? 'on' : ''}" disabled=${busy || off}
                           aria-label=${`${label} au niveau ${n}`} onClick=${() => send('powerLevel', { system: id, level: n })}></button>`)}
-              <button class="pw-zero ${levels[i] === 0 ? 'on' : ''}" disabled=${busy}
+              <button class="pw-zero ${!off && levels[i] === 0 ? 'on' : ''}" disabled=${busy || off}
                       aria-label=${`${label} au niveau 0`} onClick=${() => send('powerLevel', { system: id, level: 0 })}>0</button>
             </div>
             <div class="pw-step">
-              <button class="system pw-btn" disabled=${busy} aria-label=${`${label} moins`}
+              <button class="system pw-btn" disabled=${busy || off} aria-label=${`${label} moins`}
                       onClick=${() => send('powerLower', { system: id })}>−<small>${s.downKeys[i] ? keyLabel(s.downKeys[i]) : 'auto'}</small></button>
-              <button class="system pw-btn" disabled=${busy} aria-label=${`${label} plus`}
+              <button class="system pw-btn" disabled=${busy || off} aria-label=${`${label} plus`}
                       onClick=${() => send('powerRaise', { system: id })}>+<small>${keyLabel(s.keys[i])}</small></button>
             </div>
-          </div>`)}
+          </div>`;
+        })}
       </div>
     </section>`;
 }
@@ -81,26 +89,26 @@ export function PowerView({ connection, power, nav }) {
 export function PowerContext({ connection, power, nav }) {
   if (!power) return html`<${Context} title="Énergie"><p class="muted">En attente du relais…</p><//>`;
   const { synced, settings: s, model, max } = power;
-  const busy = !!nav?.running;
+  const busy = !!nav?.running && !power.pending; // another macro has the keyboard
   const send = sender(connection);
   const behaviour = MODELS.find(([id]) => id === model);
   return html`
     <${Context} title=${power.ship ? `Vaisseau · ${power.ship.name}` : 'Vaisseau'}>
       <${Line} label="Slots">${max.join(' / ')}<//>
       <${Line} label="Comportement">${behaviour?.[1]}<//>
-      <${Line} label="Estimation" tone=${busy ? '' : synced ? 'ok' : 'warn'}>${busy ? 'Envoi des touches…' : synced ? 'À jour' : 'À synchroniser'}<//>
+      <${Line} label="Estimation" tone=${busy || power.pending ? '' : synced ? 'ok' : 'warn'}>${busy || power.pending ? 'Envoi des touches…' : synced ? 'À jour' : 'À synchroniser'}<//>
       <button class="tile wide ${synced ? '' : 'primary'}" disabled=${busy} onClick=${() => send('powerReset', {})}>
         <span>Réinitialiser · ${keyLabel(s.resetKey)}</span><b>Synchroniser</b>
       </button>
       <p class="muted small">Si tu changes l'énergie au clavier dans le jeu, appuie sur Synchroniser.</p>
       <p class="muted small">${behaviour?.[1]} : ${behaviour?.[2]} Le jeu garde une répartition pour le mode SCM et une pour le mode NAV : StarOS suit le mode du vaisseau et affiche celle du mode en cours (Synchroniser ne remet à zéro que celle-ci).</p>
-      <p class="muted small">Le jeu ne donne pas les niveaux : StarOS envoie tes touches et compte. « auto » : pas de touche « diminuer », StarOS réinitialise (${keyLabel(s.resetKey)}) puis remonte. Slots, touches et comportement se règlent dans les Réglages.</p>
+      <p class="muted small">Le jeu ne donne pas les niveaux : StarOS envoie tes touches et compte. « auto » : pas de touche « diminuer », StarOS réinitialise (${keyLabel(s.resetKey)}) puis remonte. Slots, touches et comportement se règlent dans les Réglages. Les slots changent un par un ; à 0, le composant est éteint dans le jeu, et rallumé quand il remonte.</p>
     <//>`;
 }
 
 /** Tiles of the Énergie tab: the four presets. */
 export function PowerDeck({ connection, power, nav, layout }) {
-  const busy = !power || !!nav?.running;
+  const busy = !power || (!!nav?.running && !power.pending);
   const send = sender(connection);
   const tiles = Object.fromEntries(PRESETS.map(([system, label]) => [system ?? 'even', html`
     <${Tile} key=${system ?? 'even'} label="Preset" value=${label} enabled=${!busy} onPress=${() => send('powerPreset', { system })} />`]));
@@ -144,14 +152,14 @@ const DISMISSED = 'staros.powerSetupLater';
  * Opens by itself the first time the player flies a ship whose power isn't configured, to set its
  * slots per system. "Plus tard" closes it for this ship until the app is reopened.
  */
-export function PowerShipSetup({ power, connection }) {
+export function PowerShipSetup({ power, connection, wait }) {
   const ship = power?.ship;
   const [later, setLater] = useState(() => sessionStorage.getItem(DISMISSED) ?? '');
   const [draft, setDraft] = useState(null);
   useEffect(() => {
     if (ship && !ship.configured) setDraft({ max: [...power.max], model: power.model });
   }, [ship?.id, ship?.configured]);
-  if (!ship || ship.configured || later === ship.id || !draft) return null;
+  if (wait || !ship || ship.configured || later === ship.id || !draft) return null;
   const close = () => {
     try { sessionStorage.setItem(DISMISSED, ship.id); } catch { /* private browsing */ }
     setLater(ship.id);

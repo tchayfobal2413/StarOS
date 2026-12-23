@@ -1,9 +1,8 @@
-// Star Map explorer: the catalog the bridge downloads from UEX (see bridge/src/catalog.rs), browsed
-// as System › Planet › Moon › Place, with a search field. Any place or folder can be starred: it
-// then shows in the favorites at the top of the Nav page.
+// The catalog of places the bridge downloads from UEX (see bridge/src/catalog.rs): lookup tables for
+// the map, and the search field shown over it. Moving around is done on the 3D map itself.
 
 import { h } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
@@ -19,8 +18,8 @@ export const KINDS = {
   outpost: { label: 'Avant-poste', plural: 'Avant-postes', icon: 'outpost' },
   poi: { label: "Point d'intérêt", plural: "Points d'intérêt", icon: 'pin' },
 };
-const ORDER = ['system', 'planet', 'moon', 'city', 'station', 'outpost', 'poi'];
 const MAX_RESULTS = 60;
+const WORLDS = new Set(['system', 'planet', 'moon']);
 
 const fold = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /** For comparing names: "Area18" and "Area 18" are the same place. */
@@ -53,12 +52,20 @@ export function indexCatalog(raw) {
     for (let n = byId.get(id); n; n = byId.get(n.parent)) out.unshift(n);
     return out;
   };
-  const search = raw.nodes.map((n) => [fold(n.alias ? `${n.name} ${n.alias}` : n.name), n]);
+  const search = raw.nodes.map((n) => [fold([n.name, n.alias, ...(n.names ?? [])].filter(Boolean).join(' ')), n]);
+
+  /** The places whose name holds what is typed, those starting with it first. */
+  const lookup = (query, max) => {
+    const q = fold(query.trim());
+    const hits = search.filter(([name]) => name.includes(q)).map(([name, n]) => [name.startsWith(q) || fold(n.alias ?? '').startsWith(q) ? 0 : 1, n]);
+    hits.sort((a, b) => a[0] - b[0] || byName(a[1], b[1]));
+    return hits.slice(0, max).map(([, n]) => n);
+  };
 
   // By name, to find the places the game names (location, quantum destination).
   const byKey = new Map();
   for (const n of raw.nodes) {
-    for (const name of [n.name, n.alias]) {
+    for (const name of [n.name, n.alias, ...(n.names ?? [])]) {
       const key = compact(name);
       if (!key) continue;
       if (!byKey.has(key)) byKey.set(key, []);
@@ -85,16 +92,53 @@ export function indexCatalog(raw) {
     }
     return best;
   };
+  /**
+   * The place a quantum destination is: by the game's id, else by name, in the player's system first.
+   * `sure`: false when only the start of a name matches a whole world ("Hurston Wreck" is not Hurston).
+   */
+  const byGame = new Map(raw.nodes.filter((n) => n.game).map((n) => [n.game, n]));
+  const target = (quantum, system = null) => {
+    const { destination: name, destinationId: game } = quantum ?? {};
+    if (!name) return { node: null, sure: true };
+    if (game && byGame.has(game)) return { node: byGame.get(game), sure: true };
+    const node = (system && find(name, system)) || find(name), key = compact(name);
+    const same = node && [node.name, node.alias, ...(node.names ?? [])].some((n) => compact(n) === key);
+    return { node, sure: !!node && (same || !WORLDS.has(node.kind)) };
+  };
+  const systemOf = (id) => (id ? path(id)[0] ?? null : null);
+  /**
+   * The way to a place in another system: { system, gate }, the first jump point to take from where the
+   * player is (null when none is known). Null: same system, or it isn't known where the player is.
+   */
+  const via = (here, node) => {
+    const from = systemOf(here), system = systemOf(node?.id);
+    if (!from || !system || from.kind !== 'system' || from.id === system.id) return null;
+    const systems = new Map(raw.nodes.filter((n) => n.kind === 'system').map((n) => [compact(n.name), n]));
+    const seen = new Set([from.id]);
+    for (let queue = [[from, null]]; queue.length;) {
+      const [at, first] = queue.shift();
+      for (const gate of children.get(at.id) ?? []) {
+        const next = gate.gateway ? systems.get(compact(gate.gateway)) : null;
+        if (!next || seen.has(next.id)) continue;
+        if (next.id === system.id) return { system, gate: first ?? gate };
+        seen.add(next.id);
+        queue.push([next, first ?? gate]);
+      }
+    }
+    return { system, gate: null };
+  };
   /** The most precise place of the player's location (["Stanton", "Hurston", "Lorville"]). */
   const locate = (names) => {
     let found = null;
     for (const name of names ?? []) {
+      // The star has its system's name ("Nyx", "Nyx", "Nyx I"): still the same place.
+      if (found && compact(name) === compact(found.name)) continue;
       const hit = find(name, found?.id ?? null);
       if (hit) found = hit;
     }
     return found;
   };
-  return { ...raw, byId, children, below, path, search, find, locate };
+  return { ...raw, byId, children, below, path, lookup, find, target, locate, systemOf, via };
 }
 
 // One download per version, shared by the map and the explorer.
@@ -103,7 +147,7 @@ const shared = { version: null, catalog: null, loading: null };
 /** Downloads /catalog.json again whenever the bridge has a new version. */
 export function useCatalog(status) {
   const [catalog, setCatalog] = useState(shared.catalog);
-  const version = status && status.count > 0 ? `${status.updatedAt}:${status.count}` : null;
+  const version = status && status.count > 0 ? `${status.updatedAt}:${status.count}:${status.revision}` : null;
   useEffect(() => {
     if (!version) return;
     if (shared.version !== version) {
@@ -128,7 +172,7 @@ export const isFolder = (catalog, node) => (catalog.children.get(node.id)?.lengt
 /** A route can't target a whole system: it needs a jump first. */
 export const routable = (node) => node.kind !== 'system';
 
-function ago(seconds) {
+export function ago(seconds) {
   if (!seconds) return '';
   const minutes = Math.max(0, Math.round((Date.now() / 1000 - seconds) / 60));
   if (minutes < 2) return "à l'instant";
@@ -153,102 +197,62 @@ function RouteButton({ node, canRoute, onRoute }) {
     </button>`;
 }
 
-/** One line of the explorer: a folder opens, a place has its route button. */
-function Row({ catalog, node, subtitle, isFavorite, onStar, onOpen, onSelect, onRoute, canRoute, selected }) {
-  const folder = isFolder(catalog, node);
+/** One result: a tap shows it on the map; its route and its star are at hand. */
+function Result({ catalog, node, tools, canRoute, onShow }) {
   const kind = KINDS[node.kind] ?? KINDS.poi;
-  const sub = subtitle ?? [node.detail || kind.label, folder && `${catalog.below.get(node.id)} lieux`].filter(Boolean).join(' · ');
+  const gate = routable(node) ? tools.via(node)?.gate : null;
+  const where = [kind.label, ...catalog.path(node.id).slice(0, -1).map((p) => p.name), gate && `via ${gate.name}`].filter(Boolean).join(' · ');
   return html`
-    <div class="cat-row ${folder ? 'folder' : ''} ${selected === node.id ? 'selected' : ''}" data-node=${node.id}>
-      <button class="cat-main" onClick=${() => (folder ? onOpen(node.id) : onSelect(node))}>
+    <div class="cat-row ${isFolder(catalog, node) ? 'folder' : ''}">
+      <button class="cat-main" onClick=${() => onShow(node)}>
         <${Icon} name=${kind.icon} />
-        <span class="cat-text"><b>${node.name}${node.alias && html` <em>${node.alias}</em>`}</b><small>${sub}</small></span>
-        ${folder && html`<span class="chevron">›</span>`}
+        <span class="cat-text"><b>${node.name}${node.alias && html` <em>${node.alias}</em>`}</b><small>${where}</small></span>
       </button>
-      ${routable(node) && html`<${RouteButton} node=${node} canRoute=${canRoute} onRoute=${onRoute} />`}
-      <${Star} on=${isFavorite(node)} label=${node.name} onPress=${() => onStar(node)} />
+      ${routable(node) && html`<${RouteButton} node=${node} canRoute=${canRoute} onRoute=${tools.goPlace} />`}
+      <${Star} on=${tools.isFavorite(node)} label=${node.name} onPress=${() => tools.toggleFavorite(node)} />
     </div>`;
 }
 
-export function Explorer({ catalog, status, path, setPath, selected, onSelect, isFavorite, onStar, onRoute, canRoute, onRefresh }) {
+/** Search field over the map; the places found open under it. */
+export function PlaceSearch({ catalog, tools, canRoute, onShow }) {
   const [query, setQuery] = useState('');
-  // A place picked on the map: bring its line into view.
-  useEffect(() => {
-    if (!selected) return;
-    const row = document.querySelector(`#explorer [data-node="${selected}"]`);
-    row?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [selected, path]);
+  const input = useRef(null);
   const results = useMemo(() => {
-    const q = fold(query.trim());
-    if (!catalog || q.length < 2) return null;
-    const hits = catalog.search.filter(([name]) => name.includes(q))
-      .map(([name, n]) => [name.startsWith(q) || fold(n.alias ?? '').startsWith(q) ? 0 : 1, n]);
-    hits.sort((a, b) => a[0] - b[0] || byName(a[1], b[1]));
-    return hits.slice(0, MAX_RESULTS).map(([, n]) => n);
+    if (!catalog || query.trim().length < 2) return null;
+    return catalog.lookup(query, MAX_RESULTS);
   }, [catalog, query]);
-
-  const refreshing = status?.state === 'loading';
-  const header = html`
-    <div class="cat-status">
-      <span>
-        ${refreshing ? 'Téléchargement du catalogue…'
-          : catalog ? `UEX · ${catalog.nodes.length} lieux · ${ago(catalog.updatedAt)}`
-          : 'Catalogue indisponible'}
-      </span>
-      <button class="mode small-btn" disabled=${refreshing} onClick=${onRefresh} aria-label="Actualiser le catalogue">
-        <${Icon} name="refresh" />
-      </button>
-    </div>
-    ${status?.error && html`<p class="warning">${status.error}${catalog ? ' (copie enregistrée utilisée)' : ''}</p>`}`;
-
-  if (!catalog) {
-    return html`
-      <section class="panel" id="explorer">
-        <h2>Star Map</h2>
-        ${header}
-        ${!refreshing && html`<p class="muted small">Le relais télécharge la liste des lieux depuis UEX au démarrage. Vérifie que le PC a accès à internet, puis actualise.</p>`}
-      </section>`;
-  }
-
-  const current = path ? catalog.byId.get(path) : null;
-  const trail = current ? catalog.path(current.id) : [];
-  const kids = catalog.children.get(current?.id ?? null) ?? [];
-  const groups = ORDER.map((kind) => [kind, kids.filter((n) => n.kind === kind)]).filter(([, list]) => list.length);
-  const rowProps = { catalog, isFavorite, onStar, onRoute, canRoute, selected, onSelect: (n) => { setQuery(''); onSelect(n); }, onOpen: (id) => { setQuery(''); setPath(id); } };
-
+  const close = () => { setQuery(''); input.current?.blur(); };
+  const show = (node) => { close(); onShow(node); };
   return html`
-    <section class="panel" id="explorer">
-      <h2>Star Map</h2>
-      ${header}
+    <div class="sm-search">
       <label class="cat-search">
         <${Icon} name="search" />
-        <input type="search" value=${query} placeholder="Rechercher un lieu (ex. Everus, HDMS…)"
-               onInput=${(e) => setQuery(e.target.value)} />
-        ${query && html`<button class="clear" aria-label="Effacer" onClick=${() => setQuery('')}>✕</button>`}
+        <input ref=${input} type="search" value=${query} placeholder="Rechercher un lieu" aria-label="Rechercher un lieu"
+               autocomplete="off" autocorrect="off" spellcheck="false" disabled=${!catalog}
+               onInput=${(e) => setQuery(e.target.value)}
+               onKeyDown=${(e) => { if (e.key === 'Escape') close(); else if (e.key === 'Enter' && results?.length) show(results[0]); }} />
+        ${query && html`<button class="clear" aria-label="Effacer" onClick=${close}>✕</button>`}
       </label>
-      ${results ? html`
-        <div class="cat-list">
+      ${results && html`
+        <div class="cat-list sm-results">
           ${results.length === 0 && html`<p class="muted small">Aucun lieu ne correspond.</p>`}
-          ${results.map((n) => html`
-            <${Row} key=${n.id} node=${n} ...${rowProps}
-              subtitle=${[KINDS[n.kind]?.label, ...catalog.path(n.id).slice(0, -1).map((p) => p.name)].filter(Boolean).join(' · ')} />`)}
-        </div>` : html`
-        <nav class="crumbs" aria-label="Emplacement">
-          <button onClick=${() => setPath(null)} class=${current ? '' : 'here'}>Univers</button>
-          ${trail.map((n, i) => html`<span>›</span><button class=${i === trail.length - 1 ? 'here' : ''} onClick=${() => setPath(n.id)}>${n.name}</button>`)}
-        </nav>
-        ${current && html`
-          <div class="cat-head">
-            <${Icon} name=${KINDS[current.kind]?.icon ?? 'pin'} />
-            <div><b>${current.name}</b><small>${KINDS[current.kind]?.label} · ${catalog.below.get(current.id)} lieux</small></div>
-            ${routable(current) && html`<${RouteButton} node=${current} canRoute=${canRoute} onRoute=${onRoute} />`}
-            <${Star} on=${isFavorite(current)} label=${current.name} onPress=${() => onStar(current)} />
-          </div>`}
-        ${groups.map(([kind, list]) => html`
-          <div class="cat-group">
-            <h3>${KINDS[kind].plural} <small>${list.length}</small></h3>
-            <div class="cat-list">${list.map((n) => html`<${Row} key=${n.id} node=${n} ...${rowProps} />`)}</div>
-          </div>`)}`}
-      <p class="muted small">Données communautaires UEX : un lieu récent peut manquer ou porter un autre nom dans le jeu.</p>
-    </section>`;
+          ${results.map((n) => html`<${Result} key=${n.id} catalog=${catalog} node=${n} tools=${tools} canRoute=${canRoute} onShow=${show} />`)}
+        </div>`}
+    </div>`;
+}
+
+/** Age of the catalog, its refresh button, and what went wrong with the last download (tap to read it). */
+export function CatalogStatus({ catalog, status, onRefresh }) {
+  const [open, setOpen] = useState(false);
+  const refreshing = status?.state === 'loading';
+  const failed = !refreshing && status?.error;
+  const text = refreshing ? 'Téléchargement du catalogue…'
+    : failed ? (catalog ? 'UEX injoignable · copie enregistrée' : 'UEX injoignable')
+    : catalog ? `UEX · ${catalog.nodes.length} lieux · ${ago(catalog.updatedAt)}` : 'Catalogue indisponible';
+  return html`
+    <div class="sm-status">
+      ${failed ? html`<button class="failed" aria-expanded=${open} onClick=${() => setOpen(!open)}>${text}</button>` : html`<span>${text}</span>`}
+      ${failed && open && html`<p>${status.error}</p>`}
+    </div>
+    <button class="sm-btn" disabled=${refreshing} onClick=${onRefresh} aria-label="Actualiser le catalogue"><${Icon} name="refresh" /></button>`;
 }

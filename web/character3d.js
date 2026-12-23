@@ -1,16 +1,21 @@
-// The player's character in 3D, shown in place of the ship when out of it: a realistic soldier from
-// the Microsoft Rocketbox library (MIT, see characters/README.md), playing its idle clips. Nothing is
-// taken from the game.
+// The player's character in 3D, shown in place of the ship when out of it: a soldier in Antium armour
+// modelled by hand (tools/antium/), playing idle clips from the Microsoft Rocketbox library (MIT, see
+// characters/README.md). Nothing is taken from the game.
+// Its posture and armour follow the vitals (character-pose.js, character-effects.js); helmet and torch follow
+// character-gear.js.
 // The ring on the floor follows the vitals: its colour by health, a red pulse on low oxygen.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
-const CHARACTER = 'characters/military-male-03.glb';
-const CLIPS = 'characters/anims-male.glb';
+import { bleed, watch } from './bleed.js';
+import { Pose, condition } from './character-pose.js';
+import { Effects } from './character-effects.js';
+import { gear, onGear } from './character-gear.js';
+
+const CHARACTER = 'characters/antium.glb';
 /** Idle variations played now and then over the base idle. */
 const VARIATIONS = ['idle_look_around', 'idle_breathe'];
 
@@ -43,18 +48,15 @@ export class CharacterScene {
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(35, 1, 0.1, 50);
-    this.camera.position.set(2.4, 1.5, 3.6);
+    // From the front, a little to the side: the soldier fills the height of the view, pad included.
+    this.camera.position.set(1.54, 1.2, 2.75);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(0, 0.95, 0);
+    this.controls.target.set(0, 0.85, 0);
     this.controls.enableDamping = true;
     this.controls.enablePan = false;
-    this.controls.minDistance = 2.2;
+    this.controls.minDistance = 1.4;
     this.controls.maxDistance = 7;
     this.controls.maxPolarAngle = Math.PI * 0.55;
-    this.controls.autoRotate = true;
-    this.controls.autoRotateSpeed = 0.8;
-    // Stop turning by itself once the player handles the view.
-    this.controls.addEventListener('start', () => (this.controls.autoRotate = false));
 
     this.scene.add(new THREE.HemisphereLight(0x9fb4e6, 0x1a1d24, 1.1));
     const key = new THREE.DirectionalLight(0xffffff, 2.4);
@@ -68,12 +70,17 @@ export class CharacterScene {
     this.scene.add(this.figure);
     this.build();
     this.pilot = null;
+    this.gear = gear();
+    this.stopGear = onGear((shown, gesture) => {
+      this.gear = shown;
+      if (gesture === 'visor') this.pose?.playWipe();
+      if (gesture === 'mobiglas') this.pose?.playWrist();
+    });
     this.timer = new THREE.Timer();
     this.loadCharacter().catch((error) => console.warn('Personnage 3D indisponible', error));
 
     this.resize = this.resize.bind(this);
-    this.observer = new ResizeObserver(this.resize);
-    this.observer.observe(container);
+    this.observer = watch(container, this.resize);
     this.resize();
     this.renderer.setAnimationLoop(() => this.frame());
   }
@@ -98,16 +105,17 @@ export class CharacterScene {
 
   /** Loads the character and starts its idle clips. */
   async loadCharacter() {
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const [character, clips] = await Promise.all([loader.loadAsync(CHARACTER), loader.loadAsync(CLIPS)]);
+    const character = await new GLTFLoader().loadAsync(CHARACTER);
     if (this.disposed) return;
     const root = character.scene;
     root.traverse((o) => {
       if (o.isSkinnedMesh) o.frustumCulled = false; // its bounds don't follow the animation
     });
     this.figure.add(root);
+    this.pose = new Pose(root);
+    this.effects = new Effects(root, this.scene);
     this.mixer = new THREE.AnimationMixer(root);
-    const clip = (name) => clips.animations.find((c) => c.name === name);
+    const clip = (name) => character.animations.find((c) => c.name === name);
     this.idle = this.mixer.clipAction(clip('idle'));
     this.idle.play();
     this.variations = VARIATIONS.map(clip).filter(Boolean).map((c) => {
@@ -141,33 +149,42 @@ export class CharacterScene {
   }
 
   frame() {
-    const t = performance.now() / 1000;
     this.timer.update();
-    const dt = this.timer.getDelta();
+    this.step(Math.min(this.timer.getDelta(), 0.1)); // no jump after a pause
+    this.draw();
+  }
+
+  /** Moves everything on by dt seconds. */
+  step(dt) {
+    const t = performance.now() / 1000;
     if (this.mixer) {
+      this.pose.restore();
       this.mixer.update(dt);
-      if (t > this.nextVariation) this.playVariation();
+      const now = condition(this.pilot);
+      // Looking around calmly is for the healthy.
+      if (t > this.nextVariation && !now.hurt && !now.breathless && !this.pose.busy) this.playVariation();
+      this.pose.apply(now, this.gear.helmet, dt);
+      this.effects.update(this.pose, this.gear.light, this.pilot, t, dt);
     }
     this.ring.rotation.z = t * 0.2;
     const oxygen = ratio(this.pilot?.oxygen);
     // Floor ring: health colour, pulsing red when oxygen runs low.
     if (oxygen < 0.25) this.ringMaterial.color.copy(red).multiplyScalar(0.5 + 0.5 * Math.abs(Math.sin(t * 4)));
     else this.ringMaterial.color.copy(this.health ?? green);
+  }
 
+  draw() {
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
   }
 
   resize() {
-    const { clientWidth: w, clientHeight: h } = this.container;
-    if (!w || !h) return;
-    this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    bleed(this.container, this.renderer, this.camera);
   }
 
   dispose() {
     this.disposed = true;
+    this.stopGear();
     this.mixer?.stopAllAction();
     this.renderer.setAnimationLoop(null);
     this.observer.disconnect();

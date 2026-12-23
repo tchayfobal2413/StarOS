@@ -1,4 +1,8 @@
 {
   "ramp": { "node": "Canopy", "axis": "x", "angle": -40 },
-  "gear": { "nodes": ["Gear_F", "Gear_R", "Gear_L"], "axis": "x", "angle": 90 }
+  "gear": [
+    { "nodes": ["Gear_F", "Gear_R", "Gear_L"], "axis": "x", "angle": 90 },
+    { "nodes": ["GearDoor_F1", "GearDoor_L"], "axis": "z", "angle": 95 },
+    { "nodes": ["GearDoor_F2", "GearDoor_R"], "axis": "z", "angle": -95 }
+  ]
 }

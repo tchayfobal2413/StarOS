@@ -187,6 +187,8 @@ pub struct Quantum {
     pub spool: f64,
     pub calibration: f64,
     pub destination: Option<String>,
+    /// The game's stable name for it, the same in every language.
+    pub destination_id: Option<String>,
     pub eta_seconds: Option<f64>,
     /// m
     pub remaining_distance: Option<f64>,
@@ -511,6 +513,7 @@ impl Vehicle {
                 spool: f64::from(q.spool_ratio),
                 calibration: f64::from(q.calibration_ratio),
                 destination: q.destination.as_ref().map(location_name),
+                destination_id: q.destination.as_ref().filter(|d| !d.id.is_empty()).map(|d| d.id.clone()),
                 eta_seconds: q.eta_seconds.map(f64::from),
                 remaining_distance: q.remaining_distance_m,
             }),
@@ -674,6 +677,7 @@ mod tests {
         let q = v.quantum.unwrap();
         assert_eq!(q.state, QuantumState::Traveling);
         assert_eq!(q.destination.as_deref(), Some("ArcCorp"));
+        assert_eq!(q.destination_id.as_deref(), Some("arccorp"));
         assert_eq!(q.remaining_distance, Some(3e9));
     }
 

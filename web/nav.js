@@ -1,6 +1,6 @@
-// Nav page: destination shortcuts. One tap asks the bridge to plot the route in the game's Star Map
-// (see bridge/src/nav.rs: it replays the player's inputs, as set up in the wizard below). The list
-// is kept on the PC, so every device sees the same one.
+// Routes and favorites: « Tracer la route » asks the bridge to plot the route in the game's Star Map (see
+// bridge/src/nav.rs: it replays the player's inputs, as set up in the wizard below). The favorites
+// are kept on the PC, so every device sees the same ones. The Nav page itself is mapview.js.
 
 import { h, render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -8,14 +8,16 @@ import htm from 'htm';
 
 import { Icon } from './icons.js';
 import { viewResetAction } from './actions.js';
-import { Explorer, KINDS, compact, isFolder, useCatalog } from './explorer.js';
-import { focus, useFocus } from './navfocus.js';
-
+import { KINDS, compact, isFolder } from './explorer.js';
+import { forgetTrip, plotted } from './trip.js';
+import { onward } from './onward.js';
+import { SIZES, TileRow } from './tiles.js';
+import { useTileEdit } from './tile-edit.js';
 import { keyLabel } from './keys.js';
 const html = htm.bind(h);
 
 export const SPEEDS = [[0.7, 'Rapide'], [1, 'Normale'], [1.5, 'Lente'], [2.5, 'Très lente']];
-/** The two positions the macro clicks, taught once in the wizard. */
+/** The two positions the macro clicks to plot a route, taught once in the wizard; cancelling one needs its own. */
 export const POINTS = ['search', 'result'];
 const SETUP_SEEN = 'staros.navSetupSeen';
 
@@ -30,7 +32,6 @@ function isCurrent(destination, current) {
   return c === name || c.includes(query) || name.includes(c);
 }
 
-/** The macro can plot a route now: on the PC, set up, and not already busy. */
 /**
  * What the view reset button does, or null to hide it: the game's action if it has one, else the
  * bridge presses the shortcut on the PC (F4 + numpad * by default, set in the macro settings).
@@ -42,10 +43,13 @@ export function viewReset(connection, nav, actions) {
   return null;
 }
 
+/** The macro can plot a route now: on the PC, set up, and not already busy. */
 export const routeReady = (nav) => !!nav && nav.driver !== 'unavailable' && POINTS.every((id) => nav.calibrated[id]) && !nav.running;
 
+const bare = (name) => compact(name.replace(/ \([^)]*\)$/, ''));
+
 /** Favorites (kept on the PC) seen from the catalog: is a place starred, star it, plot a route to it. */
-export function favoriteTools(connection, nav, catalog) {
+export function favoriteTools(connection, nav, catalog, here = null) {
   const favorites = nav?.destinations ?? [];
   // Favorites added by hand (before the catalog) match by name, so they aren't added twice.
   const matches = (d, node) => d.node === node.id || (!d.node && [node.name, node.alias].some((n) => n && compact(n) === compact(d.name)));
@@ -53,140 +57,148 @@ export function favoriteTools(connection, nav, catalog) {
   const toggleFavorite = (node) => {
     const added = !isFavorite(node);
     const list = added
-      ? [...favorites, { id: null, name: node.name, query: '', node: node.id, folder: !!catalog && isFolder(catalog, node) }]
+      ? [...favorites, { id: null, name: node.name, query: node.search ?? '', node: node.id, folder: !!catalog && isFolder(catalog, node) }]
       : favorites.filter((d) => !matches(d, node));
     connection.request('navSave', { destinations: list }, added ? `${node.name} ajouté aux favoris` : `${node.name} retiré des favoris`);
   };
-  const goPlace = (node) => connection.request('navGoPlace', { node: node.id }, `Route vers ${node.name} envoyée`);
-  return { favorites, isFavorite, toggleFavorite, goPlace };
+  const via = (node) => (catalog && node ? catalog.via(here, node) : null);
+  /**
+   * Plots the route in the game, and shows the trip on the map. The game has no route to another system:
+   * the one sent leads to the jump point, and the place itself is kept for once through it (onward.js).
+   */
+  const goPlace = async (node) => {
+    const gate = via(node)?.gate;
+    if (!gate) {
+      const direct = connection.request('navGoPlace', { node: node.id }, `Route vers ${node.name} envoyée`);
+      plotted(node, direct);
+      if ((await direct)?.outcome === 'ok') onward.clear();
+      return;
+    }
+    const sent = connection.request('navGoPlace', { node: gate.id }, `Route vers ${gate.name} envoyée, pour ${node.name}`);
+    plotted(gate, sent);
+    if ((await sent)?.outcome === 'ok') onward.set({ to: node.id, from: catalog.systemOf(here).id });
+  };
+  /** The same for a favorite: the text typed in the game is its own, which the player may have changed. */
+  const goFavorite = (d) => {
+    const node = placeOf(d);
+    // Its name is the catalog's: that one knows how the game spells it.
+    const plain = node && (d.query ? d.query === node.search : [node.name, ...(node.names ?? [])].some((n) => bare(n) === bare(d.name)));
+    if (node && (d.folder || plain || via(node)?.gate)) return goPlace(node);
+    onward.clear();
+    return plotted(node, connection.request('navGo', { destination: d.id }, `Route vers ${d.name} envoyée`));
+  };
+  /** The place of the catalog a favorite stands for; one typed by hand is looked up by its name. */
+  const placeOf = (d) => (catalog ? catalog.byId.get(d.node) ?? catalog.find(d.name) ?? catalog.find(d.query) : null);
+  return { favorites, isFavorite, toggleFavorite, goPlace, goFavorite, placeOf, via };
 }
 
-function remember(key) {
-  try { localStorage.setItem(key, '1'); } catch { /* private browsing */ }
+/** Cancels the route in the game, by the player's tap; the map and the next leg forget it too. */
+export async function cancelRoute(connection) {
+  const reply = await connection.request('navCancel', {}, 'Annulation envoyée au jeu');
+  if (reply?.outcome !== 'ok') return;
+  forgetTrip();
+  onward.clear();
 }
 
-export function NavPage({ connection, nav, vehicle, catalogStatus }) {
-  const [draft, setDraft] = useState(null);
-  const [wizard, setWizard] = useState(false);
-  const { path, selected } = useFocus();
-  const catalog = useCatalog(catalogStatus);
-  const usable = nav?.driver !== 'unavailable';
-  const calibrated = !!nav && POINTS.every((id) => nav.calibrated[id]);
-
-  // First visit with an unconfigured macro: open the wizard once on this device.
+/** The setup wizard, opened once by itself on a device where the macro was never set up. */
+export function useWizard(nav) {
+  const [open, setOpen] = useState(false);
+  const missing = !!nav && nav.driver !== 'unavailable' && !POINTS.every((id) => nav.calibrated[id]);
   useEffect(() => {
-    if (nav && usable && !calibrated && !localStorage.getItem(SETUP_SEEN)) setWizard(true);
+    if (missing && !localStorage.getItem(SETUP_SEEN)) setOpen(true);
   }, [!!nav]);
-
-  if (!nav) {
-    return html`<section class="panel"><h2>Favoris</h2><p class="muted">Connexion au relais…</p></section>`;
-  }
-  const current = vehicle?.quantum?.destination ?? null;
-  const canRoute = usable && calibrated && !nav.running;
-  const go = (d) => connection.request('navGo', { destination: d.id }, `Route vers ${d.name} envoyée`);
-  const closeWizard = () => {
-    remember(SETUP_SEEN);
-    setWizard(false);
+  const close = () => {
+    try { localStorage.setItem(SETUP_SEEN, '1'); } catch { /* private browsing */ }
+    setOpen(false);
   };
-
-  const { favorites, isFavorite, toggleFavorite, goPlace } = favoriteTools(connection, nav, catalog);
-  const openFolder = (d) => {
-    focus.open(d.node);
-    document.getElementById('explorer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-  /** Where a favorite from the catalog sits, e.g. "Hurston · Stanton". */
-  const where = (d) => {
-    if (!catalog || !d.node || !catalog.byId.has(d.node)) return null;
-    return catalog.path(d.node).slice(0, -1).reverse().slice(0, 2).map((n) => n.name).join(' · ') || null;
-  };
-
-  return html`
-    ${draft
-      ? html`<${Editor} draft=${draft} setDraft=${setDraft} connection=${connection} />`
-      : html`
-        <section class="panel">
-          <h2>Favoris</h2>
-          ${!usable && html`<p class="warning">La macro ne fonctionne que si le relais tourne sur le PC Windows du jeu.</p>`}
-          ${usable && !calibrated && html`
-            <div class="setup-cta">
-              <p>La navigation n'est pas encore configurée : 2 étapes, une minute.</p>
-              <button class="mode on primary-glow" onClick=${() => setWizard(true)}>Configurer</button>
-            </div>`}
-          ${nav.running && html`<p class="hint running">Macro en cours : ne touche ni la souris ni le clavier du PC.</p>`}
-          ${current && html`<div class="row"><span>Destination quantum</span><b class="purple">${current}</b></div>`}
-          ${favorites.length === 0
-            ? html`<p class="muted">Aucun favori. Touche l'étoile d'un lieu dans la Star Map ci-dessous pour l'ajouter ici.</p>`
-            : html`
-              <div class="grid dest-grid">
-                ${favorites.map((d) => d.folder ? html`
-                  <button key=${d.id} class="system dest folder" onClick=${() => openFolder(d)}>
-                    <${Icon} name=${KINDS[catalog?.byId.get(d.node)?.kind]?.icon ?? 'planet'} />
-                    <span>${d.name}<small>Dossier${where(d) ? ` · ${where(d)}` : ''}</small></span>
-                  </button>` : html`
-                  <button key=${d.id} class="system dest ${isCurrent(d, current) ? 'on' : ''}"
-                          disabled=${!canRoute} onClick=${() => go(d)}>
-                    <${Icon} name="pin" /><span>${d.name}${where(d) && html`<small>${where(d)}</small>`}</span>
-                  </button>`)}
-              </div>`}
-          ${favorites.length > 0 && html`
-            <button class="mode wide" disabled=${nav.running}
-                    onClick=${() => setDraft(favorites.map((d) => ({ ...d })))}>
-              <${Icon} name="edit" /> Modifier les favoris
-            </button>`}
-        </section>`}
-    ${!draft && html`
-      <${Explorer} catalog=${catalog} status=${catalogStatus} path=${path} setPath=${focus.open}
-        selected=${selected} onSelect=${focus.select}
-        isFavorite=${isFavorite} onStar=${toggleFavorite} onRoute=${goPlace} canRoute=${canRoute}
-        onRefresh=${() => connection.request('catalogRefresh', {})} />`}
-    ${wizard && html`<${SetupWizard} nav=${nav} connection=${connection} onClose=${closeWizard} />`}`;
+  return { open, missing, show: () => setOpen(true), close };
 }
 
-/** Add, rename, reorder and delete destinations; saved on the PC. */
-function Editor({ draft, setDraft, connection }) {
-  const [saving, setSaving] = useState(false);
-  const update = (i, patch) => setDraft(draft.map((d, j) => (j === i ? { ...d, ...patch } : d)));
-  const move = (i, by) => {
-    const next = [...draft];
-    [next[i], next[i + by]] = [next[i + by], next[i]];
-    setDraft(next);
-  };
-  const remove = (i) => setDraft(draft.filter((_, j) => j !== i));
-  const add = () => setDraft([...draft, { id: null, name: '', query: '', node: '', folder: false }]);
-  const valid = draft.every((d) => d.name.trim());
-  const save = async () => {
-    setSaving(true);
-    const list = draft.map(({ id, name, query, node, folder }) => ({ id, name, query, node: node ?? '', folder: !!folder }));
-    const reply = await connection.request('navSave', { destinations: list }, 'Destinations enregistrées');
-    setSaving(false);
-    if (reply?.outcome === 'ok') setDraft(null);
-  };
+/** The favorites as the relay keeps them. */
+const kept = ({ id, name, query, node, folder, size }) => ({ id, name, query: query ?? '', node: node ?? '', folder: !!folder, ...(size && { size }) });
+
+/**
+ * Favorites across the bottom of the map: a tap shows the place and its card, nothing is sent to the PC.
+ * Arranged like the tiles of the other pages: a long press, then drag, resize or remove (tile-edit.js).
+ */
+export function FavoritesBar({ tools, current, chosen, onPick, connection }) {
+  const edit = useTileEdit({
+    list: tools.favorites.map((d) => ({ ...d, shown: true })), source: tools.favorites, drop: true,
+    store: (next, done) => connection.request('navSave', { destinations: next.map(kept) }, done),
+  });
+  useEffect(() => { if (edit.on && !edit.list.length) edit.leave(); }, [edit.on, edit.list.length]);
+  if (!edit.list.length) return html`<p class="fav-empty">Aucun favori : touche l'étoile d'un lieu pour l'ajouter ici.</p>`;
   return html`
-    <section class="panel">
-      <h2>Modifier les favoris</h2>
-      <p class="muted small">Le nom s'affiche sur le bouton. La recherche est le texte tapé dans la Star Map (laisse vide pour utiliser le nom).</p>
-      <div class="dest-edit">
-        ${draft.map((d, i) => html`
-          <div class="dest-row" key=${d.id ?? `new-${i}`}>
-            <div class="dest-fields">
-              <input value=${d.name} maxlength="48" placeholder="Nom (ex. Everus Harbor)"
-                     onInput=${(e) => update(i, { name: e.target.value })} />
-              <input value=${d.query} maxlength="64" placeholder="Recherche (facultatif)"
-                     onInput=${(e) => update(i, { query: e.target.value })} />
-            </div>
-            <div class="dest-tools">
-              <button class="mode" aria-label="Monter" disabled=${i === 0} onClick=${() => move(i, -1)}>▲</button>
-              <button class="mode" aria-label="Descendre" disabled=${i === draft.length - 1} onClick=${() => move(i, 1)}>▼</button>
-              <button class="mode danger" aria-label="Supprimer" onClick=${() => remove(i)}>✕</button>
-            </div>
-          </div>`)}
+    <div class="fav-bar" role="group" aria-label="Favoris">
+      <${TileRow} edit=${edit} shown=${edit.list} kind="favs" max=${[8, 4]} lines=${[3, 3]} render=${(d) => {
+        const node = tools.placeOf(d);
+        return html`
+          <button class="tile fav-tile ${isCurrent(d, current) ? 'on' : ''} ${d.id === chosen ? 'sel' : ''}"
+                  aria-pressed=${d.id === chosen} disabled=${!node && d.folder} onClick=${() => onPick(d, node)}>
+            <${Icon} name=${KINDS[node?.kind]?.icon ?? 'pin'} /><b>${d.name}</b>
+          </button>`;
+      }} />
+    </div>`;
+}
+
+/** Settings: the favorites, in the order of the Nav page. Each change is saved at once, on the PC. */
+export function FavoritesSettings({ nav, connection }) {
+  const list = nav.destinations;
+  const [edit, setEdit] = useState(null); // { i, name, query }; i = list.length for a new one
+  const save = (next, message) => connection.request('navSave',
+    { destinations: next.map(kept) }, message);
+  // Auto, then the sizes, one after the other.
+  const resize = (i) => {
+    const sizes = [undefined, ...SIZES.map(([id]) => id)];
+    save(list.map((d, j) => (j === i ? { ...d, size: sizes[(sizes.indexOf(d.size ?? undefined) + 1) % sizes.length] } : d)), 'Taille enregistrée');
+  };
+  const move = (i, by) => {
+    const next = [...list];
+    [next[i], next[i + by]] = [next[i + by], next[i]];
+    save(next, 'Ordre enregistré');
+  };
+  const apply = async () => {
+    const next = [...list];
+    const old = list[edit.i], name = edit.name.trim();
+    // Without a search text the name is what gets typed in the game: a new name keeps the old one as search text.
+    const query = edit.query.trim() || (old && old.name !== name ? old.name : '');
+    next[edit.i] = { id: null, node: '', folder: false, ...old, name, query };
+    const reply = await save(next, 'Favori enregistré');
+    if (reply?.outcome === 'ok') setEdit(null);
+  };
+  const form = () => html`
+    <form class="set-form" onSubmit=${(e) => { e.preventDefault(); apply(); }}>
+      <label><span>Nom affiché</span>
+        <input value=${edit.name} maxlength="48" placeholder="Everus Harbor" onInput=${(e) => setEdit({ ...edit, name: e.target.value })} /></label>
+      <label><span>Texte tapé dans la Star Map</span>
+        <input value=${edit.query} maxlength="64" placeholder="Le nom, si vide" onInput=${(e) => setEdit({ ...edit, query: e.target.value })} /></label>
+      <div class="set-actions">
+        <button type="button" class="mode" onClick=${() => setEdit(null)}>Annuler</button>
+        <button type="submit" class="mode on" disabled=${!edit.name.trim()}>Enregistrer</button>
       </div>
-      <button class="mode wide" disabled=${draft.length >= 48} onClick=${add}>+ Ajouter un lieu à la main</button>
-      <div class="grid">
-        <button class="mode" onClick=${() => setDraft(null)}>Annuler</button>
-        <button class="mode on" disabled=${!valid || saving} onClick=${save}>Enregistrer</button>
-      </div>
-    </section>`;
+    </form>`;
+  return html`
+    ${list.length === 0 && html`<p class="muted small">Aucun favori : touche l'étoile d'un lieu sur la Star Map.</p>`}
+    <ol class="set-list">
+      ${list.map((d, i) => html`
+        <li key=${d.id}>
+          <div class="set-item">
+            <span>${d.name}${d.query && html`<small>Recherche : ${d.query}</small>`}</span>
+            <button class="mode" aria-label=${`Monter ${d.name}`} disabled=${i === 0 || nav.running} onClick=${() => move(i, -1)}>↑</button>
+            <button class="mode" aria-label=${`Descendre ${d.name}`} disabled=${i === list.length - 1 || nav.running} onClick=${() => move(i, 1)}>↓</button>
+            <button class="mode set-size" aria-label=${`Taille de ${d.name}`} disabled=${nav.running} onClick=${() => resize(i)}>${SIZES.find(([id]) => id === d.size)?.[1] ?? 'Auto'}</button>
+            <button class="mode ${edit?.i === i ? 'on' : ''}" aria-label=${`Renommer ${d.name}`} disabled=${nav.running}
+                    onClick=${() => setEdit(edit?.i === i ? null : { i, name: d.name, query: d.query ?? '' })}><${Icon} name="edit" /></button>
+            <button class="mode danger" aria-label=${`Supprimer ${d.name}`} disabled=${nav.running}
+                    onClick=${() => { setEdit(null); save(list.filter((_, j) => j !== i), `${d.name} retiré des favoris`); }}>✕</button>
+          </div>
+          ${edit?.i === i && form()}
+        </li>`)}
+    </ol>
+    ${edit?.i === list.length ? form() : html`
+      <button class="mode wide" disabled=${list.length >= 48 || nav.running} onClick=${() => setEdit({ i: list.length, name: '', query: '' })}>
+        + Ajouter un lieu absent de la carte
+      </button>`}`;
 }
 
 // MARK: - Setup wizard
@@ -210,7 +222,18 @@ const STEPS = [
       html`Appuie sur <b>Capturer la position</b>.`,
     ],
   },
+  {
+    point: 'cancel',
+    title: 'Annuler la route',
+    optional: true,
+    lines: (keys) => [
+      html`Trace une route dans le jeu (touche <kbd>${keyLabel(keys.routeKey)}</kbd> sur un lieu), puis ferme et rouvre la Star Map.`,
+      html`Place la souris sur le <b>bouton du jeu qui annule la route</b>, sans cliquer.`,
+      html`Appuie sur <b>Capturer la position</b>.`,
+    ],
+  },
 ];
+const CANCEL_STEP = STEPS.findIndex((s) => s.point === 'cancel');
 
 /** Schematic Star Map with the zone of the current step lit, so the player knows where to point. */
 function MapSketch({ step }) {
@@ -223,6 +246,7 @@ function MapSketch({ step }) {
       </div>
       <div class="sketch-planet"></div>
       <div class="sketch-planet small"></div>
+      ${step === CANCEL_STEP && html`<div class="sketch-cancel lit">Annuler la route<i class="cursor"></i></div>`}
     </div>`;
 }
 
@@ -249,7 +273,8 @@ export function Portal({ children }) {
 
 export function SetupWizard({ nav, connection, onClose }) {
   const s = nav.settings;
-  const [step, setStep] = useState(0);
+  // Set up before the last step existed: straight to it.
+  const [step, setStep] = useState(() => (POINTS.every((id) => nav.calibrated[id]) && !nav.calibrated.cancel ? CANCEL_STEP : 0));
   const [busy, setBusy] = useState(false);
   const done = step >= STEPS.length;
   const first = nav.destinations[0];
@@ -289,6 +314,7 @@ export function SetupWizard({ nav, connection, onClose }) {
           </div>
           <div class="modal-foot">
             <button class="mode" onClick=${() => (step === 0 ? onClose() : setStep(step - 1))}>${step === 0 ? 'Plus tard' : 'Précédent'}</button>
+            ${STEPS[step].optional && html`<button class="mode" onClick=${() => setStep(step + 1)}>Passer</button>`}
             <button class="mode on primary" disabled=${busy || nav.running} onClick=${capture}>
               ${busy ? 'Capture…' : 'Capturer la position'}
             </button>

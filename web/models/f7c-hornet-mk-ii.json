@@ -1,4 +1,16 @@
 {
-  "ramp": { "node": "Canopy", "axis": "x", "angle": -40 },
-  "gear": { "nodes": ["Gear_F", "Gear_R", "Gear_L"], "axis": "x", "angle": 90 }
+  "ramp": [
+    { "node": "Canopy", "axis": "x", "angle": -52 },
+    { "node": "Cargo_R", "axis": "z", "angle": -98 },
+    { "node": "Cargo_L", "axis": "z", "angle": 98 }
+  ],
+  "gear": [
+    { "nodes": ["Gear_F", "Gear_R", "Gear_L"], "axis": "x", "angle": 90 },
+    { "node": "GearDoor_R", "axis": "z", "angle": 92 },
+    { "node": "GearDoor_L", "axis": "z", "angle": -92 },
+    { "node": "Wing_R", "axis": "y", "angle": 30 },
+    { "node": "Wing_L", "axis": "y", "angle": -30 },
+    { "node": "Gun_R", "axis": "y", "angle": -30 },
+    { "node": "Gun_L", "axis": "y", "angle": 30 }
+  ]
 }

@@ -9,11 +9,13 @@
 // No terminal window for the Windows app (release builds; `--console` attaches to the caller's).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod blueprints;
 mod catalog;
 mod config;
 mod demo;
 #[cfg(windows)]
 mod desktop;
+mod fleet;
 mod game;
 mod hathor;
 mod hub;
@@ -22,6 +24,7 @@ mod mining;
 mod model;
 mod nav;
 mod ocr;
+mod places;
 mod power;
 #[cfg(windows)]
 mod update;
@@ -202,19 +205,31 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     let hathor = hathor::Hathor::load(hathor_path);
     let layout_path = config_path.parent().map(|dir| dir.join(layout::LAYOUT_FILE)).unwrap_or_else(|| layout::LAYOUT_FILE.into());
     let layouts = layout::Layouts::load(layout_path);
+    // The demo's ships and blueprints never mix with the player's.
+    let own_file = |name: &str| config_path.with_file_name(if args.demo || args.demo_on_foot { format!("demo-{name}") } else { name.to_owned() });
+    let fleet = fleet::Store::load(own_file(fleet::FLEET_FILE));
+    let blueprints = blueprints::Store::load(own_file(blueprints::BLUEPRINTS_FILE));
+    if args.demo || args.demo_on_foot {
+        blueprints.demo();
+    } else {
+        tokio::spawn(blueprints.clone().run(config.game_folder.clone()));
+    }
     let power_path = config_path.parent().map(|dir| dir.join(power::POWER_FILE)).unwrap_or_else(|| power::POWER_FILE.into());
-    let power = power::Power::load(power_path, nav.clone());
+    let power = power::Power::load(power_path, nav.clone(), Some(hub.clone()));
     {
         // Ship flown and powered on: the power distribution follows its layout, from its base level.
-        let power = power.clone();
+        let (power, nav, fleet) = (power.clone(), nav.clone(), fleet.clone());
         let mut snapshots = hub.snapshot.clone();
         tokio::spawn(async move {
             let mut was = None;
+            let mut traveled = false;
             while snapshots.changed().await.is_ok() {
-                let (now, ship, mode) = {
+                let (now, ship, mode, traveling) = {
                     let snapshot = snapshots.borrow_and_update();
                     let text = snapshot.as_deref();
-                    (text.and_then(power::powerplants), text.and_then(power::piloted_ship), text.and_then(power::master_mode))
+                    fleet.see(text);
+                    (text.and_then(power::powerplants), text.and_then(power::piloted_ship), text.and_then(power::master_mode),
+                     text.is_some_and(|t| t.contains("\"state\":\"traveling\"")))
                 };
                 // The ship the player flies: each one has its own power layout.
                 power.set_ship(ship);
@@ -226,6 +241,10 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
                     power.powered_on();
                 }
                 was = now;
+                if traveled && !traveling {
+                    nav.route_over();
+                }
+                traveled = traveling;
             }
         });
     }
@@ -285,7 +304,7 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     let bridge = Bridge { port, access_code, status, clients: clients.clone(), config_path, source, passphrase_note, update };
     let models = bridge.models_dir();
     let _ = std::fs::create_dir_all(&models);
-    let app = web::router(hub, nav, catalog, mining, hathor, layouts, power, code_rx, update_rx, models, clients, on_show);
+    let app = web::router(hub, nav, catalog, mining, hathor, layouts, power, fleet, blueprints, code_rx, update_rx, models, clients, on_show);
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await {
             tracing::error!(%error, "serveur web arrêté");

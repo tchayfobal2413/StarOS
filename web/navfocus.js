@@ -1,5 +1,5 @@
-// What the Nav page is looking at: the folder open in the explorer and the place picked. The 3D Star
-// Map (left) and the explorer list (right) both read and change it, so they always show the same thing.
+// What the Star Map is looking at: the folder open (a system, a planet…) and the place picked. The
+// map, its search field and the favorites all go through it.
 
 import { useEffect, useState } from 'preact/hooks';
 
@@ -9,11 +9,14 @@ function stored() {
   try { return localStorage.getItem(KEY) || null; } catch { return null; }
 }
 
-let state = { path: stored(), selected: null };
+/** `trip`: the map frames the trip (trip.js) rather than the level; any other move ends that. */
+let state = { path: stored(), selected: null, trip: false };
+
+const BODIES = new Set(['system', 'planet', 'moon']);
 const listeners = new Set();
 
 function set(next) {
-  if (next.path === state.path && next.selected === state.selected) return;
+  if (next.path === state.path && next.selected === state.selected && next.trip === state.trip) return;
   state = next;
   try {
     if (state.path) localStorage.setItem(KEY, state.path);
@@ -29,12 +32,16 @@ export const focus = {
     return () => listeners.delete(fn);
   },
   /** Opens a folder (null: the whole universe). */
-  open: (path) => set({ path: path ?? null, selected: null }),
-  /** Picks a place; the explorer shows the folder it is in. */
+  open: (path) => set({ path: path ?? null, selected: null, trip: false }),
+  /** Picks a place, in the folder it is in. */
   select(node) {
     if (!node) set({ ...state, selected: null });
-    else set({ path: node.parent ?? null, selected: node.id });
+    else set({ path: node.parent ?? null, selected: node.id, trip: false });
   },
+  /** Centers the map on a place: enters a world, points at anything else. */
+  show: (node) => (BODIES.has(node.kind) ? focus.open(node.id) : focus.select(node)),
+  /** Shows the trip, in the level that holds both its ends. */
+  trip: (view) => set({ path: view ?? null, selected: null, trip: true }),
 };
 
 export function useFocus() {

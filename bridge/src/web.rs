@@ -11,14 +11,20 @@
 //!
 //! - app → server: {"type":"trigger","id":n,"action":"v_...","holdMs":n?}, sent only when the player
 //!   taps a control. Destinations: {"type":"navGo","id":n,"destination":"d1"} (plots the route),
+//!   {"type":"navCancel","id":n} (cancels it),
 //!   {"type":"navSave","id":n,"destinations":[{id?,name,query}]},
 //!   {"type":"navSettings","id":n,"openKey":"F2","routeKey":"R","closeAfter":bool,"slowness":1.0,"viewKey"?:"F4+*"},
 //!   {"type":"viewReset","id":n} (presses the view reset shortcut in the game),
+//!   {"type":"shortcutsSave","id":n,"shortcuts":[{id,name,key,long}]} (the player's own shortcuts),
+//!   {"type":"shortcut","id":n,"shortcut":"k1"} (presses one, once),
 //!   {"type":"navCalibrate","id":n,"point":"search"|"result"},
 //!   {"type":"navGoPlace","id":n,"node":"st4"} (a catalog place), {"type":"catalogRefresh","id":n};
 //!   Anti-AFK: {"type":"afkStart","id":n,"minutes":30}, {"type":"afkStop","id":n};
 //!   Hathor tracker (see hathor.rs): {"type":"hathorStep","id":n,"step":0..4,"done":bool},
 //!   {"type":"hathorFire","id":n}, {"type":"hathorReset","id":n},
+//!   Places added to the map (see places.rs): {"type":"placeAdd","id":n,"game":"…","name":"…","kind":"poi","parent":"p4"},
+//!   {"type":"placeLink","id":n,"game":"…","name":"…","node":"st4"}, {"type":"placeIgnore","id":n,"game":"…","name":"…"},
+//!   {"type":"placeForget","id":n,"game":"…"};
 //!   {"type":"hathorSettings","id":n,"site":"…","durationMin":120,"respawnMin":45,"warnMin":5};
 //!   each answered by a result.
 //!   Power distribution (see power.rs): {"type":"powerRaise","id":n,"system":"weapons"|"thrusters"|"shields"},
@@ -27,7 +33,7 @@
 //!   {"type":"powerLower","id":n,"system":...}, {"type":"powerShip","id":n,"ship":"<class name>","name":"...",
 //!   "max":[w,t,s],"model":"triangle"|"independent"}, {"type":"powerShipForget","id":n,"ship":"..."};
 //!   each answered by a result. The estimated levels come as {"type":"power","data":...}.
-//!   Tiles shown (see layout.rs): {"type":"layoutSave","id":n,"layout":{"ship"|"foot"|"power":[{"id":"gear","shown":bool}]}}
+//!   Tiles shown (see layout.rs): {"type":"layoutSave","id":n,"layout":{"ship"|"foot"|"power":[{"id":"gear","shown":bool,"size"?:"small"|"wide"|"large"}]}}
 //!   (the decks given replace the saved ones; an empty list is the default again), answered by a result;
 //!   the saved tiles come as {"type":"layout","data":{...}}.
 //! - server → app: {"type":"app","data":{"version":"0.2.28","update":"0.2.29"|null}} at connection
@@ -59,13 +65,16 @@ use serde::Deserialize;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::{
+    blueprints,
     catalog,
+    fleet,
     hathor::Hathor,
+    places,
     layout::{Layout, Layouts},
     power::{Model as PowerModel, Power, Settings as PowerSettings},
     hub::{Command, Hub, TriggerReply},
     mining::{Mining, Mode},
-    nav::{DestinationIn, Nav},
+    nav::{DestinationIn, Nav, Shortcut},
 };
 
 #[derive(Embed)]
@@ -84,6 +93,8 @@ struct AppState {
     hathor: Arc<Hathor>,
     layouts: Arc<Layouts>,
     power: Arc<Power>,
+    fleet: Arc<fleet::Store>,
+    blueprints: Arc<blueprints::Store>,
     /// Can change while running ("new code" in the desktop window).
     access_code: watch::Receiver<Arc<str>>,
     /// A newer version on offer (desktop app's update check).
@@ -103,6 +114,8 @@ pub fn router(
     hathor: Arc<Hathor>,
     layouts: Arc<Layouts>,
     power: Arc<Power>,
+    fleet: Arc<fleet::Store>,
+    blueprints: Arc<blueprints::Store>,
     access_code: watch::Receiver<Arc<str>>,
     update: watch::Receiver<Option<Arc<str>>>,
     models: PathBuf,
@@ -113,11 +126,12 @@ pub fn router(
         .route("/ws", get(websocket))
         .route("/catalog.json", get(catalog_file))
         .route("/mining.json", get(mining_file))
+        .route("/blueprints.json", get(blueprints_file))
         .route("/models/index.json", get(model_list))
         .route("/models/{file}", get(model_file))
         .route("/local/show", post(show))
         .fallback(static_file)
-        .with_state(AppState { hub, nav, catalog, mining, hathor, layouts, power, access_code, update, models: Arc::new(models), clients, on_show })
+        .with_state(AppState { hub, nav, catalog, mining, hathor, layouts, power, fleet, blueprints, access_code, update, models: Arc::new(models), clients, on_show })
 }
 
 /// From this PC only: another copy of the bridge asks this one to show its window, then quits.
@@ -198,6 +212,12 @@ async fn mining_file(State(state): State<AppState>) -> Response {
     ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-cache")], json.to_string()).into_response()
 }
 
+/// The full list of blueprints (community wiki), public too.
+async fn blueprints_file(State(state): State<AppState>) -> Response {
+    let json = state.blueprints.json();
+    ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-cache")], json.to_string()).into_response()
+}
+
 async fn static_file(uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
     let path = if path.is_empty() { "index.html" } else { path };
@@ -223,7 +243,7 @@ async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, 
         if authorized {
             state.clients.fetch_add(1, Ordering::Relaxed);
         }
-        client(socket, state.hub, state.nav, state.catalog, state.mining, state.hathor, state.layouts, state.power, state.update, authorized).await;
+        client(socket, state.hub, state.nav, state.catalog, state.mining, state.hathor, state.layouts, state.power, state.fleet, state.blueprints, state.update, authorized).await;
         if authorized {
             state.clients.fetch_sub(1, Ordering::Relaxed);
         }
@@ -248,6 +268,9 @@ enum Incoming {
         view_key: Option<String>,
     },
     ViewReset { id: u64 },
+    NavCancel { id: u64 },
+    ShortcutsSave { id: u64, shortcuts: Vec<Shortcut> },
+    Shortcut { id: u64, shortcut: String },
     NavCalibrate { id: u64, point: String },
     NavGoPlace { id: u64, node: String },
     CatalogRefresh { id: u64 },
@@ -272,6 +295,8 @@ async fn client(
     hathor: Arc<Hathor>,
     layouts: Arc<Layouts>,
     power: Arc<Power>,
+    fleet: Arc<fleet::Store>,
+    blueprints: Arc<blueprints::Store>,
     mut update: watch::Receiver<Option<Arc<str>>>,
     authorized: bool,
 ) {
@@ -287,6 +312,8 @@ async fn client(
     let mut power_state = power.subscribe();
     let mut layout_state = layouts.subscribe();
     let mut mining_state = mining.subscribe();
+    let mut fleet_state = fleet.subscribe();
+    let mut blueprints_state = blueprints.subscribe();
 
     // First messages: current state.
     let hello = [
@@ -299,6 +326,8 @@ async fn client(
         Message::Text(hathor_state.borrow_and_update().as_ref().into()),
         Message::Text(power_state.borrow_and_update().as_ref().into()),
         Message::Text(layout_state.borrow_and_update().as_ref().into()),
+        Message::Text(fleet_state.borrow_and_update().as_ref().into()),
+        Message::Text(blueprints_state.borrow_and_update().as_ref().into()),
         app_message(&update.borrow_and_update()),
         Message::Text(mining_state.borrow_and_update().as_ref().into()),
     ];
@@ -349,6 +378,14 @@ async fn client(
                 Message::Text(mining_state.borrow_and_update().as_ref().into())
             }
             Some(message) = others.recv() => text(message),
+            changed = fleet_state.changed() => {
+                if changed.is_err() { break; }
+                Message::Text(fleet_state.borrow_and_update().as_ref().into())
+            }
+            changed = blueprints_state.changed() => {
+                if changed.is_err() { break; }
+                Message::Text(blueprints_state.borrow_and_update().as_ref().into())
+            }
             changed = nav_state.changed() => {
                 if changed.is_err() { break; }
                 Message::Text(nav_state.borrow_and_update().as_ref().into())
@@ -362,6 +399,18 @@ async fn client(
                         if let Ok(message) = serde_json::from_str::<HathorIn>(&body) {
                             let (id, reply) = hathor_message(&hathor, message);
                             let _ = replies_tx.send((id, reply)).await;
+                            continue;
+                        }
+                        if let Ok(edit) = serde_json::from_str::<places::Edit>(&body) {
+                            let _ = replies_tx.send((edit.id(), catalog.edit(edit))).await;
+                            continue;
+                        }
+                        if let Ok(edit) = serde_json::from_str::<fleet::Edit>(&body) {
+                            let _ = replies_tx.send(fleet.edit(edit)).await;
+                            continue;
+                        }
+                        if let Ok(edit) = serde_json::from_str::<blueprints::Edit>(&body) {
+                            let _ = replies_tx.send(blueprints.edit(edit)).await;
                             continue;
                         }
                         if let Ok(LayoutIn::LayoutSave { id, layout }) = serde_json::from_str::<LayoutIn>(&body) {
@@ -504,9 +553,12 @@ async fn handle(
                         (id, nav.save_settings(open_key, route_key, close_after, slowness, view_key))
                     }
                     Incoming::NavCalibrate { id, point } => (id, nav.calibrate(&point).await),
+                    Incoming::NavCancel { id } => (id, nav.cancel_route().await),
                     Incoming::ViewReset { id } => (id, nav.view_reset().await),
+                    Incoming::ShortcutsSave { id, shortcuts } => (id, nav.save_shortcuts(shortcuts)),
+                    Incoming::Shortcut { id, shortcut } => (id, nav.shortcut(&shortcut).await),
                     Incoming::NavGoPlace { id, node } => match catalog.find(&node) {
-                        Some(place) => (id, nav.go_to(&place.name, &place.name).await),
+                        Some(place) => (id, nav.go_to(&place.name, place.query()).await),
                         None => (id, TriggerReply::new("notAllowed", "Lieu absent du catalogue")),
                     },
                     Incoming::CatalogRefresh { id } => {

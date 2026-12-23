@@ -55,6 +55,8 @@ pub struct Demo {
     pub on_foot: bool,
     /// Destination plotted with a Star Map shortcut; the simulated jumps go there.
     pub route: Option<String>,
+    /// Where the last jump ended: outermost first, like the game's location.
+    place: Vec<String>,
 }
 
 impl Default for Demo {
@@ -158,6 +160,7 @@ impl Demo {
             on_foot: false,
             weapons: Weapons { preset_index: 1, decoys: Some(24), noise: Some(12), ..Weapons::default() },
             route: None,
+            place: vec!["Stanton".into(), "Hurston".into()],
         }
     }
 
@@ -237,11 +240,17 @@ impl Demo {
         }
         self.airborne_ticks += 1;
         let phase = self.airborne_ticks % 1200;
-        let arccorp = Some(self.route.clone().unwrap_or_else(|| "ArcCorp".to_owned()));
+        let last = self.place.last().cloned().unwrap_or_default();
+        let other = if last == "ArcCorp" { "Hurston" } else { "ArcCorp" };
+        let target = self.route.clone().filter(|r| *r != last).unwrap_or_else(|| other.to_owned());
+        if phase == 700 {
+            self.place = vec!["Stanton".into(), target.clone()];
+        }
+        let target = Some(target);
         v.quantum = Some(match phase {
             200..300 => {
                 let p = (phase - 200) as f64 / 100.0;
-                Quantum { state: QuantumState::Aligning, spool: (p * 1.5).min(1.0), calibration: p, destination: arccorp, ..Default::default() }
+                Quantum { state: QuantumState::Aligning, spool: (p * 1.5).min(1.0), calibration: p, destination: target, ..Default::default() }
             }
             300..700 => {
                 let left = (700 - phase) as f64 / 20.0;
@@ -250,7 +259,8 @@ impl Demo {
                     state: QuantumState::Traveling,
                     spool: 1.0,
                     calibration: 1.0,
-                    destination: arccorp,
+                    destination: target,
+                    destination_id: None,
                     eta_seconds: Some(left),
                     remaining_distance: Some(left * 1.4e9),
                 }
@@ -270,7 +280,7 @@ impl Demo {
         i.g_force = Some(g);
         i.g_peak = Some(i.g_peak.unwrap_or(1.0).max(g));
         v.hydrogen_fuel = (v.hydrogen_fuel - 0.00002).max(0.0);
-        self.pilot.location = if traveling { vec!["Stanton".into()] } else { vec!["Stanton".into(), "Hurston".into()] };
+        self.pilot.location = if traveling { vec!["Stanton".into()] } else { self.place.clone() };
         self.pilot.armistice_zone = false;
     }
 
