@@ -1,0 +1,16 @@
+{
+  "ramp": [
+    { "node": "Ramp", "axis": "x", "angle": -51.7 },
+    { "node": "RampExt", "axis": "x", "angle": 180 },
+    { "node": "BayDoor_R", "axis": "z", "angle": 96 },
+    { "node": "BayDoor_L", "axis": "z", "angle": -96 }
+  ],
+  "gear": [
+    { "nodes": ["Gear_RF", "Gear_LF"], "axis": "x", "angle": 63 },
+    { "nodes": ["Gear_RN", "Gear_LN"], "axis": "x", "angle": 66 },
+    { "nodes": ["Gear_RA", "Gear_RB", "Gear_RC", "Gear_LA", "Gear_LB", "Gear_LC"], "axis": "x", "angle": 70 },
+    { "node": "GearDoor_R", "axis": "z", "angle": -100 },
+    { "node": "GearDoor_L", "axis": "z", "angle": 100 }
+  ],
+  "vtol": { "nodes": ["Pod_RF", "Pod_LF", "Pod_RB", "Pod_LB", "Pod_RO", "Pod_LO"], "axis": "x", "angle": -90 }
+}

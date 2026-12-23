@@ -28,6 +28,7 @@
 //   node tools/asgard/export.mjs mantis     → web/models/mantis.glb (tools/mantis/mantis.js)
 //   node tools/asgard/export.mjs redeemer   → web/models/redeemer.glb (tools/redeemer/redeemer.js)
 //   node tools/asgard/export.mjs hull-a     → web/models/hull-a.glb (tools/hull-a/hull-a.js)
+//   node tools/asgard/export.mjs retaliator → web/models/retaliator.glb (tools/retaliator/retaliator.js)
 //   node tools/asgard/export.mjs reliant    → web/models/reliant.glb (tools/reliant/reliant.js)
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
@@ -65,6 +66,7 @@ const SHIPS = {
   mantis: { module: '/tools/mantis/mantis.js', build: 'buildMantis', file: 'mantis.glb' },
   redeemer: { module: '/tools/redeemer/redeemer.js', build: 'buildRedeemer', file: 'redeemer.glb' },
   'hull-a': { module: '/tools/hull-a/hull-a.js', build: 'buildHullA', file: 'hull-a.glb' },
+  retaliator: { module: '/tools/retaliator/retaliator.js', build: 'buildRetaliator', file: 'retaliator.glb' },
   reliant: { module: '/tools/reliant/reliant.js', build: 'buildReliant', file: 'reliant.glb' },
 };
 const ship = SHIPS[process.argv[2] ?? 'asgard'];
