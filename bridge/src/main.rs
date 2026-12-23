@@ -9,6 +9,7 @@
 // No terminal window for the Windows app (release builds; `--console` attaches to the caller's).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod activities;
 mod blueprints;
 mod catalog;
 mod config;
@@ -17,6 +18,7 @@ mod demo;
 mod desktop;
 mod fleet;
 mod game;
+mod gamekeys;
 mod hathor;
 mod hub;
 mod layout;
@@ -24,6 +26,8 @@ mod model;
 mod nav;
 mod places;
 mod power;
+mod report;
+mod sessions;
 #[cfg(windows)]
 mod update;
 mod web;
@@ -142,6 +146,10 @@ pub struct Bridge {
 }
 
 impl Bridge {
+    pub fn report(&self) -> report::Report {
+        report::Report { config_path: self.config_path.clone(), source: self.source.clone(), status: self.status.clone(), access_code: self.access_code.subscribe() }
+    }
+
     /// The web app's address on the local network, with the access code.
     pub fn url(&self) -> String {
         let host = local_ip().map_or_else(|| "localhost".to_owned(), |ip| ip.to_string());
@@ -212,11 +220,30 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     } else {
         tokio::spawn(blueprints.clone().run(config.game_folder.clone()));
     }
+    let activities = activities::Store::load(own_file(activities::ACTIVITIES_FILE));
+    let sessions = sessions::Store::load(own_file(sessions::SESSIONS_DIR));
+    if args.demo || args.demo_on_foot {
+        sessions.demo();
+    } else {
+        let (sessions, mut state) = (sessions.clone(), hathor.subscribe());
+        tokio::spawn(async move {
+            let fired = |text: &str| serde_json::from_str::<serde_json::Value>(text).ok().and_then(|v| v["data"]["firedAt"].as_u64());
+            let mut was = fired(&state.borrow_and_update());
+            while state.changed().await.is_ok() {
+                let now = fired(&state.borrow_and_update());
+                if was.is_none() && now.is_some() {
+                    sessions.hathor_fired();
+                }
+                was = now;
+            }
+        });
+    }
     let power_path = config_path.parent().map(|dir| dir.join(power::POWER_FILE)).unwrap_or_else(|| power::POWER_FILE.into());
     let power = power::Power::load(power_path, nav.clone(), Some(hub.clone()));
     {
         // Ship flown and powered on: the power distribution follows its layout, from its base level.
-        let (power, nav, fleet) = (power.clone(), nav.clone(), fleet.clone());
+        let (power, nav, fleet, sessions) = (power.clone(), nav.clone(), fleet.clone(), sessions.clone());
+        let demo = args.demo || args.demo_on_foot;
         let mut snapshots = hub.snapshot.clone();
         tokio::spawn(async move {
             let mut was = None;
@@ -226,6 +253,9 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
                     let snapshot = snapshots.borrow_and_update();
                     let text = snapshot.as_deref();
                     fleet.see(text);
+                    if !demo {
+                        sessions.see(text);
+                    }
                     (text.and_then(power::powerplants), text.and_then(power::piloted_ship), text.and_then(power::master_mode),
                      text.is_some_and(|t| t.contains("\"state\":\"traveling\"")))
                 };
@@ -284,7 +314,7 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     let bridge = Bridge { port, access_code, status, clients: clients.clone(), config_path, source, passphrase_note, update };
     let models = bridge.models_dir();
     let _ = std::fs::create_dir_all(&models);
-    let app = web::router(hub, nav, catalog, hathor, layouts, power, fleet, blueprints, code_rx, update_rx, models, clients, on_show);
+    let app = web::router(hub, nav, catalog, hathor, layouts, power, fleet, blueprints, sessions, activities, bridge.report(), code_rx, update_rx, models, clients, on_show);
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await {
             tracing::error!(%error, "serveur web arrêté");

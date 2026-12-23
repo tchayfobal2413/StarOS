@@ -65,6 +65,9 @@ use crate::{
     hathor::Hathor,
     places,
     layout::{Layout, Layouts},
+    report::Report,
+    sessions,
+    activities,
     power::{Model as PowerModel, Power, Settings as PowerSettings},
     hub::{Command, Hub, TriggerReply},
     nav::{DestinationIn, Nav, Shortcut},
@@ -87,6 +90,9 @@ struct AppState {
     power: Arc<Power>,
     fleet: Arc<fleet::Store>,
     blueprints: Arc<blueprints::Store>,
+    sessions: Arc<sessions::Store>,
+    activities: Arc<activities::Store>,
+    report: Report,
     /// Can change while running ("new code" in the desktop window).
     access_code: watch::Receiver<Arc<str>>,
     /// A newer version on offer (desktop app's update check).
@@ -107,6 +113,9 @@ pub fn router(
     power: Arc<Power>,
     fleet: Arc<fleet::Store>,
     blueprints: Arc<blueprints::Store>,
+    sessions: Arc<sessions::Store>,
+    activities: Arc<activities::Store>,
+    report: Report,
     access_code: watch::Receiver<Arc<str>>,
     update: watch::Receiver<Option<Arc<str>>>,
     models: PathBuf,
@@ -121,7 +130,7 @@ pub fn router(
         .route("/models/{file}", get(model_file))
         .route("/local/show", post(show))
         .fallback(static_file)
-        .with_state(AppState { hub, nav, catalog, hathor, layouts, power, fleet, blueprints, access_code, update, models: Arc::new(models), clients, on_show })
+        .with_state(AppState { hub, nav, catalog, hathor, layouts, power, fleet, blueprints, sessions, activities, report, access_code, update, models: Arc::new(models), clients, on_show })
 }
 
 /// From this PC only: another copy of the bridge asks this one to show its window, then quits.
@@ -227,7 +236,7 @@ async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, 
         if authorized {
             state.clients.fetch_add(1, Ordering::Relaxed);
         }
-        client(socket, state.hub, state.nav, state.catalog, state.hathor, state.layouts, state.power, state.fleet, state.blueprints, state.update, authorized).await;
+        client(socket, state.hub, state.nav, state.catalog, state.hathor, state.layouts, state.power, state.fleet, state.blueprints, state.sessions, state.activities, state.report, state.update, authorized).await;
         if authorized {
             state.clients.fetch_sub(1, Ordering::Relaxed);
         }
@@ -276,6 +285,9 @@ async fn client(
     power: Arc<Power>,
     fleet: Arc<fleet::Store>,
     blueprints: Arc<blueprints::Store>,
+    sessions: Arc<sessions::Store>,
+    activities: Arc<activities::Store>,
+    report: Report,
     mut update: watch::Receiver<Option<Arc<str>>>,
     authorized: bool,
 ) {
@@ -287,10 +299,13 @@ async fn client(
     tracing::info!("web app connected");
     let mut nav_state = nav.subscribe();
     let mut catalog_state = catalog.subscribe();
+    hathor.publish();
     let mut hathor_state = hathor.subscribe();
     let mut power_state = power.subscribe();
     let mut layout_state = layouts.subscribe();
     let mut fleet_state = fleet.subscribe();
+    let mut sessions_state = sessions.subscribe();
+    let mut activities_state = activities.subscribe();
     let mut blueprints_state = blueprints.subscribe();
 
     // First messages: current state.
@@ -305,6 +320,8 @@ async fn client(
         Message::Text(power_state.borrow_and_update().as_ref().into()),
         Message::Text(layout_state.borrow_and_update().as_ref().into()),
         Message::Text(fleet_state.borrow_and_update().as_ref().into()),
+        Message::Text(sessions_state.borrow_and_update().as_ref().into()),
+        Message::Text(activities_state.borrow_and_update().as_ref().into()),
         Message::Text(blueprints_state.borrow_and_update().as_ref().into()),
         app_message(&update.borrow_and_update()),
     ];
@@ -349,6 +366,14 @@ async fn client(
                 if changed.is_err() { break; }
                 Message::Text(layout_state.borrow_and_update().as_ref().into())
             }
+            changed = activities_state.changed() => {
+                if changed.is_err() { break }
+                Message::Text(activities_state.borrow_and_update().as_ref().into())
+            }
+            changed = sessions_state.changed() => {
+                if changed.is_err() { break }
+                Message::Text(sessions_state.borrow_and_update().as_ref().into())
+            }
             changed = fleet_state.changed() => {
                 if changed.is_err() { break; }
                 Message::Text(fleet_state.borrow_and_update().as_ref().into())
@@ -374,6 +399,25 @@ async fn client(
                         }
                         if let Ok(edit) = serde_json::from_str::<places::Edit>(&body) {
                             let _ = replies_tx.send((edit.id(), catalog.edit(edit))).await;
+                            continue;
+                        }
+                        if let Ok(ask) = serde_json::from_str::<ReportIn>(&body) {
+                            let (report, replies) = (report.clone(), replies_tx.clone());
+                            tokio::task::spawn_blocking(move || {
+                                let (id, text) = match ask {
+                                    ReportIn::BugReport { id } => (id, report.text()),
+                                    ReportIn::GameKeys { id } => (id, serde_json::to_string(&report.game_keys()).unwrap_or_default()),
+                                };
+                                let _ = replies.blocking_send((id, TriggerReply::new("ok", text)));
+                            });
+                            continue;
+                        }
+                        if let Ok(edit) = serde_json::from_str::<activities::Edit>(&body) {
+                            let _ = replies_tx.send(activities.edit(edit)).await;
+                            continue;
+                        }
+                        if let Ok(edit) = serde_json::from_str::<sessions::Edit>(&body) {
+                            let _ = replies_tx.send(sessions.edit(edit)).await;
                             continue;
                         }
                         if let Ok(edit) = serde_json::from_str::<fleet::Edit>(&body) {
@@ -431,6 +475,15 @@ fn hathor_message(hathor: &Hathor, message: HathorIn) -> (u64, TriggerReply) {
             (id, hathor.settings(site, duration_min, respawn_min, warn_min))
         }
     }
+}
+
+/// What is read on demand, in the result's message: the text of a bug report, for the player to read
+/// (see report.rs), and the shortcuts changed in the game (JSON, see gamekeys.rs).
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum ReportIn {
+    BugReport { id: u64 },
+    GameKeys { id: u64 },
 }
 
 /// Tiles shown (see layout.rs).

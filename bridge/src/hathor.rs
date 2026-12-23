@@ -64,7 +64,9 @@ impl Hathor {
         self.status.subscribe()
     }
 
-    fn publish(&self) {
+    /// Sends the state again with the time it is now: a device that connects would otherwise get the
+    /// time of the last change, and count from there.
+    pub fn publish(&self) {
         let state = self.state.lock().unwrap().clone();
         let message = serde_json::json!({ "type": "hathor", "data": { "state": state, "now": now_ms() } });
         self.status.send_replace(Arc::from(message.to_string()));

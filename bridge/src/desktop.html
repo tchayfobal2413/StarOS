@@ -67,6 +67,7 @@
   form { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
   label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   label.field input { background: #0a0e14; border: 1px solid var(--line); padding: 8px 10px; color: var(--text); user-select: text; }
+  #report textarea { width: 100%; height: 260px; box-sizing: border-box; resize: vertical; font: 12px/1.45 Consolas, monospace; background: #0a0e14; border: 1px solid var(--line); padding: 10px; color: var(--text); user-select: text; }
   label.field input:focus { outline: 1px solid var(--accent); }
 
   .banner { background: rgba(255, 204, 77, 0.1); border: 1px solid rgba(255, 204, 77, 0.4); color: var(--yellow); padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -150,10 +151,22 @@
     </form>
   </details>
 
+  <section id="report" class="panel chamfer hidden">
+    <h2>Signaler un bug</h2>
+    <p class="muted small">Décris le problème en haut, relis et corrige si tu veux. Rien ne part tout seul : la page GitHub s'ouvre et c'est toi qui envoies. Elle est publique.</p>
+    <textarea spellcheck="false" aria-label="Rapport de bug"></textarea>
+    <div class="buttons">
+      <button class="btn primary" id="report-send">Ouvrir sur GitHub</button>
+      <button class="btn" id="report-copy">Copier</button>
+      <button class="btn" id="report-close">Fermer</button>
+    </div>
+  </section>
+
   <footer>
     <div class="buttons">
       <button class="btn" data-cmd="openFolder">Dossier des réglages</button>
       <button class="btn" data-cmd="openLog">Journal</button>
+      <button class="btn" data-cmd="bugReport">Signaler un bug</button>
       <button class="btn danger" data-cmd="quit" title="Arrête le relais : l'iPad ne recevra plus rien">Quitter StarOS</button>
     </div>
     <p class="legal">Fermer cette fenêtre laisse StarOS actif dans la zone de notification (icône près de l'horloge).<br />
@@ -223,6 +236,30 @@
     send({ cmd: button.dataset.cmd });
   });
   $('autostart').addEventListener('change', (e) => send({ cmd: 'autostart', on: e.target.checked }));
+  const reportText = $('report').querySelector('textarea');
+  window.showReport = (text) => {
+    reportText.value = text;
+    $('report').classList.remove('hidden');
+    $('report').scrollIntoView({ behavior: 'smooth' });
+    reportText.focus();
+    reportText.setSelectionRange(text.indexOf('\n') + 1, text.indexOf('\n') + 1);
+  };
+  const copyReport = () => { reportText.select(); return document.execCommand('copy'); };
+  $('report-copy').addEventListener('click', () => toast(copyReport() ? 'Rapport copié.' : 'Copie impossible : sélectionne le texte et appuie sur Ctrl+C.'));
+  $('report-close').addEventListener('click', () => $('report').classList.add('hidden'));
+  $('report-send').addEventListener('click', () => {
+    // Windows doesn't open longer addresses: the log then goes by the clipboard.
+    const at = 'https://github.com/tchayfobal2413/StarOS/issues/new?title=&body=';
+    let body = reportText.value;
+    if (at.length + encodeURIComponent(body).length > 1900) {
+      copyReport();
+      body = body.split('```text')[0];
+      while (at.length + encodeURIComponent(body).length > 1700) body = body.slice(0, -40);
+      body += '\n(Colle ici le rapport complet : il est copié.)\n';
+      toast('Rapport complet copié : colle-le dans la page GitHub.');
+    }
+    send({ cmd: 'openIssue', url: at + encodeURIComponent(body).replace(/'/g, '%27') });
+  });
   const form = $('settings');
   form.addEventListener('input', () => (editing = true));
   form.addEventListener('submit', (e) => {
@@ -230,7 +267,7 @@
     editing = false;
     send({ cmd: 'saveSettings', port: Number(form.port.value), passphrase: form.passphrase.value, gameFolder: form.gameFolder.value });
   });
-  document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, .url')) e.preventDefault(); });
+  document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea, .url')) e.preventDefault(); });
   send({ cmd: 'ready' });
 </script>
 </body>

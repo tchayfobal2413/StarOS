@@ -10,7 +10,12 @@
   <meta name="theme-color" content="#07090d" />
   <title>StarOS</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon-180.png" />
+  <script>
+    // Android only: on the iPad, "add to the home screen" keeps the address with its access code, which a
+    // manifest could replace. No start_url in it for the same reason.
+    if (/Android/.test(navigator.userAgent)) document.head.insertAdjacentHTML('beforeend', '<link rel="manifest" href="manifest.webmanifest" />');
+  </script>
   <link rel="stylesheet" href="style.css" />
   <script type="importmap">
   {

@@ -61,6 +61,10 @@ enum PageCommand {
     OpenWebApp,
     OpenFolder,
     OpenLog,
+    /// Prepares a bug report, shown in the page.
+    BugReport,
+    /// Opens a new issue on GitHub, filled in; the player sends it.
+    OpenIssue { url: String },
     Autostart { on: bool },
     #[serde(rename_all = "camelCase")]
     SaveSettings { port: u16, passphrase: String, game_folder: String },
@@ -375,6 +379,16 @@ impl App {
                 }
                 PageCommand::OpenFolder => open(&crate::config_dir(&self.config_path()).display().to_string()),
                 PageCommand::OpenLog => open(&self.log_path.display().to_string()),
+                PageCommand::BugReport => {
+                    let text = self.bridge.as_ref().map(|b| b.report().text())
+                        .unwrap_or_else(|| format!("**Que s'est-il passé ?**\n\n\n---\nStarOS {} : {}\n", env!("CARGO_PKG_VERSION"), self.error.as_deref().unwrap_or("relais arrêté")));
+                    let text = serde_json::to_string(&text)?;
+                    let _ = self.webview.evaluate_script(&format!("window.showReport && showReport({text})"));
+                }
+                PageCommand::OpenIssue { url } => {
+                    anyhow::ensure!(url.starts_with("https://github.com/tchayfobal2413/StarOS/issues/new?") && !url.contains(['"', ' ']), "adresse refusée");
+                    open(&url);
+                }
                 PageCommand::Autostart { on } => set_autostart(on)?,
                 PageCommand::CheckUpdate => self.check_update(),
                 PageCommand::Update => self.install_update(),
