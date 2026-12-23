@@ -1,0 +1,9 @@
+{
+  "ramp": { "node": "Ramp", "axis": "x", "angle": 180 },
+  "gear": [
+    { "nodes": ["Gear_F", "Gear_R", "Gear_L", "Gear_B"], "axis": "x", "angle": -90 },
+    { "nodes": ["Foot_F", "Foot_R", "Foot_L", "Foot_B"], "axis": "x", "angle": 90 },
+    { "nodes": ["Bay_FR", "Bay_R", "Bay_LI", "Bay_BR"], "axis": "z", "angle": 95 },
+    { "nodes": ["Bay_FL", "Bay_L", "Bay_RI", "Bay_BL"], "axis": "z", "angle": -95 }
+  ]
+}
