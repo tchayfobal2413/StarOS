@@ -122,6 +122,9 @@ export class Connection {
         // Offset between the PC's clock and this device's, for the timer.
         this.set({ hathor: { ...message.data, offset: message.data.now - Date.now() } });
         break;
+      case 'sessions':
+        this.set({ sessions: message.data });
+        break;
       case 'fleet':
         this.set({ fleet: message.data });
         break;

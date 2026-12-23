@@ -66,6 +66,7 @@ use crate::{
     places,
     layout::{Layout, Layouts},
     report::Report,
+    sessions,
     power::{Model as PowerModel, Power, Settings as PowerSettings},
     hub::{Command, Hub, TriggerReply},
     nav::{DestinationIn, Nav, Shortcut},
@@ -88,6 +89,7 @@ struct AppState {
     power: Arc<Power>,
     fleet: Arc<fleet::Store>,
     blueprints: Arc<blueprints::Store>,
+    sessions: Arc<sessions::Store>,
     report: Report,
     /// Can change while running ("new code" in the desktop window).
     access_code: watch::Receiver<Arc<str>>,
@@ -109,6 +111,7 @@ pub fn router(
     power: Arc<Power>,
     fleet: Arc<fleet::Store>,
     blueprints: Arc<blueprints::Store>,
+    sessions: Arc<sessions::Store>,
     report: Report,
     access_code: watch::Receiver<Arc<str>>,
     update: watch::Receiver<Option<Arc<str>>>,
@@ -124,7 +127,7 @@ pub fn router(
         .route("/models/{file}", get(model_file))
         .route("/local/show", post(show))
         .fallback(static_file)
-        .with_state(AppState { hub, nav, catalog, hathor, layouts, power, fleet, blueprints, report, access_code, update, models: Arc::new(models), clients, on_show })
+        .with_state(AppState { hub, nav, catalog, hathor, layouts, power, fleet, blueprints, sessions, report, access_code, update, models: Arc::new(models), clients, on_show })
 }
 
 /// From this PC only: another copy of the bridge asks this one to show its window, then quits.
@@ -230,7 +233,7 @@ async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, 
         if authorized {
             state.clients.fetch_add(1, Ordering::Relaxed);
         }
-        client(socket, state.hub, state.nav, state.catalog, state.hathor, state.layouts, state.power, state.fleet, state.blueprints, state.report, state.update, authorized).await;
+        client(socket, state.hub, state.nav, state.catalog, state.hathor, state.layouts, state.power, state.fleet, state.blueprints, state.sessions, state.report, state.update, authorized).await;
         if authorized {
             state.clients.fetch_sub(1, Ordering::Relaxed);
         }
@@ -279,6 +282,7 @@ async fn client(
     power: Arc<Power>,
     fleet: Arc<fleet::Store>,
     blueprints: Arc<blueprints::Store>,
+    sessions: Arc<sessions::Store>,
     report: Report,
     mut update: watch::Receiver<Option<Arc<str>>>,
     authorized: bool,
@@ -295,6 +299,7 @@ async fn client(
     let mut power_state = power.subscribe();
     let mut layout_state = layouts.subscribe();
     let mut fleet_state = fleet.subscribe();
+    let mut sessions_state = sessions.subscribe();
     let mut blueprints_state = blueprints.subscribe();
 
     // First messages: current state.
@@ -309,6 +314,7 @@ async fn client(
         Message::Text(power_state.borrow_and_update().as_ref().into()),
         Message::Text(layout_state.borrow_and_update().as_ref().into()),
         Message::Text(fleet_state.borrow_and_update().as_ref().into()),
+        Message::Text(sessions_state.borrow_and_update().as_ref().into()),
         Message::Text(blueprints_state.borrow_and_update().as_ref().into()),
         app_message(&update.borrow_and_update()),
     ];
@@ -353,6 +359,10 @@ async fn client(
                 if changed.is_err() { break; }
                 Message::Text(layout_state.borrow_and_update().as_ref().into())
             }
+            changed = sessions_state.changed() => {
+                if changed.is_err() { break }
+                Message::Text(sessions_state.borrow_and_update().as_ref().into())
+            }
             changed = fleet_state.changed() => {
                 if changed.is_err() { break; }
                 Message::Text(fleet_state.borrow_and_update().as_ref().into())
@@ -385,6 +395,10 @@ async fn client(
                             tokio::task::spawn_blocking(move || {
                                 let _ = replies.blocking_send((id, TriggerReply::new("ok", report.text())));
                             });
+                            continue;
+                        }
+                        if let Ok(edit) = serde_json::from_str::<sessions::Edit>(&body) {
+                            let _ = replies_tx.send(sessions.edit(edit)).await;
                             continue;
                         }
                         if let Ok(edit) = serde_json::from_str::<fleet::Edit>(&body) {

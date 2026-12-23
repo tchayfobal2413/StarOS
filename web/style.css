@@ -1563,3 +1563,32 @@ main.floating > .hw { padding-right: calc(var(--panel) + 16px); }
   .set-tile, .set-tile > * { min-width: 0; }
   .hg-state { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); }
 }
+
+/* MARK: Sessions (sessions.js) */
+.ss-read { min-height: 22px; font-size: 14px; }
+.ss-read b { font-weight: 600; margin-right: 8px; }
+.ss-plot { position: relative; height: 170px; margin-top: 8px; border-bottom: 1px solid var(--line); }
+.ss-plot::before { content: ''; position: absolute; left: 0; right: 0; top: 0; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.ss-top { position: absolute; top: 4px; left: 0; font: 11px var(--mono); color: var(--muted); pointer-events: none; }
+.ss-bars { display: flex; height: 100%; }
+/* The whole column can be touched, not only the bar. */
+.ss-bars button { flex: 1; min-width: 0; height: 100%; padding: 0 1px; display: flex; align-items: flex-end; justify-content: center; background: none; border: 0; }
+.ss-bars i { width: 100%; max-width: 22px; background: var(--accent); opacity: 0.75; border-radius: 3px 3px 0 0; }
+.ss-bars .on { background: rgba(255, 255, 255, 0.06); }
+.ss-bars .on i { opacity: 1; }
+.ss-axis { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; color: var(--muted); }
+.ss-times, .ss-jumps { list-style: none; margin: 0; padding: 0; }
+.ss-times { display: flex; flex-direction: column; gap: 10px; }
+.ss-times li { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; font-size: 14px; }
+.ss-times span { min-width: 0; overflow-wrap: anywhere; }
+.ss-times b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.ss-times i { height: 4px; min-width: 2px; background: var(--accent); opacity: 0.75; border-radius: 0 2px 2px 0; }
+.ss-session { border-top: 1px solid var(--line); }
+.ss-session > button { width: 100%; min-height: 58px; padding: 8px 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; text-align: left; background: none; border: 0; color: var(--text); font: inherit; }
+.ss-session > button span { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ss-session > button b { font-weight: 500; white-space: nowrap; }
+.ss-session small { font-size: 12px; color: var(--muted); }
+.ss-detail { padding: 2px 0 18px; display: flex; flex-direction: column; gap: 10px; }
+.ss-detail h3 { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.ss-jumps li { padding: 5px 0; font-size: 14px; }
+.ss-jumps span { display: inline-block; min-width: 58px; color: var(--muted); font-variant-numeric: tabular-nums; }
