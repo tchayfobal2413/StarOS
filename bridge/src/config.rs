@@ -1,6 +1,6 @@
 //! Settings file (see `default_config_path`), and the game's own telemetry passphrase.
 
-use std::path::{Path, PathBuf};
+use std::{path::{Path, PathBuf}, sync::Mutex, time::{Duration, Instant}};
 
 use anyhow::Context;
 use rand::Rng;
@@ -41,7 +41,8 @@ impl Config {
     pub fn load_or_create(path: &Path) -> anyhow::Result<Self> {
         let mut config: Config = if path.exists() {
             let text = std::fs::read_to_string(path).with_context(|| format!("lecture de {}", path.display()))?;
-            toml::from_str(&text).with_context(|| format!("fichier {} invalide", path.display()))?
+            // Saved again below when it had to be read that way: the access code on file could not be read.
+            toml::from_str(&text).or_else(|e| toml::from_str(&plain_backslashes(&text)).map_err(|_| e)).with_context(|| format!("fichier {} invalide", path.display()))?
         } else {
             Config::default()
         };
@@ -70,6 +71,18 @@ impl Config {
         let body = toml::to_string_pretty(self)?;
         std::fs::write(path, format!("{header}{body}")).with_context(|| format!("écriture de {}", path.display()))
     }
+}
+
+/// The file with its Windows paths readable: typed by hand between double quotes, D:\Games is not valid TOML.
+fn plain_backslashes(text: &str) -> String {
+    let line = |line: &str| match line.split_once('=') {
+        Some((key, value)) if value.contains('\\') && !value.contains('\'') => {
+            let value = value.trim().trim_matches('"').replace("\\\\", "\\");
+            format!("{key}= '{value}'")
+        }
+        _ => line.to_owned(),
+    };
+    text.lines().map(line).collect::<Vec<_>>().join("\n")
 }
 
 /// Six digits, easy to type on an iPad.
@@ -118,16 +131,27 @@ fn is_root(dir: &Path) -> bool {
     CHANNELS.iter().any(|c| is_channel(&dir.join(c)))
 }
 
-/// The StarCitizen folder: the configured one, or the first usual one found on any drive. A
-/// configured channel folder (…\StarCitizen\LIVE) is accepted too: its parent is the root.
+/// A StarCitizen folder on this drive, whatever the folder it is in is called: up to three levels down.
+fn search(drive: &Path) -> Option<PathBuf> {
+    let skipped = |name: &str| name.starts_with(['$', '.']) || ["windows", "users", "programdata", "system volume information"].contains(&name.to_lowercase().as_str());
+    let inside = |dir: &Path| -> Vec<PathBuf> {
+        let folders = std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir()));
+        folders.filter(|e| !skipped(&e.file_name().to_string_lossy())).map(|e| e.path()).collect()
+    };
+    let mut level = vec![drive.to_path_buf()];
+    for _ in 0..3 {
+        if let Some(found) = level.iter().map(|dir| dir.join("StarCitizen")).find(|dir| is_root(dir)) { return Some(found); }
+        level = level.iter().flat_map(|dir| inside(dir)).collect();
+    }
+    None
+}
+
+/// The StarCitizen folder: the configured one, or the first one found on any drive. A folder in it
+/// (…\StarCitizen\LIVE, or its Bin64) is accepted too.
 pub fn find_game_folder(configured: &str) -> Option<PathBuf> {
     let configured = configured.trim().trim_matches('"').trim_end_matches(['\\', '/']);
     if !configured.is_empty() {
-        let path = PathBuf::from(configured);
-        if is_root(&path) {
-            return Some(path);
-        }
-        return path.parent().filter(|_| is_channel(&path)).map(Path::to_path_buf);
+        if let Some(root) = Path::new(configured).ancestors().find(|dir| is_root(dir)) { return Some(root.to_path_buf()); }
     }
     let drives: Vec<PathBuf> = if cfg!(windows) {
         ('A'..='Z').map(|d| PathBuf::from(format!("{d}:\\"))).collect()
@@ -138,6 +162,22 @@ pub fn find_game_folder(configured: &str) -> Option<PathBuf> {
         .iter()
         .flat_map(|drive| SUBPATHS.iter().map(move |sub| drive.join(sub)))
         .find(|path| is_root(path))
+        .or_else(|| if cfg!(windows) { search_all(&drives) } else { None })
+}
+
+/// Going through the drives takes a while and this is asked often: what was found is kept, and
+/// nothing found is not looked for again within a minute.
+fn search_all(drives: &[PathBuf]) -> Option<PathBuf> {
+    static LAST: Mutex<Option<(Instant, Option<PathBuf>)>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap();
+    match &*last {
+        Some((_, Some(root))) if is_root(root) => return Some(root.clone()),
+        Some((at, None)) if at.elapsed() < Duration::from_secs(60) => return None,
+        _ => {}
+    }
+    let found = drives.iter().find_map(|drive| search(drive));
+    *last = Some((Instant::now(), found.clone()));
+    found
 }
 
 /// The channels installed (LIVE, PTU…) and their folders, the one that ran last first.
@@ -211,8 +251,33 @@ mod tests {
         let live = root.join("LIVE");
         assert_eq!(find_game_folder(live.to_str().unwrap()), Some(root.clone()), "channel folder accepted");
         assert_eq!(find_game_folder(&format!("\"{}/\"", live.display())), Some(root.clone()), "quotes and slash");
+        assert_eq!(find_game_folder(live.join("Bin64").to_str().unwrap()), Some(root.clone()), "and one inside it");
         assert_eq!(read_game_passphrase(&root).as_deref(), Some("ptu-pass"), "PTU ran last");
         std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn finds_the_game_whatever_its_folder_is_called() {
+        let drive = std::env::temp_dir().join(format!("staros-drive-{}", std::process::id()));
+        let game = drive.join("Games/Robert Space Industries/StarCitizen");
+        assert_eq!(search(&drive), None);
+        std::fs::create_dir_all(game.join("LIVE")).unwrap();
+        assert_eq!(search(&drive), None, "no game in it");
+        std::fs::write(game.join("LIVE/Game.log"), "log").unwrap();
+        assert_eq!(search(&drive), Some(game));
+        std::fs::remove_dir_all(drive).ok();
+    }
+
+    #[test]
+    fn reads_a_windows_path_typed_by_hand() {
+        let path = std::env::temp_dir().join(format!("staros-typed-{}.toml", std::process::id()));
+        std::fs::write(&path, "passphrase = \"a-b-c\"\ngame_folder = \"D:\\Games\\Robert Space Industries\\StarCitizen\\LIVE\"\nport = 8081\naccess_code = \"123456\"\n").unwrap();
+        for _ in 0..2 {
+            let config = Config::load_or_create(&path).unwrap();
+            assert_eq!((config.game_folder.as_str(), config.port, config.access_code.as_str(), config.passphrase.as_str()), ("D:\\Games\\Robert Space Industries\\StarCitizen\\LIVE", 8081, "123456", "a-b-c"));
+        }
+        assert!(toml::from_str::<Config>(&std::fs::read_to_string(&path).unwrap()).is_ok(), "saved the right way");
+        std::fs::remove_file(path).ok();
     }
 
     #[test]

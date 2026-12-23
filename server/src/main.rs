@@ -343,6 +343,17 @@ mod tests {
         assert_eq!(go(&b, "POST", "/v1/group/taps", tap(json!({ "op": "step", "key": "exec/board-1", "done": true }))).await.0, 200);
         let seen = go(&a, "GET", "/v1/me", None).await.1["group"].clone();
         assert_eq!((&seen["state"]["hathor"]["steps"][1], &seen["state"]["done"], &seen["last"]["name"], &seen["revision"]), (&json!(true), &json!(["exec/board-1"]), &json!("Bob"), &json!(3)));
+        // The squadron: a ship picked by hand, and someone aboard it.
+        let aboard = |what: Value| Some(json!({ "aboard": what }));
+        assert_eq!(go(&b, "PUT", "/v1/me/aboard", aboard(json!({ "in": "crew", "player": ada["id"] }))).await.0, 403, "no ship to go aboard yet");
+        assert_eq!(go(&a, "PUT", "/v1/me/aboard", aboard(json!({ "in": "ship", "name": "<b>" }))).await.0, 422);
+        assert_eq!(go(&a, "PUT", "/v1/me/aboard", aboard(json!({ "in": "ship", "name": "Anvil  Asgard", "health": 1 }))).await.0, 422, "nothing else is taken");
+        assert_eq!(go(&a, "PUT", "/v1/me/aboard", aboard(json!({ "in": "ship", "name": "Anvil  Asgard" }))).await.0, 200);
+        let view = go(&b, "PUT", "/v1/me/aboard", aboard(json!({ "in": "crew", "player": ada["id"] }))).await.1;
+        assert_eq!((&view["group"]["members"][0]["aboard"]["name"], &view["group"]["members"][1]["aboard"]["player"]), (&json!("Anvil Asgard"), &ada["id"]));
+        assert!(view["friends"][0].get("aboard").is_none(), "for the group only");
+        assert_eq!(go(&a, "PUT", "/v1/me/aboard", aboard(json!({ "in": "foot" }))).await.1["group"]["members"][1].get("aboard"), None, "the crew is nowhere");
+        assert_eq!(go(&c, "PUT", "/v1/me/aboard", aboard(json!({ "in": "foot" }))).await.0, 403, "not in a group");
         // By code; and only the chief removes someone, who then no longer has a valid code.
         let code = json!({ "code": group["code"] });
         assert_eq!(go(&c, "POST", "/v1/group/join", Some(code.clone())).await.1["group"]["members"].as_array().unwrap().len(), 3);

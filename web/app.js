@@ -22,8 +22,9 @@ import { HathorGuide } from './hathor-wiki.js';
 import { HathorView, HathorPanel, HathorAlert, useHathorAlert, useHathorPreload } from './hathor.js';
 import { ActivityMenu, ActivityPage, ActivityTimer } from './activities.js';
 import { PowerView, PowerContext, PowerDeck, PowerShipSetup } from './power.js';
-import { GroupNews, GroupPage, Welcome, pending, useWelcome } from './online.js';
-import { SettingsPage } from './settings.js';
+import { GroupNews, Welcome, pending, useWelcome } from './online.js';
+import { SettingsPage, openSection } from './settings.js';
+import { SquadPage, SquadReminder } from './squad.js';
 import { HangarPage, ShipQuestion, useNewShip } from './hangar.js';
 import { sweep, wave, centerOf, useTween, installTapFx } from './fx.js';
 import { shortcutTiles } from './shortcuts.js';
@@ -50,6 +51,7 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [hangarOpen, setHangarOpen] = useState(false);
   const [groupOpen, setGroupOpen] = useState(false);
+  const [picking, setPicking] = useState(false); // the ship to show the group
   const [welcome, endWelcome] = useWelcome(state.online);
   const [newShip, askLater] = useNewShip(state.fleet);
   const choose = (id) => {
@@ -69,14 +71,17 @@ function App() {
     try { localStorage.setItem(HATHOR_KEY, next === 'hathor' ? '1' : '0'); } catch { /* private browsing */ }
   };
   // The group, an activity, the hangar and the settings: opening one closes the others.
-  const closeAll = () => { setSettingsOpen(false); setHangarOpen(false); setGroupOpen(false); showActivity(null); };
+  const closeAll = () => { setSettingsOpen(false); setHangarOpen(false); setGroupOpen(false); setPicking(false); showActivity(null); };
   const openActivity = (id, at) => { closeAll(); setPart(at ? { id: at } : null); showActivity(id); };
   const closeActivity = () => showActivity(null);
   const openMenu = () => setMenuOpen(true);
   const toggleHangar = () => { closeAll(); setHangarOpen(!hangarOpen); };
   const toggleSettings = () => { closeAll(); setSettingsOpen(!settingsOpen); };
   const toggleGroup = () => { closeAll(); setGroupOpen(!groupOpen); };
-  const openGroup = () => { closeAll(); setGroupOpen(true); };
+  const groupSettings = () => { closeAll(); openSection('group'); setSettingsOpen(true); };
+  // The squadron, or the way to a group.
+  const openGroup = () => { if (!state.online?.group) return groupSettings(); closeAll(); setGroupOpen(true); };
+  const pickShip = () => { closeAll(); setGroupOpen(true); setPicking(true); };
   const wide = settingsOpen || hangarOpen || groupOpen || (activity && !hathorOpen); // they take the whole width
   const [alert, closeAlert] = useHathorAlert(state.hathor);
   useHathorPreload(state.hathor);
@@ -101,7 +106,7 @@ function App() {
   // Left: the big view of the screen. Below it, the screen's action tiles.
   const left = settingsOpen ? html`<${SettingsPage} key="settings" connection=${connection} state=${state} onClose=${toggleSettings} />`
     : hangarOpen ? html`<${HangarPage} key="hangar" connection=${connection} state=${state} onClose=${toggleHangar} onMap=${() => openPage('nav')} />`
-    : groupOpen ? html`<${GroupPage} key="group" connection=${connection} state=${state} onClose=${toggleGroup} />`
+    : groupOpen ? html`<${SquadPage} key="group" connection=${connection} state=${state} picking=${picking} onPick=${setPicking} onSettings=${groupSettings} />`
     : activity && !hathorOpen ? html`<${ActivityPage} key="exec" part=${part} connection=${connection} state=${state} onMenu=${openMenu} onGroup=${openGroup} onClose=${closeActivity} />`
     : hathorOpen && guideOpen ? html`<${HathorGuide} key="guide" onClose=${() => setGuideOpen(false)} />`
     : hathorOpen ? html`<${HathorView} key="hathor" hathor=${state.hathor} />`
@@ -139,11 +144,12 @@ function App() {
       ${!welcome && html`<div class="asks">
         ${newShip && html`<${ShipQuestion} key=${newShip.id} ship=${newShip} connection=${connection} onLater=${askLater} />`}
         <${GroupNews} state=${state} connection=${connection} />
+        <${SquadReminder} state=${state} wait=${!!newShip || picking || !!activity || settingsOpen} open=${groupOpen} onPick=${pickShip} />
         <${Onward} state=${state} connection=${connection} />
         <${Discovery} state=${state} connection=${connection} />
       </div>`}
       <${PowerShipSetup} power=${state.power} connection=${connection} wait=${!!newShip || welcome} />
-      ${welcome && html`<${Welcome} online=${state.online} connection=${connection} onClose=${endWelcome} onGroup=${openGroup} />`}
+      ${welcome && html`<${Welcome} online=${state.online} connection=${connection} onClose=${endWelcome} onGroup=${groupSettings} />`}
       <${Toast} feedback=${state.feedback} />
     </div>`;
 }

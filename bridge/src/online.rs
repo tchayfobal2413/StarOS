@@ -3,8 +3,8 @@
 //! while it can't be reached, everything goes on here.
 //!
 //! What leaves this PC, and nothing else: a place the player taps to share (name, kind, world), the
-//! name they chose, their friends and group, and in a group what they tick and time in StarOS. Never
-//! telemetry: no position, ship, game id or account.
+//! name they chose, their friends and group, and in a group what they tick and time in StarOS and the
+//! ship they pick by hand for the squadron. Never telemetry: no position, ship flown, game id or account.
 
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -150,6 +150,8 @@ pub enum Edit {
     GroupInvite { id: u64, player: i64 },
     GroupRemove { id: u64, player: i64 },
     GroupLeave { id: u64 },
+    /// The ship the player picks to show the group, `aboard` as the server takes it; null shows nothing.
+    SquadShow { id: u64, aboard: Value },
     InviteAccept { id: u64, team: i64 },
     InviteDecline { id: u64, team: i64 },
     /// Offers a place the player added to everyone.
@@ -526,6 +528,7 @@ impl Online {
             Edit::GroupInvite { id, player } => (id, act(Method::PUT, format!("/v1/group/invites/{player}"), None).await),
             Edit::GroupRemove { id, player } => (id, act(Method::DELETE, format!("/v1/group/members/{player}"), None).await),
             Edit::GroupLeave { id } => (id, act(Method::DELETE, "/v1/group".into(), None).await),
+            Edit::SquadShow { id, aboard } => (id, act(Method::PUT, "/v1/me/aboard".into(), Some(json!({ "aboard": aboard }))).await),
             Edit::InviteAccept { id, team } => (id, act(Method::PUT, format!("/v1/invites/{team}"), None).await),
             Edit::InviteDecline { id, team } => (id, act(Method::DELETE, format!("/v1/invites/{team}"), None).await),
             Edit::PlaceShare { id, game } => (id, async {
