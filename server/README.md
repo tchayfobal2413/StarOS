@@ -12,7 +12,7 @@ Jamais la télémétrie du jeu : ni position, ni vaisseau, ni identifiant du jeu
 
 ## Installation derrière Apache
 
-Il faut Docker, Apache et un sous-domaine qui pointe vers le VPS. Remplace partout `staros.exemple.fr` par le tien.
+Il faut Docker, Apache et le sous-domaine `staros.dev-board.cloud` (celui que StarOS utilise par défaut, `DEFAULT_SERVER` dans `bridge/src/online.rs`) qui pointe vers le VPS : un enregistrement DNS `A` avec son adresse IP.
 
 1. Récupérer le dossier `server` :
 
@@ -46,7 +46,7 @@ Il faut Docker, Apache et un sous-domaine qui pointe vers le VPS. Remplace parto
 
    ```apache
    <VirtualHost *:80>
-       ServerName staros.exemple.fr
+       ServerName staros.dev-board.cloud
        ProxyPreserveHost On
        ProxyPass        / http://127.0.0.1:8090/ flushpackets=on timeout=120
        ProxyPassReverse / http://127.0.0.1:8090/
@@ -61,18 +61,18 @@ Il faut Docker, Apache et un sous-domaine qui pointe vers le VPS. Remplace parto
 5. Certificat HTTPS (StarOS refuse une adresse sans `https`) :
 
    ```sh
-   sudo certbot --apache -d staros.exemple.fr
+   sudo certbot --apache -d staros.dev-board.cloud
    ```
 
    Accepte la redirection vers HTTPS. Certbot renouvelle ensuite le certificat tout seul.
 
-6. Vérifier `https://staros.exemple.fr/privacy`, puis mettre l'adresse dans StarOS : *Réglages › En ligne › Adresse*.
+6. Vérifier `https://staros.dev-board.cloud/privacy`, puis *Réglages › En ligne* dans StarOS : la carte partagée doit afficher un nombre de lieux. Pour un autre serveur, change l'adresse au même endroit.
 
 Si un autre proxy (Cloudflare, par exemple) se trouve devant Apache, les limites par adresse porteront sur ce proxy : active `mod_remoteip` dans Apache.
 
 ## Valider les lieux
 
-`https://staros.exemple.fr/admin`, avec la clé de `.env`. Une proposition n'est visible des autres joueurs qu'une fois publiée ; tu peux corriger son nom, son type ou sa planète avant. Un lieu refusé le reste s'il est proposé de nouveau. StarOS relit la carte toutes les 2 minutes.
+`https://staros.dev-board.cloud/admin`, avec la clé de `.env`. Une proposition n'est visible des autres joueurs qu'une fois publiée ; tu peux corriger son nom, son type ou sa planète avant. Un lieu refusé le reste s'il est proposé de nouveau. StarOS relit la carte toutes les 2 minutes.
 
 ## Entretien
 

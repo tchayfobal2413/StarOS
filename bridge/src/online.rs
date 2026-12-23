@@ -21,8 +21,8 @@ use tokio::sync::watch;
 use crate::{activities, catalog, hathor, hub::TriggerReply};
 
 pub const ONLINE_FILE: &str = "staros-online.json";
-/// Used unless the player gives another. Empty: nothing online until they give one.
-const DEFAULT_SERVER: &str = "";
+/// Used unless the player gives another.
+const DEFAULT_SERVER: &str = "https://staros.dev-board.cloud";
 const MAP_EVERY: Duration = Duration::from_secs(120);
 /// The server says something every 20 s.
 const SILENCE: Duration = Duration::from_secs(50);
