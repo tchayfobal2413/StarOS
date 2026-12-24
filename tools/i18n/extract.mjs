@@ -29,6 +29,10 @@ function human(s, text = false) {
   return true;
 }
 
+// A line ending with this comment holds no text to translate. The voice commands use it: the PC only
+// recognises French, so the phrases to say must stay as they are.
+const OFF = /\/\/ i18n: off\s*$/;
+
 export function extract(root) {
   const out = new Map();
   const add = (s, file, text = false) => {
@@ -82,7 +86,7 @@ const NOT_TEXT_CALLS = new Set(['querySelector', 'getItem', 'setItem', 'removeIt
 
 function webTexts(dir, add) {
   for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.js') && !SKIP_FILES.has(f)).sort()) {
-    const src = fs.readFileSync(path.join(dir, f), 'utf8');
+    const src = fs.readFileSync(path.join(dir, f), 'utf8').split('\n').map((l) => (OFF.test(l) ? l.replace(/'[^']*'/g, "''") : l)).join('\n');
     const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module' });
     const skip = new Set();
     walk.full(ast, (n) => {
@@ -132,7 +136,9 @@ const RS_FR = /[àâäéèêëîïôöùûüçœÀÂÉÈÊÎÔÙÛÇ’]|\b(le|l
 function bridgeTexts(dir, add) {
   for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.rs')).sort()) {
     const src = fs.readFileSync(path.join(dir, f), 'utf8').split('#[cfg(test)]')[0];
-    for (const line of src.split('\n')) {
+    for (const full of src.split('\n')) {
+      if (OFF.test(full)) continue;
+      const line = /\bspec\("/.test(full) ? full.replace(/&\[.*\]/, '') : full; // the phrases of a voice command
       // Logs stay in French: they are for the developers.
       if (/\b(tracing::)?(info|warn|debug|error|trace)!\(|eprintln!|println!|log::/.test(line)) continue;
       // Texts passed to i18n::tr() are always taken, the others when they read as French.

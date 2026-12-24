@@ -235,10 +235,10 @@ static COMMANDS: [Spec; 41] = [
 
 /// What comes before the name of a place.
 const ROUTE_VERBS: [&str; 20] = [
-    "lance la navigation vers", "lance la navigation sur", "lance la navigation pour", "navigation vers", "navigue vers",
-    "trace la route vers", "trace une route vers", "trace la route pour", "lance la route vers", "route vers",
-    "trace l'itinéraire vers", "lance l'itinéraire vers", "itinéraire vers", "mets le cap sur", "cap sur",
-    "direction", "emmène-moi à", "emmène-moi vers", "va à", "va vers",
+    "lance la navigation vers", "lance la navigation sur", "lance la navigation pour", "navigation vers", "navigue vers", // i18n: off
+    "trace la route vers", "trace une route vers", "trace la route pour", "lance la route vers", "route vers", // i18n: off
+    "trace l'itinéraire vers", "lance l'itinéraire vers", "itinéraire vers", "mets le cap sur", "cap sur", // i18n: off
+    "direction", "emmène-moi à", "emmène-moi vers", "va à", "va vers", // i18n: off
 ];
 
 // MARK: - Words
@@ -301,7 +301,7 @@ fn names(node: &Node, catalog: &Catalog) -> Vec<String> {
     let name = bare(&node.name);
     let mut out = vec![name.to_owned()];
     if !node.gateway.is_empty() {
-        out.extend(["portail", "portail de", "portail vers"].map(|p| format!("{p} {}", node.gateway)));
+        out.extend(["portail", "portail de", "portail vers"].map(|p| format!("{p} {}", node.gateway))); // i18n: off
         return out;
     }
     out.extend(node.names.iter().cloned());

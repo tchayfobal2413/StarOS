@@ -1,11 +1,16 @@
 {
- "_": "Texts built in a way the extractor can't see (plural() in hangar.js, short() in desktop.rs...): kept in the dictionaries all the same.",
+ "_": "Texts built in a way the extractor can't see (plural() in hangar.js, short() in desktop.rs..., or with no word that reads as French): kept in the dictionaries all the same.",
  "keys": [
   "{0} reçu",
   "{0} reçus",
   "hors liste",
   "Fichier",
   "erreur",
-  "démo"
+  "démo",
+  "Phrase inconnue",
+  "Envoi…",
+  "Slots Armes",
+  "Slots Moteurs",
+  "Slots Boucliers"
  ]
 }

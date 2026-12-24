@@ -18,6 +18,7 @@ Dernière mise à jour : 24/12/2026.
 | 24/12 | Guilde et Discord ouverts à **tous les joueurs**, avec ou sans StarOS. |
 | 24/12 | Place d'échange : d'abord 100 % Discord (#123), dans l'app seulement si elle est utilisée (#124). aUEC uniquement, jamais d'argent réel. |
 | 24/12 | Langues : français, anglais, allemand, espagnol, chinois. Tout nouveau texte s'écrit en français et doit être traduit à chaque push sur `PROD`. |
+| 24/12 | Les phrases à **dire** à la commande vocale restent en français dans toutes les langues : la reconnaissance n'écoute que le français. |
 | 23/12 | Site vitrine dans un conteneur Docker, déployé avec Portainer. |
 | 23/12 | Projet gratuit : pas de version payante, pas de publicité (la licence du SDK l'interdit, #9). |
 | 23/12 | Les fonctions hors licence du SDK (macro Star Map, réinitialisation de la vue, anti-AFK) sont signalées clairement ; leur sort est à trancher avant de contacter CIG (#10). |
@@ -55,7 +56,7 @@ Dernière mise à jour : 24/12/2026.
 - [ ] Fenêtre du PC traduite : vue dans un navigateur, pas sous Windows.
 
 **À faire ou à décider**
-- [ ] Traduction automatique : le secret GitHub `ANTHROPIC_API_KEY` (API payante) n'est pas renseigné. Sans lui, le build liste les textes manquants sans les traduire : 192 textes sur 1 898 restent en français dans chacune des 4 langues (build du 24/12, v0.2.70).
+- [ ] Traduction automatique : le secret GitHub `ANTHROPIC_API_KEY` (API payante) n'est pas renseigné. Sans lui, le build liste les textes manquants sans les traduire : il faut demander à Claude de les écrire. À jour au 24/12 (0 manquant).
 - [ ] Discord : le plan (`docs/discord-guilde.md`) et le prompt de création (`docs/prompt-discord.md`) sont sur la branche `claude/funny-allen-3i4apq`, pas sur `PROD`. Il manque la date de la première sortie.
 - [ ] Énergie complète comme GameGlass (toutes les colonnes, vrai nombre de crans par vaisseau) : attendait le fichier `.xml` de GameGlass et une capture de l'écran d'énergie du F7. À comparer d'abord avec ce qu'Alexis a fait depuis.
 - [ ] Site vitrine : proxy qui le publie, question restée sans réponse.

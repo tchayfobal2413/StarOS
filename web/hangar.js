@@ -332,13 +332,13 @@ function MissionLine({ m }) {
     : m.chance < 1 ? `${Math.round(m.chance * 100)} % de chance d'en recevoir un, parmi ${m.among}` : `Une liste de ${m.among} blueprints, dont celui-ci`;
   return html`
     <li>
-      <b>${m.title ? html`<span translate="no">${m.title}</span>` : 'Mission au titre variable'}</b>
-      <small>${[m.giver && html`<span translate="no">${m.giver}</span>`, kind, m.illegal && html`<em>Illégal</em>`, m.once && 'Une seule fois'].filter(Boolean).map((x, i) => html`${i > 0 && ' · '}<span>${x}</span>`)}</small>
+      <b>${m.title ? html`<span translate=${false}>${m.title}</span>` : 'Mission au titre variable'}</b>
+      <small>${[m.giver && html`<span translate=${false}>${m.giver}</span>`, kind, m.illegal && html`<em>Illégal</em>`, m.once && 'Une seule fois'].filter(Boolean).map((x, i) => html`${i > 0 && ' · '}<span>${x}</span>`)}</small>
       <dl>
-        <dt>Où</dt><dd>${m.systems.length ? html`<span translate="no">${m.systems.join(', ')}</span>` : wikelo ? 'Dans un Wikelo Emporium (Stanton)' : 'Système non précisé'}</dd>
-        <dt>Réputation</dt><dd>${m.points > 0 ? html`<span translate="no">${m.rank}</span> (${m.points.toLocaleString(LOCALE)})` : m.rank ? 'Aucune demandée' : 'Non précisée'}</dd>
-        ${m.before?.map((titles) => html`<dt>Avant</dt><dd translate="no">${titles.slice(0, 3).join(' / ')}</dd>`)}
-        ${m.bring?.length > 0 && html`<dt>À apporter</dt><dd translate="no">${m.bring.map((n) => `${n.name} ${amount(n)}`.trim()).join(', ')}</dd>`}
+        <dt>Où</dt><dd>${m.systems.length ? html`<span translate=${false}>${m.systems.join(', ')}</span>` : wikelo ? 'Dans un Wikelo Emporium (Stanton)' : 'Système non précisé'}</dd>
+        <dt>Réputation</dt><dd>${m.points > 0 ? html`<span translate=${false}>${m.rank}</span> (${m.points.toLocaleString(LOCALE)})` : m.rank ? 'Aucune demandée' : 'Non précisée'}</dd>
+        ${m.before?.map((titles) => html`<dt>Avant</dt><dd translate=${false}>${titles.slice(0, 3).join(' / ')}</dd>`)}
+        ${m.bring?.length > 0 && html`<dt>À apporter</dt><dd translate=${false}>${m.bring.map((n) => `${n.name} ${amount(n)}`.trim()).join(', ')}</dd>`}
         ${odds && html`<dt>Récompense</dt><dd>${odds}</dd>`}
       </dl>
     </li>`;

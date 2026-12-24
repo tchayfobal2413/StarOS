@@ -1,6 +1,7 @@
 // WebSocket link to the bridge, with automatic reconnection, and the app state it feeds.
 
 import { explain } from './actions.js';
+import { tr } from './i18n.js';
 
 const CODE_KEY = 'staros.accessCode';
 
@@ -22,7 +23,7 @@ export function saveAccessCode(code) {
 
 /** What a phrase said to the PC gave: « Sortir le train », « Route vers Everus Harbor envoyée »… */
 export const heardResult = ({ label, message }) =>
-  (label && message.startsWith(label) ? message : [label, message].filter(Boolean).join(' : '));
+  (label && message.startsWith(label) ? tr(message) : [label, message].filter(Boolean).map(tr).join(' : '));
 
 /**
  * State shared with the UI:
@@ -149,7 +150,7 @@ export class Connection {
         const was = this.state.voice, heard = message.data.heard;
         this.set({ voice: message.data });
         if (was && heard && (heard.n !== was.heard?.n || heard.outcome !== was.heard.outcome)) {
-          const text = heard.outcome === 'unsure' ? `« ${heard.text} » : ${heard.message}` : heardResult(heard);
+          const text = heard.outcome === 'unsure' ? `« ${heard.text} » : ${tr(heard.message)}` : heardResult(heard);
           this.showFeedback(text, heard.outcome === 'failed' || heard.outcome === 'unsure');
         }
         break;

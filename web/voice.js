@@ -14,6 +14,10 @@ const html = htm.bind(h);
 
 const TRIGGERS = [['word', "Mot d'appel"], ['key', 'Touche à maintenir']];
 const STRICTNESS = [['loose', 'Souple'], ['normal', 'Normale'], ['strict', 'Stricte']];
+// Said to the PC, which only recognises French: shown as they are in every language (translate=${false}:
+// Preact sets the property, and the text "no" would turn it on).
+const EXAMPLE = 'lance la navigation vers Everus'; // i18n: off
+const OTHER_WAYS = '« navigation vers », « trace la route vers », « cap sur », « direction », « emmène-moi à »…'; // i18n: off
 const TONES = { ok: 'green-text', failed: 'orange', unsure: 'orange' };
 
 /** How the listening stands: text and colour. */
@@ -43,10 +47,10 @@ export function VoiceSettings({ connection, state: { voice } }) {
         ${s.enabled && voice.error && html`<p class="warning small">${voice.error}</p>`}
         ${heard && html`
           <div class="row setting">
-            <span>« ${heard.text} »<small>${heardResult(heard)}</small></span>
+            <span><span translate=${false}>« ${heard.text} »</span><small>${heardResult(heard)}</small></span>
             <b class=${TONES[heard.outcome] ?? ''}>${heard.confidence} %</b>
           </div>`}
-        ${voice.state === 'demo' && s.enabled && html`<${Simulator} connection=${connection} example=${`${before}lance la navigation vers Everus`} />`}
+        ${voice.state === 'demo' && s.enabled && html`<${Simulator} connection=${connection} example=${before + EXAMPLE} />`}
       <//>
       <${Card} title="Déclenchement" note="Pour qu'une discussion sur Discord ne lance rien.">
         <div class="segmented">
@@ -64,8 +68,8 @@ export function VoiceSettings({ connection, state: { voice } }) {
         <${Switch} label="Le PC répond à voix haute" on=${s.speak} onChange=${(speak) => save({ speak })} />
       <//>
       <${Card} wide title="Naviguer" note="N'importe quelle ville, station, planète ou lune de la Star Map, par son nom complet ou court. Vers un autre système, StarOS trace d'abord la route du portail.">
-        <p class="voice-say">« ${before}lance la navigation vers Everus »</p>
-        <p class="muted small">Marche aussi avec « navigation vers », « trace la route vers », « cap sur », « direction », « emmène-moi à »…</p>
+        <p class="voice-say" translate=${false}>« ${before}${EXAMPLE} »</p>
+        <p class="muted small">Marche aussi avec <span translate=${false}>${OTHER_WAYS}</span></p>
       <//>
       <${Card} wide title="Ce que tu peux dire" note="Une phrase = une action, la même que la tuile. Touche une ligne pour choisir tes propres phrases.">
         ${groups.map((group) => html`
@@ -74,7 +78,9 @@ export function VoiceSettings({ connection, state: { voice } }) {
             ${voice.commands.filter((c) => c.group === group).map((c) => html`
               <li key=${c.id}>
                 <button class="sc-row" onClick=${() => setEditing(c)}>
-                  <span>${c.label}<small>${c.phrases.length ? c.phrases.map((p) => `« ${p} »`).join(' · ') : 'Désactivée'}</small></span>
+                  <span>${c.label}${c.phrases.length
+                    ? html`<small translate=${false}>${c.phrases.map((p) => `« ${p} »`).join(' · ')}</small>`
+                    : html`<small>Désactivée</small>`}</span>
                   ${c.custom && html`<b>Perso</b>`}
                 </button>
               </li>`)}

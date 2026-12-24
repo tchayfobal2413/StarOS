@@ -208,7 +208,7 @@ function LanguageSettings() {
   return html`
     <div class="set-grid">
       <${Card} title="Langue de l'application">
-        <div class="segmented lang-pick" translate="no">
+        <div class="segmented lang-pick" translate=${false}>
           ${LANGS.map(([code, name]) => html`
             <button class="mode ${code === lang ? 'on' : ''}" lang=${code} onClick=${() => code !== lang && setLang(code)}>${name}</button>`)}
         </div>
