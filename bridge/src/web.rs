@@ -139,6 +139,7 @@ pub fn router(
         .route("/catalog.json", get(catalog_file))
         .route("/mining.json", get(mining_file))
         .route("/blueprints.json", get(blueprints_file))
+        .route("/blueprint-how/{id}", get(blueprint_how))
         .route("/models/index.json", get(model_list))
         .route("/models/{file}", get(model_file))
         .route("/local/show", post(show))
@@ -228,6 +229,11 @@ async fn mining_file(State(state): State<AppState>) -> Response {
 async fn blueprints_file(State(state): State<AppState>) -> Response {
     let json = state.blueprints.json();
     ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-cache")], json.to_string()).into_response()
+}
+
+/// The missions that give a blueprint of the list (community wiki), public too.
+async fn blueprint_how(State(state): State<AppState>, axum::extract::Path(id): axum::extract::Path<String>) -> Response {
+    axum::Json(state.blueprints.how(&id).await).into_response()
 }
 
 async fn static_file(uri: Uri) -> Response {

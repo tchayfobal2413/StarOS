@@ -1508,6 +1508,23 @@ main.floating .hx-place { max-width: calc(100% - var(--panel) - 150px); }
 .bp-needs { flex-basis: 100%; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--muted); }
 .bp-needs span { padding: 4px 10px; background: rgba(0, 0, 0, 0.3); }
 .bp-needs b { color: var(--text); font-weight: 600; }
+.bp-title { flex-basis: 100%; margin: 4px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.bp-how { flex-basis: 100%; margin-bottom: 12px; }
+.bp-how ul { margin: 0 0 8px; padding: 0; list-style: none; display: grid; gap: 8px; }
+.bp-how li { padding: 10px 12px; background: rgba(0, 0, 0, 0.3); }
+.bp-how li > b { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.bp-how li > small { font-size: 12px; color: var(--muted); }
+.bp-how em { font-style: normal; color: var(--orange, #ff9d4d); }
+.bp-how dl { margin: 8px 0 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 13px; }
+.bp-how dt { color: var(--muted); }
+.bp-how dd { margin: 0; overflow-wrap: anywhere; }
+.bp-how p { margin: 8px 0 0; }
+.bp-help { padding: 0 16px; border: 1px solid var(--line); }
+.bp-help summary { min-height: 48px; display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; list-style: none; }
+.bp-help summary::-webkit-details-marker { display: none; }
+.bp-help p { margin: 0 0 14px; }
+.bp-help summary svg { width: 18px; height: 18px; color: var(--accent); }
+.bp-help ol { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; line-height: 1.45; }
 @media (max-width: 760px) { .bp-list { grid-template-columns: minmax(0, 1fr); } }
 
 /* The Hathor guide (hathor-wiki.js) */

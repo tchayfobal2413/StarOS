@@ -39,7 +39,7 @@ export function kindOf({ kind, name }) {
 /**
  * The rows to show: every blueprint of the list (those making the same thing in one row), then those
  * received that the list doesn't have. `names`: { name in the game: when, 0 if unknown }.
- * A row: { name, label, group, seconds, needs, given, owned, at, names: [names in the game] }.
+ * A row: { id in the list, missions (how many give it, null if unknown), name, label, group, seconds, needs, given, owned, at, names: [names in the game] }.
  */
 export function merge(list, names) {
   const rows = new Map(), byWords = new Map();
@@ -47,9 +47,13 @@ export function merge(list, names) {
     const key = compact(entry.name);
     if (!key) continue;
     const known = rows.get(key);
-    if (known) { known.given ||= entry.default; continue; }
+    if (known) {
+      known.given ||= entry.default;
+      if ((entry.missions ?? 0) > (known.missions ?? 0)) { known.missions = entry.missions; known.id = entry.id; }
+      continue;
+    }
     const { label, group } = kindOf(entry);
-    const row = { key, name: entry.name, label, group, seconds: entry.seconds, needs: entry.needs ?? [], given: !!entry.default, listed: true, owned: false, at: 0, names: [] };
+    const row = { key, id: entry.id, missions: entry.missions ?? null, name: entry.name, label, group, seconds: entry.seconds, needs: entry.needs ?? [], given: !!entry.default, listed: true, owned: false, at: 0, names: [] };
     rows.set(key, row);
     const w = words(entry.name);
     byWords.set(w, byWords.has(w) ? null : row); // two things with the same words: neither is sure
@@ -59,7 +63,7 @@ export function merge(list, names) {
     let row = rows.get(key) ?? byWords.get(words(name));
     if (!row) {
       const { label, group } = kindOf({ name });
-      row = { key, name, label, group, seconds: null, needs: [], given: false, listed: false, owned: false, at: 0, names: [] };
+      row = { key, id: null, missions: null, name, label, group, seconds: null, needs: [], given: false, listed: false, owned: false, at: 0, names: [] };
       rows.set(key, row);
     }
     row.owned = true;

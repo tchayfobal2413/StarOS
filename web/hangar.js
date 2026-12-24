@@ -202,10 +202,11 @@ function useList(status) {
   return list;
 }
 
-const SHOW = [['all', 'Tous'], ['owned', 'Possédés'], ['missing', 'Manquants']];
+const SHOW = [['all', 'Tous'], ['owned', 'Possédés'], ['missing', 'Manquants'], ['findable', 'À débloquer']];
 const STEP = 80;
 const duration = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`);
 const amount = (n) => (n.scu != null ? `${n.scu.toLocaleString(LOCALE)} SCU` : n.count != null ? `× ${n.count}` : '');
+const SHOWN = { all: () => true, owned: (r) => r.owned, missing: (r) => !r.owned, findable: (r) => !r.owned && r.missions > 0 };
 let kept = { show: 'all', group: 'all' };
 
 function Blueprints({ connection, data }) {
@@ -222,7 +223,7 @@ function Blueprints({ connection, data }) {
   const filter = (patch) => { kept = { show, group, ...patch }; setFilter(kept); setLimit(STEP); };
   const inGroup = group === 'all' ? rows : rows.filter((r) => r.group === group);
   const owned = inGroup.filter((r) => r.owned).length;
-  const found = search(show === 'all' ? inGroup : inGroup.filter((r) => r.owned === (show === 'owned')), query);
+  const found = search(inGroup.filter(SHOWN[show]), query);
   const full = data.list.count > 0;
   const groups = GROUPS.filter(([id]) => id === 'all' || rows.some((r) => r.group === id));
   const mark = (row) => connection.request('blueprintMark',
@@ -246,15 +247,18 @@ function Blueprints({ connection, data }) {
       <div class="bp-row">${groups.map(([id, label]) => html`<button key=${id} class="mode ${group === id ? 'on' : ''}" aria-pressed=${group === id} onClick=${() => filter({ group: id })}>${label}</button>`)}</div>
       ${channels.length > 1 && html`<div class="bp-row">${channels.map((c) => html`<button key=${c} class="mode ${c === current ? 'on' : ''}" onClick=${() => setChannel(c)}>${c}</button>`)}</div>`}
     </div>
+    <${HowTo} />
     <div class="bp-list">
       ${found.slice(0, limit).map((r) => html`
         <div class="bp-item ${r.owned ? 'owned' : ''}" key=${r.key}>
-          <button class="bp-main" aria-expanded=${open === r.key} disabled=${!r.needs.length} onClick=${() => setOpen(open === r.key ? null : r.key)}>
+          <button class="bp-main" aria-expanded=${open === r.key} disabled=${!r.needs.length && (r.owned || !r.listed)} onClick=${() => setOpen(open === r.key ? null : r.key)}>
             <b>${r.name}</b>
-            <small>${[r.label, r.seconds ? duration(r.seconds) : null, r.given ? 'fourni à tous' : r.at ? `reçu ${ago(r.at / 1000)}` : r.owned ? 'coché par toi' : null, full && !r.listed && 'hors liste'].filter(Boolean).join(' · ')}</small>
+            <small>${[r.label, r.seconds ? duration(r.seconds) : null, r.given ? 'fourni à tous' : r.at ? `reçu ${ago(r.at / 1000)}` : r.owned ? 'coché par toi' : null, full && !r.listed && 'hors liste',
+              !r.owned && r.missions != null && (r.missions > 1 ? `${r.missions} missions` : r.missions ? '1 mission' : 'aucune mission connue')].filter(Boolean).join(' · ')}</small>
           </button>
           <button class="bp-check" role="checkbox" aria-checked=${r.owned} aria-label=${`Je possède ${r.name}`} disabled=${r.given} onClick=${() => mark(r)}><i></i></button>
-          ${open === r.key && html`<p class="bp-needs">${r.needs.map((n) => html`<span key=${n.name}>${n.name} <b>${amount(n)}</b></span>`)}</p>`}
+          ${open === r.key && !r.owned && r.listed && html`<${How} row=${r} revision=${data.list.revision} />`}
+          ${open === r.key && r.needs.length > 0 && html`<h4 class="bp-title">Pour le fabriquer</h4><p class="bp-needs">${r.needs.map((n) => html`<span key=${n.name}>${n.name} <b>${amount(n)}</b></span>`)}</p>`}
         </div>`)}
       ${!found.length && html`<p class="muted">${rows.length ? 'Aucun blueprint ne correspond.' : data.scanned ? 'Aucun blueprint trouvé dans les journaux du jeu.' : 'Lecture des journaux du jeu…'}</p>`}
     </div>
@@ -264,4 +268,78 @@ function Blueprints({ connection, data }) {
       <button class="mode" disabled=${data.list.loading} onClick=${() => connection.request('blueprintList', {})}>Actualiser la liste</button>
       <small class="muted">${full ? `Liste : Star Citizen Wiki, ${ago(data.list.updatedAt)}` : data.list.error ?? ''}</small>
     </div>`;
+}
+
+// MARK: - How to get one
+
+/** What is true of every blueprint. Alpha 4.7 release notes, and the wiki for the rest. */
+function HowTo() {
+  return html`
+    <details class="bp-help">
+      <summary><${Icon} name="search" />Comment obtenir un blueprint ?</summary>
+      <ol>
+        <li>Touche un blueprint que tu n'as pas : StarOS affiche les missions qui le donnent, la réputation demandée et les autres conditions.</li>
+        <li>Accepte la mission dans le gestionnaire de contrats du mobiGlas et termine-la. Celles de Wikelo se prennent sur place, dans un Wikelo Emporium.</li>
+        <li>Chaque mission a sa propre liste de blueprints. D'après les guides de joueurs, une réussite en donne un seul, au hasard : il faut souvent refaire la mission.</li>
+        <li>Une fois reçu, il est lié à ton compte, même après une mort. StarOS le coche tout seul quand le jeu l'annonce.</li>
+      </ol>
+      <p class="muted small">Le filtre « À débloquer » ne garde que ceux qu'une mission donne dans la version actuelle du jeu.</p>
+    </details>`;
+}
+
+const KINDS = {
+  Mercenary: 'Mercenaire', Assassination: 'Combat', 'Bounty Hunter': 'Chasse à la prime', Security: 'Sécurité', Hauling: 'Transport', 'Hauling - Interstellar': 'Transport interstellaire',
+  Mining: 'Minage', 'Ship Mining': 'Minage en vaisseau', 'Hand Mining': 'Minage à la main', Salvage: 'Récupération', Recovery: 'Récupération', Refueling: 'Ravitaillement',
+  Investigation: 'Enquête', Collection: 'Collecte', Delivery: 'Livraison',
+};
+const FIRST = 4;
+
+/** The missions that give a blueprint the player doesn't have. */
+function How({ row, revision }) {
+  const [missions, setMissions] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    let gone = false;
+    setFailed(false);
+    fetch(`/blueprint-how/${encodeURIComponent(row.id)}`, { cache: 'no-store' })
+      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then((list) => { if (!gone) setMissions(list); })
+      .catch((error) => { console.error('blueprint', error); if (!gone) setFailed(true); });
+    return () => { gone = true; };
+  }, [row.id, revision]);
+  const now = missions?.filter((m) => m.active) ?? [];
+  const retired = (missions?.length ?? 0) - now.length;
+  return html`
+    <section class="bp-how">
+      <h4 class="bp-title">Comment l'obtenir</h4>
+      ${failed ? html`<p class="muted small">Le PC ne répond pas : referme et rouvre ce blueprint.</p>`
+        : !missions ? html`<p class="muted small">Recherche des missions…</p>`
+        : row.missions == null ? html`<p class="muted small">Les missions n'ont pas encore été téléchargées : touche « Actualiser la liste » en bas de la page.</p>`
+        : !now.length ? html`<p class="muted small">${retired ? 'Les missions qui le donnaient ne sont pas proposées dans la version actuelle du jeu.' : 'Aucune mission connue ne le donne. Il est peut-être obtenu autrement (événement, butin, achat) ou pas encore disponible : le wiki ne le dit pas.'}</p>`
+        : html`
+          <ul>${(all ? now : now.slice(0, FIRST)).map((m) => html`<${MissionLine} key=${m.id} m=${m} />`)}</ul>
+          ${now.length > FIRST && !all && html`<button class="mode" onClick=${() => setAll(true)}>${`Voir les ${now.length} missions`}</button>`}
+          <p class="muted small">Source : Star Citizen Wiki, données de la communauté.</p>`}
+    </section>`;
+}
+
+function MissionLine({ m }) {
+  const wikelo = m.giver?.startsWith('Wikelo');
+  const kind = m.kind?.startsWith('Wikelo') ? 'Échange' : KINDS[m.kind] ?? m.kind;
+  const odds = !m.detailed || !m.among ? null
+    : m.among === 1 ? (m.chance < 1 ? `${Math.round(m.chance * 100)} % de chance` : 'Ce blueprint')
+    : m.chance < 1 ? `${Math.round(m.chance * 100)} % de chance d'en recevoir un, parmi ${m.among}` : `Une liste de ${m.among} blueprints, dont celui-ci`;
+  return html`
+    <li>
+      <b>${m.title ? html`<span translate="no">${m.title}</span>` : 'Mission au titre variable'}</b>
+      <small>${[m.giver && html`<span translate="no">${m.giver}</span>`, kind, m.illegal && html`<em>Illégal</em>`, m.once && 'Une seule fois'].filter(Boolean).map((x, i) => html`${i > 0 && ' · '}<span>${x}</span>`)}</small>
+      <dl>
+        <dt>Où</dt><dd>${m.systems.length ? html`<span translate="no">${m.systems.join(', ')}</span>` : wikelo ? 'Dans un Wikelo Emporium (Stanton)' : 'Système non précisé'}</dd>
+        <dt>Réputation</dt><dd>${m.points > 0 ? html`<span translate="no">${m.rank}</span> (${m.points.toLocaleString(LOCALE)})` : m.rank ? 'Aucune demandée' : 'Non précisée'}</dd>
+        ${m.before?.map((titles) => html`<dt>Avant</dt><dd translate="no">${titles.slice(0, 3).join(' / ')}</dd>`)}
+        ${m.bring?.length > 0 && html`<dt>À apporter</dt><dd translate="no">${m.bring.map((n) => `${n.name} ${amount(n)}`.trim()).join(', ')}</dd>`}
+        ${odds && html`<dt>Récompense</dt><dd>${odds}</dd>`}
+      </dl>
+    </li>`;
 }

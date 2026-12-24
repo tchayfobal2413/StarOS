@@ -4,7 +4,9 @@
 //! (`Game.log`, and the older ones it keeps in `logbackups`), read-only: no game asset and no game
 //! memory. A blueprint received before the oldest log kept is not found: the player can tick it.
 //! The full list comes from the community's Star Citizen Wiki API and is cached on the PC; without
-//! it, the blueprints received are still listed. Nothing about the player is sent.
+//! it, the blueprints received are still listed. The same API says which missions give each one: the
+//! missions are cached with the list, and their details asked for when the player looks at a blueprint.
+//! Nothing about the player is sent.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
@@ -13,6 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use futures_util::{stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::watch;
@@ -23,10 +26,13 @@ use crate::hub::TriggerReply;
 pub const BLUEPRINTS_FILE: &str = "staros-blueprints.json";
 pub const LIST_FILE: &str = "staros-blueprints-list.json";
 const API: &str = "https://api.star-citizen.wiki/api/blueprints";
+const MISSIONS: &str = "https://api.star-citizen.wiki/api/missions";
 const PAGE: usize = 200;
 const MAX_PAGES: usize = 60;
 /// How often the running game's log is read further.
 const EVERY: Duration = Duration::from_secs(5);
+/// How many missions of a blueprint are looked at in detail.
+const DETAILED: usize = 12;
 /// The list changes with the game's versions only.
 const LIST_AGE: u64 = 3 * 24 * 3600;
 
@@ -153,6 +159,8 @@ pub struct Entry {
     #[serde(rename = "default")]
     pub given: bool,
     pub needs: Vec<Need>,
+    /// How many missions give it, of those in the game now (none: the list was saved before StarOS knew).
+    pub missions: Option<usize>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -168,6 +176,126 @@ pub struct Need {
 struct List {
     updated_at: u64,
     entries: Vec<Entry>,
+    /// The missions that give blueprints.
+    missions: Vec<Mission>,
+}
+
+/// A mission that gives blueprints.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Mission {
+    pub id: String,
+    /// Without what the game fills in ("[TargetName]"): "…" instead.
+    pub title: String,
+    pub giver: Option<String>,
+    pub illegal: bool,
+    /// Can be offered in this version of the game.
+    pub active: bool,
+    pub once: bool,
+    pub systems: Vec<String>,
+    /// Reputation asked by the giver: the rank's name and its points.
+    pub rank: Option<String>,
+    pub points: f64,
+    /// "Mercenary", "Hauling"…
+    pub kind: Option<String>,
+    /// Ids of the blueprints it can give.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gives: Vec<String>,
+}
+
+/// What only the page of a mission says.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct Details {
+    /// The pools of blueprints: (chance from 0 to 1, ids).
+    #[serde(skip)]
+    pools: Vec<(f64, Vec<String>)>,
+    kind: Option<String>,
+    #[serde(skip)]
+    standing: Option<(String, f64)>,
+    /// Missions to do first: one of each group.
+    before: Vec<Vec<String>>,
+    bring: Vec<Need>,
+}
+
+fn text(value: &Value) -> Option<String> {
+    value.as_str().map(str::trim).filter(|s| !s.is_empty() && !s.contains("PLACEHOLDER") && !s.contains("UNINITIALIZED")).map(str::to_owned)
+}
+
+/// A mission's title, without the parts the game fills in; empty when nothing else is left.
+fn title(value: &Value) -> String {
+    let raw = text(value).unwrap_or_default();
+    let (mut out, mut rest) = (String::new(), raw.as_str());
+    while let Some(from) = rest.find('[') {
+        let Some(to) = rest[from..].find(']') else { break };
+        out.push_str(&rest[..from]);
+        out.push('…');
+        rest = &rest[from + to + 1..];
+    }
+    out.push_str(rest);
+    if out.chars().any(char::is_alphanumeric) { out } else { String::new() }
+}
+
+fn standing(value: &Value) -> Option<(String, f64)> {
+    Some((text(&value["name"])?, value["min_reputation"].as_f64().unwrap_or(0.0)))
+}
+
+/// The id at the end of a link of the API.
+fn link_id(value: &Value) -> Option<String> {
+    value.as_str()?.rsplit('/').next().filter(|s| !s.is_empty()).map(str::to_owned)
+}
+
+fn items(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+
+/// One mission of the API's list, if it gives blueprints.
+fn mission(value: &Value) -> Option<Mission> {
+    let gives: Vec<String> = items(&value["blueprints"]).filter_map(|b| link_id(&b["link"])).collect();
+    if gives.is_empty() {
+        return None;
+    }
+    let flag = |k: &str| value[k].as_bool().unwrap_or(false);
+    let (rank, points) = standing(&value["min_standing"]).map_or((None, 0.0), |(n, p)| (Some(n), p));
+    Some(Mission {
+        id: text(&value["uuid"])?,
+        title: title(&value["title"]),
+        giver: text(&value["faction"]["name"]).or_else(|| text(&value["mission_giver"])),
+        illegal: flag("illegal"),
+        active: value["released"].as_bool().unwrap_or(true) && !flag("not_for_release"),
+        once: flag("once_only"),
+        systems: items(&value["star_systems"]).filter_map(text).collect(),
+        rank, points,
+        kind: text(&value["reward_scope"]).filter(|k| k != "Other"),
+        gives,
+    })
+}
+
+fn details(value: &Value) -> Details {
+    Details {
+        pools: items(&value["blueprints"]).map(|p| {
+            (p["drop_chance"].as_f64().unwrap_or(1.0), items(&p["items"]).filter_map(|i| link_id(&i["blueprint_link"])).collect())
+        }).collect(),
+        kind: text(&value["mission_type"]),
+        standing: standing(&value["reputation_prerequisite"]["min_standing"]),
+        before: items(&value["prerequisite_groups"]).map(|g| {
+            let mut titles: Vec<String> = items(&g["missions"]).map(|m| title(&m["title"])).filter(|t| !t.is_empty()).collect();
+            titles.sort();
+            titles.dedup();
+            titles
+        }).filter(|g| !g.is_empty()).collect(),
+        bring: items(&value["hauling_orders"]).filter_map(|o| {
+            let amount = |a: &str, b: &str| o[a].as_f64().or(o[b].as_f64()).filter(|n| *n > 0.0);
+            Some(Need { name: text(&o["name"])?, scu: amount("min_scu", "max_scu"), count: amount("min_amount", "max_amount") })
+        }).collect(),
+    }
+}
+
+/// The missions that give a blueprint: those in the game first, then the least reputation asked.
+fn missions_for<'a>(missions: &'a [Mission], id: &str) -> Vec<&'a Mission> {
+    let mut found: Vec<&Mission> = missions.iter().filter(|m| m.gives.iter().any(|g| g == id)).collect();
+    found.sort_by(|a, b| b.active.cmp(&a.active).then(a.points.total_cmp(&b.points)).then_with(|| a.title.cmp(&b.title)));
+    found
 }
 
 /// One blueprint of the API, whatever is missing from it.
@@ -191,26 +319,32 @@ fn entry(value: &Value) -> Option<Entry> {
         seconds: value["craft_time_seconds"].as_f64(),
         given: value["is_available_by_default"].as_bool().unwrap_or(false),
         needs: needs.collect(),
+        missions: None,
     })
 }
 
-async fn download() -> Result<List, String> {
-    let client = reqwest::Client::builder()
+fn client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
         .user_agent(concat!("StarOS-bridge/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(30))
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())
+}
+
+async fn get(client: &reqwest::Client, url: String) -> Result<Value, String> {
+    let response = client.get(url).header("Accept", "application/json").send().await.map_err(|e| e.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+    response.json().await.map_err(|e| e.to_string())
+}
+
+async fn download() -> Result<List, String> {
+    let client = client()?;
     let mut entries: Vec<Entry> = Vec::new();
     let mut seen = BTreeSet::new();
     for page in 1..=MAX_PAGES {
-        let response = client
-            .get(format!("{API}?page%5Bsize%5D={PAGE}&page%5Bnumber%5D={page}"))
-            .header("Accept", "application/json")
-            .send().await.map_err(|e| e.to_string())?;
-        if !response.status().is_success() {
-            return Err(format!("HTTP {}", response.status()));
-        }
-        let body: Value = response.json().await.map_err(|e| e.to_string())?;
+        let body = get(&client, format!("{API}?page%5Bsize%5D={PAGE}&page%5Bnumber%5D={page}")).await?;
         let data = body["data"].as_array().or(body.as_array()).ok_or("réponse inattendue")?;
         let before = seen.len();
         entries.extend(data.iter().filter_map(entry).filter(|e| seen.insert(e.id.clone())));
@@ -224,7 +358,42 @@ async fn download() -> Result<List, String> {
         return Err("liste vide".into());
     }
     entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-    Ok(List { updated_at: now_ms() / 1000, entries })
+    Ok(List { updated_at: now_ms() / 1000, entries, missions: Vec::new() })
+}
+
+async fn download_missions() -> Result<Vec<Mission>, String> {
+    let client = client()?;
+    let mut missions = Vec::new();
+    for page in 1..=MAX_PAGES {
+        let body = get(&client, format!("{MISSIONS}?page%5Bsize%5D={PAGE}&page%5Bnumber%5D={page}")).await?;
+        let data = body["data"].as_array().ok_or("réponse inattendue")?;
+        missions.extend(data.iter().filter_map(mission));
+        if data.is_empty() || page as u64 >= body["meta"]["last_page"].as_u64().unwrap_or(0) {
+            break;
+        }
+    }
+    if missions.is_empty() { Err("aucune mission".into()) } else { Ok(missions) }
+}
+
+/// A mission as shown for one blueprint.
+fn how(mut mission: Mission, id: &str, details: Option<&Details>) -> Value {
+    mission.gives.clear();
+    if let Some((name, points)) = details.and_then(|d| d.standing.clone()) {
+        (mission.rank, mission.points) = (Some(name), points);
+    }
+    let mut value = serde_json::to_value(&mission).unwrap_or_default();
+    if let Some(d) = details {
+        // The best pool that holds it.
+        let pool = d.pools.iter().filter(|(_, ids)| ids.iter().any(|i| i == id)).max_by(|a, b| (a.0 / a.1.len() as f64).total_cmp(&(b.0 / b.1.len() as f64)));
+        value["detailed"] = true.into();
+        value["chance"] = pool.map(|p| p.0).into();
+        value["among"] = pool.map(|p| p.1.len()).into();
+        // Several contracts share a title: one that only asks for "itself" says nothing.
+        value["before"] = d.before.iter().filter(|g| !g.contains(&mission.title)).map(|g| serde_json::json!(g)).collect();
+        value["bring"] = serde_json::json!(d.bring);
+        if d.kind.is_some() { value["kind"] = serde_json::json!(d.kind); }
+    }
+    value
 }
 
 fn now_ms() -> u64 {
@@ -252,6 +421,8 @@ pub struct Store {
     saved: Mutex<Saved>,
     live: Mutex<Live>,
     list: RwLock<List>,
+    /// Missions already looked at, by id.
+    details: Mutex<BTreeMap<String, Details>>,
     json: RwLock<Arc<str>>,
     revision: AtomicU64,
     refreshing: AtomicBool,
@@ -279,6 +450,7 @@ impl Store {
             saved: Mutex::new(saved),
             live: Mutex::default(),
             list: RwLock::default(),
+            details: Mutex::default(),
             json: RwLock::new(Arc::from("[]")),
             revision: AtomicU64::new(now_ms()),
             refreshing: AtomicBool::new(false),
@@ -298,10 +470,49 @@ impl Store {
         self.json.read().unwrap().clone()
     }
 
-    fn set_list(&self, list: List) {
+    fn set_list(&self, mut list: List) {
+        if !list.missions.is_empty() {
+            let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+            for id in list.missions.iter().filter(|m| m.active).flat_map(|m| &m.gives) {
+                *counts.entry(id).or_default() += 1;
+            }
+            for entry in &mut list.entries {
+                entry.missions = Some(counts.get(entry.id.as_str()).copied().unwrap_or(0));
+            }
+        }
+        self.details.lock().unwrap().clear();
         *self.json.write().unwrap() = Arc::from(serde_json::to_string(&list.entries).unwrap_or_default());
         *self.list.write().unwrap() = list;
         self.revision.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// How to get a blueprint: the missions that give it, served at /blueprint-how/{id}. The first ones
+    /// come with what their own page says (`detailed`), when the wiki answers.
+    pub async fn how(&self, id: &str) -> Value {
+        let missions: Vec<Mission> = missions_for(&self.list.read().unwrap().missions, id).into_iter().cloned().collect();
+        let unknown: Vec<String> = {
+            let known = self.details.lock().unwrap();
+            missions.iter().take(DETAILED).map(|m| m.id.clone()).filter(|m| !known.contains_key(m)).collect()
+        };
+        if let (false, Ok(client)) = (unknown.is_empty(), client()) {
+            let found: Vec<_> = stream::iter(unknown).map(|mission| {
+                let client = client.clone();
+                async move { (get(&client, format!("{MISSIONS}/{mission}")).await, mission) }
+            }).buffer_unordered(4).collect().await;
+            let mut known = self.details.lock().unwrap();
+            for (answer, mission) in found {
+                match answer {
+                    Ok(body) => { known.insert(mission, details(&body["data"])); }
+                    Err(error) => tracing::warn!(%error, mission, "mission injoignable (Star Citizen Wiki)"),
+                }
+            }
+        }
+        let known = self.details.lock().unwrap();
+        let mut shown: Vec<Value> = missions.into_iter().map(|m| { let details = known.get(&m.id); how(m, id, details) }).collect();
+        // Their own page may ask for more reputation than the list says.
+        let rank = |v: &Value| (v["active"] != true, v["points"].as_f64().unwrap_or(0.0));
+        shown.sort_by(|a, b| { let (a, b) = (rank(a), rank(b)); a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)) });
+        Value::Array(shown)
     }
 
     fn publish(&self) {
@@ -398,7 +609,12 @@ impl Store {
         let store = self.clone();
         tokio::spawn(async move {
             loop {
-                if now_ms() / 1000 > store.list.read().unwrap().updated_at + LIST_AGE {
+                let old = {
+                    let list = store.list.read().unwrap();
+                    // A list saved before StarOS knew the missions is downloaded again.
+                    now_ms() / 1000 > list.updated_at + LIST_AGE || list.missions.is_empty()
+                };
+                if old {
                     store.refresh().await;
                 }
                 tokio::time::sleep(Duration::from_secs(3600)).await;
@@ -430,7 +646,11 @@ impl Store {
         }
         self.publish();
         let error = match download().await {
-            Ok(list) => {
+            Ok(mut list) => {
+                list.missions = download_missions().await.unwrap_or_else(|error| {
+                    tracing::warn!(%error, "missions des blueprints injoignables : les anciennes sont gardées");
+                    self.list.read().unwrap().missions.clone()
+                });
                 tracing::info!(blueprints = list.entries.len(), "liste des blueprints téléchargée (Star Citizen Wiki)");
                 if let Err(error) = std::fs::write(&self.list_path, serde_json::to_string(&list).unwrap_or_default()) {
                     tracing::warn!(%error, "impossible d'enregistrer {}", self.list_path.display());
@@ -507,8 +727,24 @@ impl Store {
         let entries = entries.iter().enumerate().map(|(i, (name, kind, given))| Entry {
             id: format!("demo-{i}"), name: (*name).into(), kind: (*kind).into(), seconds: Some(120.0 * (i + 1) as f64), given: *given,
             needs: vec![need("Fer", 0.04 * (i + 1) as f64), need("Titane", 0.02)],
+            missions: None,
         });
-        self.set_list(List { updated_at: now_ms() / 1000, entries: entries.collect() });
+        let mission = |id: &str, title: &str, rank: Option<(&str, f64)>, gives: &[usize]| Mission {
+            id: id.into(), title: title.into(), giver: Some("Essai Sécurité".into()), active: true, systems: vec!["Stanton".into(), "Pyro".into()],
+            rank: rank.map(|r| r.0.into()), points: rank.map_or(0.0, |r| r.1), kind: Some("Mercenary".into()),
+            gives: gives.iter().map(|i| format!("demo-{i}")).collect(), ..Mission::default()
+        };
+        let missions = vec![
+            mission("demo-m1", "Essai Defend …", Some(("Contractor", 2200.0)), &[1, 3, 4, 5]),
+            mission("demo-m2", "Essai Wikelo", None, &[7]),
+            Mission { active: false, ..mission("demo-m3", "Essai Retired", None, &[1, 8]) },
+        ];
+        self.set_list(List { updated_at: now_ms() / 1000, entries: entries.collect(), missions });
+        *self.details.lock().unwrap() = BTreeMap::from([
+            ("demo-m1".into(), Details { pools: vec![(0.75, [1, 3, 4, 5].map(|i| format!("demo-{i}")).into())], before: vec![vec!["Essai Intro".into()]], ..Details::default() }),
+            ("demo-m2".into(), Details { pools: vec![(1.0, vec!["demo-7".into()])], bring: vec![Need { name: "Essai Metal".into(), scu: None, count: Some(5.0) }], ..Details::default() }),
+            ("demo-m3".into(), Details::default()),
+        ]);
         let day = 86_400_000;
         let names = ["Essai Helmet Arctic", "Essai Fusil", "Essai \"Nuit\" Pistol", "Essai Objet hors liste"];
         self.saved.lock().unwrap().channels = BTreeMap::from([("LIVE".into(), Channel {
@@ -595,5 +831,29 @@ mod tests {
         assert_eq!(entry(&serde_json::json!({ "output": { "name": "Only" } })).unwrap().id, "Only");
         assert_eq!(entry(&serde_json::json!({ "key": "no name" })), None);
         assert_eq!(serde_json::to_value(&e).unwrap()["default"], true);
+    }
+
+    #[test]
+    fn says_which_missions_give_a_blueprint() {
+        let api = |id: &str, title: &str, points: f64, released: bool| serde_json::json!({ "uuid": id, "title": title, "faction": { "name": "Foxwell" },
+            "released": released, "star_systems": ["Nyx"], "min_standing": { "name": "Contractor", "min_reputation": points },
+            "reward_scope": "Other", "blueprints": [{ "name": "X", "uuid": "item", "link": "https://x/api/blueprints/b1" }] });
+        assert_eq!(mission(&serde_json::json!({ "uuid": "m", "title": "Nothing" })), None);
+        let missions: Vec<Mission> = [api("m1", "Defend [Location] from [TargetName|Last]", 2200.0, true), api("m2", "[Contractor|RecoverItemTitle]", 0.0, true), api("m3", "<= UNINITIALIZED =>", 0.0, false)]
+            .iter().filter_map(mission).collect();
+        assert_eq!(missions.iter().map(|m| m.title.as_str()).collect::<Vec<_>>(), ["Defend … from …", "", ""]);
+        assert_eq!(missions_for(&missions, "b1").iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["m2", "m1", "m3"]);
+        assert!(missions_for(&missions, "b2").is_empty());
+        let page = details(&serde_json::json!({ "mission_type": "Mercenary",
+            "reputation_prerequisite": { "min_standing": { "name": "Sr. Contractor", "min_reputation": 5800 } },
+            "blueprints": [{ "drop_chance": 1, "items": [{ "blueprint_link": "https://x/api/blueprints/b2" }] },
+                           { "drop_chance": 0.75, "items": [{ "blueprint_link": "https://x/api/blueprints/b1" }, { "blueprint_link": "https://x/api/blueprints/b2" }] }],
+            "prerequisite_groups": [{ "missions": [{ "title": "Intro" }, { "title": "Intro" }] }, { "missions": [] }],
+            "hauling_orders": [{ "name": "Vanduul Metal", "min_amount": 5, "max_amount": 5 }, { "name": null, "max_amount": 1 }] }));
+        let shown = how(missions[0].clone(), "b1", Some(&page));
+        assert_eq!((shown["chance"].as_f64(), shown["among"].as_u64(), shown["rank"].as_str()), (Some(0.75), Some(2), Some("Sr. Contractor")));
+        assert_eq!(shown["before"], serde_json::json!([["Intro"]]));
+        assert_eq!((shown["bring"].as_array().unwrap().len(), shown["bring"][0]["count"].as_f64()), (1, Some(5.0)));
+        assert_eq!(how(missions[0].clone(), "b1", None).get("detailed"), None, "the wiki didn't answer");
     }
 }
