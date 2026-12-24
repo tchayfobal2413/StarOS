@@ -42,7 +42,7 @@ On n'a qu'une seule première impression. Un joueur qui installe, galère et dé
 |---|---|---|---|
 | 1 | **Version stable en PROD**, testée sur au moins 2 PC différents (le tien + celui d'Alexis ou d'un ami) | Léo + Alexis | à faire |
 | 2 | **Site en ligne** : fusionner `site/` dans PROD, puis *Settings › Pages › Source : GitHub Actions* | Léo | prêt, à activer |
-| 3 | **Discord créé**, lien mis dans le site (`data-discord` dans `site/index.html` et `site/en/index.html`) | Alexis | #8 |
+| 3 | **Discord créé** (plan : [discord-guilde.md](discord-guilde.md)), lien mis dans le site (`data-discord` dans `site/index.html` et `site/en/index.html`) | Alexis | #8 |
 | 4 | **Vidéo de démo** de 60 à 90 s : iPad à côté de l'écran, en jeu (voir §6) | Léo | à faire |
 | 5 | **Décision sur les fonctions hors licence** (macros, anti-AFK) avant la sortie publique. Elles sont signalées sur le site, mais à décider si on les garde dans la version publique | Léo + Alexis | #10 |
 | 6 | **Adresse de contact du projet** (support + vie privée), exigée par la licence du SDK. Une adresse dédiée, pas une adresse perso | Léo | à faire |
