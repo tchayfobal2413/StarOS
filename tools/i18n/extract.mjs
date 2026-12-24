@@ -135,8 +135,9 @@ function bridgeTexts(dir, add) {
     for (const line of src.split('\n')) {
       // Logs stay in French: they are for the developers.
       if (/\b(tracing::)?(info|warn|debug|error|trace)!\(|eprintln!|println!|log::/.test(line)) continue;
-      for (const [, lit] of line.matchAll(/"((?:[^"\\]|\\.)*)"/g)) {
-        if (!RS_FR.test(lit) || !/[a-zA-Z]{3}/.test(lit)) continue;
+      // Texts passed to i18n::tr() are always taken, the others when they read as French.
+      for (const [all, lit] of line.matchAll(/(?:\btr\(\s*)?"((?:[^"\\]|\\.)*)"/g)) {
+        if (!all.startsWith('tr(') && (!RS_FR.test(lit) || !/[a-zA-Z]{3}/.test(lit))) continue;
         let n = 0;
         const s = lit.replace(/\\"/g, '"').replace(/\\'/g, "'").replace(/\\n/g, ' ')
           .replace(/\{\{|\}\}|\{[^{}]*\}/g, (m) => (m === '{{' || m === '}}' ? m[0] : `{${n++}}`));
@@ -148,10 +149,11 @@ function bridgeTexts(dir, add) {
   const body = html.replace(/<script>[\s\S]*?<\/script>/g, '').replace(/<style>[\s\S]*?<\/style>/g, '');
   for (const [, t] of body.matchAll(/>([^<>]+)</g)) add(t, 'desktop.html');
   for (const [, t] of body.matchAll(/(?:placeholder|title|aria-label)="([^"]*)"/g)) add(t, 'desktop.html');
-  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join(' ');
-  for (const m of script.matchAll(/'((?:[^'\\]|\\.)*)'|`([^`]*)`/g)) {
-    const lit = m[1] ?? m[2];
-    if (!FR.test(lit) || !/[a-zA-Z]{3}/.test(lit) || /[;{}]|&&|\|\|/.test(lit.replace(/\$\{[^}]*\}/g, ''))) continue;
+  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n')
+    .split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+  for (const m of script.matchAll(/"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`([^`]*)`/g)) {
+    const lit = (m[1] ?? m[2] ?? m[3]).replace(/\\(['"\\])/g, '$1');
+    if (!FR.test(lit) || !/[a-zA-Z]{3}/.test(lit) || /[{}]|&&|\|\|/.test(lit.replace(/\$\{[^}]*\}|\{\d\}/g, ''))) continue;
     let n = 0;
     add(lit.replace(/\$\{[^}]*\}/g, () => `{${n++}}`), 'desktop.html');
   }

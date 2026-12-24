@@ -83,7 +83,7 @@ use crate::{
 
 #[derive(Embed)]
 #[folder = "../web/"]
-struct Assets;
+pub(crate) struct Assets;
 
 /// Called when another copy of the bridge is started on this PC: shows this one instead.
 pub type OnShow = Arc<dyn Fn() + Send + Sync>;

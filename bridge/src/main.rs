@@ -21,6 +21,7 @@ mod game;
 mod gamekeys;
 mod hathor;
 mod hub;
+mod i18n;
 mod layout;
 mod mining;
 mod model;

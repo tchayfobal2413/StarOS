@@ -4,6 +4,7 @@
 //! `window.ipc.postMessage` and this side refreshes it by calling `render(state)`. Closing the window
 //! keeps StarOS running in the notification area; "Quitter" stops it.
 
+use crate::i18n::tr;
 use std::{
     path::{Path, PathBuf},
     sync::{atomic::Ordering, Arc},
@@ -123,7 +124,7 @@ pub fn main(args: Args) {
     let mut web_context = WebContext::new(Some(crate::config_dir(&config_path).join("WebView2")));
     let page_proxy = proxy.clone();
     let webview = WebViewBuilder::new_with_web_context(&mut web_context)
-        .with_html(PAGE)
+        .with_html(crate::i18n::page(PAGE))
         .with_background_color((7, 9, 13, 255))
         .with_devtools(cfg!(debug_assertions))
         .with_ipc_handler(move |request| {
@@ -356,7 +357,7 @@ impl App {
                 1 => " · 1 iPad".to_owned(),
                 n => format!(" · {n} iPad"),
             };
-            let _ = tray.icon.set_tooltip(Some(format!("StarOS · {}{ipads}", short(game))));
+            let _ = tray.icon.set_tooltip(Some(format!("StarOS · {}{ipads}", tr(short(game)))));
             tray.autostart.set_checked(autostart_enabled());
         }
     }
@@ -498,10 +499,10 @@ struct Tray {
 
 impl Tray {
     fn new() -> Self {
-        let open = MenuItem::new("Ouvrir StarOS", true, None);
-        let web_app = MenuItem::new("Ouvrir la web app sur ce PC", true, None);
-        let autostart = CheckMenuItem::new("Démarrer avec Windows", true, autostart_enabled(), None);
-        let quit = MenuItem::new("Quitter StarOS", true, None);
+        let open = MenuItem::new(tr("Ouvrir StarOS"), true, None);
+        let web_app = MenuItem::new(tr("Ouvrir la web app sur ce PC"), true, None);
+        let autostart = CheckMenuItem::new(tr("Démarrer avec Windows"), true, autostart_enabled(), None);
+        let quit = MenuItem::new(tr("Quitter StarOS"), true, None);
         let menu = Menu::new();
         let _ = menu.append_items(&[
             &open,

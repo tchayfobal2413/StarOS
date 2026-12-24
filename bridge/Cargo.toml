@@ -27,6 +27,7 @@ tokio = { version = "1", features = ["full"] }
 toml = "0.8"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+sys-locale = "0.3"
 
 # Windows desktop app: tray icon, status window (WebView2), start with Windows.
 [target.'cfg(windows)'.dependencies]

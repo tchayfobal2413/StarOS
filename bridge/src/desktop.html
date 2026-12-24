@@ -176,6 +176,70 @@
   <div id="toast" class="hidden"></div>
 
 <script>
+  // Language: the bridge puts the dictionary of the Windows language in window.STAROS_I18N (French
+  // text -> translation, as in the web app: see web/i18n.js), and the page is translated as it is drawn.
+  const tr = (() => {
+    const data = window.STAROS_I18N;
+    if (!data) return (text) => text;
+    const exact = new Map(Object.entries(data.dict));
+    const patterns = [];
+    for (const [fr, t] of exact) {
+      if (fr === t || !/\{\d\}/.test(fr) || !/[a-zA-ZÀ-ÿ]{2}/.test(fr.replace(/\{\d\}/g, ''))) continue;
+      const order = [];
+      const source = fr.split(/(\{\d\})/).map((p) => {
+        const m = p.match(/^\{(\d)\}$/);
+        if (m) { order.push(Number(m[1])); return '(.+?)'; }
+        return p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }).join('');
+      const re = new RegExp(`^${source}$`, 's');
+      re.order = order;
+      patterns.push([re, t]);
+    }
+    patterns.sort((a, b) => b[0].source.length - a[0].source.length);
+    const fill = (t, values) => t.replace(/\{(\d)\}/g, (all, i) => values[i] ?? all);
+    const lookup = (core) => {
+      if (exact.has(core)) return exact.get(core);
+      const numbers = [];
+      const normalized = core.replace(/[-+−]?\d+(?:[ \u00a0\u202f.,]\d+)*/g, (n) => `{${numbers.push(n) - 1}}`);
+      if (numbers.length && exact.has(normalized)) return fill(exact.get(normalized), numbers);
+      for (const [re, t] of patterns) {
+        const m = core.match(re);
+        if (!m) continue;
+        const values = [];
+        re.order.forEach((index, i) => { values[index] = translate(m[i + 1]); });
+        return fill(t, values);
+      }
+      const end = core.match(/^(.*?)(\s*[:…!?.]+)$/s);
+      if (end && end[1]) { const t = lookup(end[1]); if (t !== undefined) return t + end[2]; }
+      return undefined;
+    };
+    const translate = (text) => {
+      if (typeof text !== 'string') return text;
+      const lead = text.match(/^\s*/)[0], tail = text.slice(lead.length).match(/\s*$/)[0];
+      const core = text.slice(lead.length, text.length - tail.length).replace(/\s+/g, ' ');
+      const out = core && /[a-zA-ZÀ-ÿ]/.test(core) ? lookup(core) : undefined;
+      return out === undefined ? text : lead + out + tail;
+    };
+    const written = new WeakMap();
+    const node = (n) => {
+      if (n.nodeType === 3) {
+        const parent = n.parentNode;
+        if (!parent || /^(SCRIPT|STYLE|TEXTAREA)$/.test(parent.nodeName) || written.get(n) === n.data) return;
+        const t = translate(n.data);
+        if (t !== n.data) { written.set(n, t); n.data = t; }
+      } else if (n.nodeType === 1 && !/^(SCRIPT|STYLE|TEXTAREA)$/.test(n.nodeName)) {
+        for (const name of ['placeholder', 'title', 'aria-label']) {
+          const v = n.getAttribute(name);
+          if (v != null) { const t = translate(v); if (t !== v) n.setAttribute(name, t); }
+        }
+        n.childNodes.forEach(node);
+      }
+    };
+    node(document.body);
+    new MutationObserver((records) => records.forEach((r) => (r.type === 'characterData' ? node(r.target) : r.addedNodes.forEach(node))))
+      .observe(document.body, { subtree: true, childList: true, characterData: true });
+    return translate;
+  })();
   const $ = (id) => document.getElementById(id);
   const send = (message) => window.ipc && window.ipc.postMessage(JSON.stringify(message));
   const GAME = {
@@ -204,11 +268,11 @@
     }
     $('autostart').checked = s.autostart;
     $('restart').classList.toggle('hidden', !s.restartNeeded);
-    $('config-path').textContent = 'Fichier : ' + s.configPath;
+    $('config-path').textContent = tr('Fichier :') + ' ' + s.configPath;
     const u = s.update || {};
     $('update-text').textContent = u.text || '';
     $('update-install').classList.toggle('hidden', u.state !== 'available');
-    $('update-install').textContent = u.version ? 'Mettre à jour (v' + u.version + ')' : 'Mettre à jour';
+    $('update-install').textContent = u.version ? tr('Mettre à jour (v{0})').replace('{0}', u.version) : tr('Mettre à jour');
     $('update-check').disabled = u.state === 'checking' || u.state === 'busy';
     // Don't overwrite what the player is typing.
     if (!editing) {
@@ -230,9 +294,9 @@
   document.addEventListener('click', (e) => {
     const button = e.target.closest('[data-cmd]');
     if (!button) return;
-    if (button.dataset.cmd === 'newCode' && !confirm('Générer un nouveau code ? Les nouveaux appareils devront le saisir.')) return;
-    if (button.dataset.cmd === 'update' && !confirm("Installer la nouvelle version ? StarOS va s'arrêter quelques secondes ; Windows demandera l'autorisation administrateur.")) return;
-    if (button.dataset.cmd === 'quit' && !confirm("Quitter StarOS ? L'iPad ne recevra plus les données du jeu.")) return;
+    if (button.dataset.cmd === 'newCode' && !confirm(tr('Générer un nouveau code ? Les nouveaux appareils devront le saisir.'))) return;
+    if (button.dataset.cmd === 'update' && !confirm(tr("Installer la nouvelle version ? StarOS va s'arrêter quelques secondes ; Windows demandera l'autorisation administrateur."))) return;
+    if (button.dataset.cmd === 'quit' && !confirm(tr("Quitter StarOS ? L'iPad ne recevra plus les données du jeu."))) return;
     send({ cmd: button.dataset.cmd });
   });
   $('autostart').addEventListener('change', (e) => send({ cmd: 'autostart', on: e.target.checked }));
@@ -255,7 +319,7 @@
       copyReport();
       body = body.split('```text')[0];
       while (at.length + encodeURIComponent(body).length > 1700) body = body.slice(0, -40);
-      body += '\n(Colle ici le rapport complet : il est copié.)\n';
+      body += '\n(' + tr('Colle ici le rapport complet : il est copié.') + ')\n';
       toast('Rapport complet copié : colle-le dans la page GitHub.');
     }
     send({ cmd: 'openIssue', url: at + encodeURIComponent(body).replace(/'/g, '%27') });
