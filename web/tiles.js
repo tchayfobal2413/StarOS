@@ -30,6 +30,7 @@ export const DECK_TILES = {
     ['master', 'Alimentation'], ['weapons', 'Énergie armes'], ['shields', 'Énergie boucliers'],
     ['thrusters', 'Énergie moteurs'], ['mode', 'Mode SCM / NAV'], ['view', 'Réinitialiser la vue'],
     ['doors', 'Portes'], ['locks', 'Verrouillage des portes'], ['gear', "Train d'atterrissage"],
+    ['hangar', 'Appeler le hangar'],
     ['vtol', 'VTOL'], ['lights', 'Lumières'],
   ],
   foot: [

@@ -128,10 +128,11 @@ function KeySettings({ connection, state }) {
   return html`
     <p class="set-intro">StarOS presse ces touches sur le PC quand tu touches le bouton correspondant. Elles doivent être les mêmes que dans le jeu (Options › Contrôles). Touche une ligne pour la changer.</p>
     <div class="set-grid">
-      <${Card} title="Star Map et vue">
+      <${Card} title="Star Map, vue et hangar">
         <${KeyField} label="Star Map / mobiGlas" value=${s.openKey} onSave=${(v) => saveNav(connection, nav, { openKey: v })} />
         <${KeyField} label="Tracer l'itinéraire" hint="Set Route, dans la Star Map" value=${s.routeKey} onSave=${(v) => saveNav(connection, nav, { routeKey: v })} />
         <${KeyField} label="Réinitialiser la vue" hint="Par défaut F4 + * du pavé numérique" value=${s.viewKey} onSave=${(v) => saveNav(connection, nav, { viewKey: v })} />
+        <${KeyField} label="Appeler le hangar" hint="Demande à atterrir ou à décoller. Par défaut Alt gauche + N" value=${s.hangarKey} onSave=${(v) => saveNav(connection, nav, { hangarKey: v })} />
       <//>
       ${p && html`
         <${Card} title="Énergie" note="Sans touche « diminuer », StarOS réinitialise puis remonte.">

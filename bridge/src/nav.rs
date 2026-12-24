@@ -13,7 +13,8 @@
 //! position taught by the player, only needed for this), close the map.
 //!
 //! The same inputs give the view reset button: the game offers no action for it, so the bridge
-//! presses the player's shortcut (F4 + numpad * by default), once per tap.
+//! presses the player's shortcut (F4 + numpad * by default), once per tap. So does the call to the
+//! hangar (left Alt + N by default), which asks the control tower to land or take off.
 //!
 //! The player can also add their own shortcuts (a name and keys): each is a tile that presses its keys
 //! once per tap, short or held a second. Keyboard only, so never the mouse buttons.
@@ -43,6 +44,8 @@ const MAX_SHORTCUTS: usize = 24;
 const LONG_PRESS_MS: u64 = 1000;
 /// Star Citizen's default view reset: hold F4, tap numpad *.
 pub const DEFAULT_VIEW_KEY: &str = "F4+*";
+/// The game's own shortcut that asks to land or take off: the hangar opens.
+pub const DEFAULT_HANGAR_KEY: &str = "LALT+N";
 
 // MARK: - Stored data
 
@@ -119,6 +122,8 @@ pub struct MacroSettings {
     pub window_title: String,
     /// Shortcut that resets the camera, keys joined by "+" (held in order, the last one tapped).
     pub view_key: String,
+    /// Shortcut that asks to land or take off.
+    pub hangar_key: String,
     pub points: Points,
 }
 
@@ -131,6 +136,7 @@ impl Default for MacroSettings {
             slowness: 1.0,
             window_title: "Star Citizen".into(),
             view_key: DEFAULT_VIEW_KEY.into(),
+            hangar_key: DEFAULT_HANGAR_KEY.into(),
             points: Points::default(),
         }
     }
@@ -582,6 +588,7 @@ impl Nav {
                     "openKey": data.settings.open_key,
                     "routeKey": data.settings.route_key,
                     "viewKey": data.settings.view_key,
+                    "hangarKey": data.settings.hangar_key,
                     "closeAfter": data.settings.close_after,
                     "slowness": data.settings.slowness,
                 },
@@ -629,13 +636,14 @@ impl Nav {
         close_after: bool,
         slowness: f64,
         view_key: Option<String>,
+        hangar_key: Option<String>,
     ) -> TriggerReply {
         for key in [&open_key, &route_key] {
             if chord(key).is_none() {
                 return TriggerReply::new("notAllowed", format!("Touche inconnue : « {key} » (ex. F2, R, LALT+F2)"));
             }
         }
-        if let Some(key) = &view_key {
+        for key in [&view_key, &hangar_key].into_iter().flatten() {
             if chord(key).is_none() {
                 return TriggerReply::new("notAllowed", format!("Raccourci inconnu : « {key} » (ex. F4+*)"));
             }
@@ -650,6 +658,9 @@ impl Nav {
             d.settings.slowness = slowness.clamp(0.5, 4.0);
             if let Some(key) = &view_key {
                 d.settings.view_key = normalize_chord(key);
+            }
+            if let Some(key) = &hangar_key {
+                d.settings.hangar_key = normalize_chord(key);
             }
         });
         match result {
@@ -745,6 +756,12 @@ impl Nav {
     pub async fn view_reset(self: &Arc<Self>) -> TriggerReply {
         let key = self.data.lock().unwrap().settings.view_key.clone();
         self.press_once(&key, false, "Vue réinitialisée").await
+    }
+
+    /// Asks the control tower to land or take off (the game's shortcut), once.
+    pub async fn hangar_call(self: &Arc<Self>) -> TriggerReply {
+        let key = self.data.lock().unwrap().settings.hangar_key.clone();
+        self.press_once(&key, false, "Demande envoyée à la tour").await
     }
 
     /// Presses one of the player's own shortcuts, once.
@@ -1297,11 +1314,13 @@ mod tests {
         for point in ["search", "result"] {
             assert_eq!(nav.calibrate(point).await.outcome, "ok");
         }
-        assert_eq!(nav.save_settings("f2".into(), "x!".into(), false, 0.5, None).outcome, "notAllowed");
-        assert_eq!(nav.save_settings("f2".into(), "t".into(), false, 0.5, Some("F4+".into())).outcome, "notAllowed");
-        assert_eq!(nav.save_settings("f2".into(), "t".into(), false, 0.5, Some(" f4 + num* ".into())).outcome, "ok");
+        assert_eq!(nav.save_settings("f2".into(), "x!".into(), false, 0.5, None, None).outcome, "notAllowed");
+        assert_eq!(nav.save_settings("f2".into(), "t".into(), false, 0.5, None, Some("LALT+".into())).outcome, "notAllowed");
+        assert_eq!(nav.save_settings("f2".into(), "t".into(), false, 0.5, Some("F4+".into()), None).outcome, "notAllowed");
+        assert_eq!(nav.save_settings("f2".into(), "t".into(), false, 0.5, Some(" f4 + num* ".into()), Some("n + lalt".into())).outcome, "ok");
         assert_eq!(nav.data.lock().unwrap().settings.view_key, "F4+*");
-        assert_eq!(nav.save_settings("f2".into(), "t".into(), false, 0.5, None).outcome, "ok");
+        assert_eq!(nav.save_settings("f2".into(), "t".into(), false, 0.5, None, None).outcome, "ok");
+        assert_eq!(nav.data.lock().unwrap().settings.hangar_key, "LALT+N", "kept when not sent");
         assert_eq!(nav.data.lock().unwrap().settings.view_key, "F4+*", "kept when not sent");
         let mut route = nav.route();
         assert_eq!(nav.go(&first).await.outcome, "ok");
@@ -1314,6 +1333,7 @@ mod tests {
         assert!(nav.subscribe().borrow().contains("\"route\":null"));
         assert_eq!(nav.go("nope").await.outcome, "notAllowed");
         assert_eq!(nav.view_reset().await.outcome, "ok");
+        assert_eq!(nav.hangar_call().await.outcome, "ok");
 
         let saved: NavFile = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert!(saved.settings.points.result.is_some());

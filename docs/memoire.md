@@ -50,12 +50,14 @@ Dernière mise à jour : 24/12/2026.
 ## En attente
 
 **À essayer en jeu**
+- [ ] Tuile *Hangar · Appeler* et « OK, appelle le hangar » (Alt gauche + N) : essayées en démo seulement.
 - [ ] Commande vocale : jamais essayée avec un vrai micro ni sous Windows. Point le plus incertain : les noms de lieux anglais prononcés à la française.
 - [ ] Route directe depuis les tuiles du bas : essayée en mode démo seulement au moment de la livraison.
 - [ ] Minage (#15) : Léo voulait l'essayer avant de le fusionner. Le code **est déjà dans `PROD`** ; aucun essai en jeu n'a été retrouvé.
 - [ ] Fenêtre du PC traduite : vue dans un navigateur, pas sous Windows.
 
 **À faire ou à décider**
+- [ ] Voix de réponse de la commande vocale : Léo trouve celle de Windows mauvaise (24/12). Échantillons de voix libres envoyés (Kokoro, Siwis, Jessica, Pierre), choix attendu.
 - [ ] Traduction automatique : le secret GitHub `ANTHROPIC_API_KEY` (API payante) n'est pas renseigné. Sans lui, le build liste les textes manquants sans les traduire : il faut demander à Claude de les écrire. À jour au 24/12 (0 manquant).
 - [ ] Discord : le plan (`docs/discord-guilde.md`) et le prompt de création (`docs/prompt-discord.md`) sont sur la branche `claude/funny-allen-3i4apq`, pas sur `PROD`. Il manque la date de la première sortie.
 - [ ] Énergie complète comme GameGlass (toutes les colonnes, vrai nombre de crans par vaisseau) : attendait le fichier `.xml` de GameGlass et une capture de l'écran d'énergie du F7. À comparer d'abord avec ce qu'Alexis a fait depuis.

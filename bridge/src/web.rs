@@ -13,8 +13,9 @@
 //!   taps a control. Destinations: {"type":"navGo","id":n,"destination":"d1"} (plots the route),
 //!   {"type":"navCancel","id":n} (cancels it),
 //!   {"type":"navSave","id":n,"destinations":[{id?,name,query}]},
-//!   {"type":"navSettings","id":n,"openKey":"F2","routeKey":"R","closeAfter":bool,"slowness":1.0,"viewKey"?:"F4+*"},
+//!   {"type":"navSettings","id":n,"openKey":"F2","routeKey":"R","closeAfter":bool,"slowness":1.0,"viewKey"?:"F4+*","hangarKey"?:"LALT+N"},
 //!   {"type":"viewReset","id":n} (presses the view reset shortcut in the game),
+//!   {"type":"hangarCall","id":n} (presses the one that asks to land or take off),
 //!   {"type":"shortcutsSave","id":n,"shortcuts":[{id,name,key,long}]} (the player's own shortcuts),
 //!   {"type":"shortcut","id":n,"shortcut":"k1"} (presses one, once),
 //!   {"type":"navCalibrate","id":n,"point":"search"|"result"},
@@ -290,8 +291,11 @@ enum Incoming {
         slowness: f64,
         #[serde(default)]
         view_key: Option<String>,
+        #[serde(default)]
+        hangar_key: Option<String>,
     },
     ViewReset { id: u64 },
+    HangarCall { id: u64 },
     NavCancel { id: u64 },
     ShortcutsSave { id: u64, shortcuts: Vec<Shortcut> },
     Shortcut { id: u64, shortcut: String },
@@ -660,12 +664,13 @@ async fn handle(
                     Incoming::AfkStart { id, minutes } => (id, nav.afk_start(minutes)),
                     Incoming::AfkStop { id } => (id, nav.afk_stop()),
                     Incoming::NavSave { id, destinations } => (id, nav.save_destinations(destinations)),
-                    Incoming::NavSettings { id, open_key, route_key, close_after, slowness, view_key } => {
-                        (id, nav.save_settings(open_key, route_key, close_after, slowness, view_key))
+                    Incoming::NavSettings { id, open_key, route_key, close_after, slowness, view_key, hangar_key } => {
+                        (id, nav.save_settings(open_key, route_key, close_after, slowness, view_key, hangar_key))
                     }
                     Incoming::NavCalibrate { id, point } => (id, nav.calibrate(&point).await),
                     Incoming::NavCancel { id } => (id, nav.cancel_route().await),
                     Incoming::ViewReset { id } => (id, nav.view_reset().await),
+                    Incoming::HangarCall { id } => (id, nav.hangar_call().await),
                     Incoming::ShortcutsSave { id, shortcuts } => (id, nav.save_shortcuts(shortcuts)),
                     Incoming::Shortcut { id, shortcut } => (id, nav.shortcut(&shortcut).await),
                     Incoming::NavGoPlace { id, node } => match catalog.find(&node) {

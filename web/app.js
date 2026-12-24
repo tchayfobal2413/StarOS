@@ -305,6 +305,8 @@ function ShipDeck({ vehicle: v, actions, layout, nav, onViewReset }) {
       enabled=${!!v?.doors && A.canUse(A.DOOR_LOCKS, actions)} onPress=${two(A.DOOR_LOCKS, locked)} />`,
     gear: html`<${Tile} key="gear" label=${gearOut ? 'Train sorti' : 'Train rentré'} value=${gearOut ? 'Rentrer le train' : 'Sortir le train'} on=${!!gearOut}
       enabled=${!!v && A.canUse(A.GEAR, actions)} onPress=${two(A.GEAR, gearOut)} />`,
+    hangar: html`<${Tile} key="hangar" label="Hangar" value="Appeler" title="Demander à atterrir ou à décoller" enabled=${!!nav && nav.driver !== 'unavailable'}
+      onPress=${() => connection.request('hangarCall', {}, 'Demande envoyée à la tour')} />`,
     vtol: html`<${Tile} key="vtol" label=${v ? VTOL_LABELS[v.vtol] ?? 'VTOL' : 'VTOL'}
       value=${v && !hasVtol ? 'Non équipé' : vtolOn ? 'Désactiver' : 'Activer'} on=${!!vtolOn}
       enabled=${hasVtol && A.canUse(vtol, actions)} onPress=${two(vtol, vtolOn)} />`,

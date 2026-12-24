@@ -55,6 +55,7 @@ export const DEFAULT_KEYS = [
 const has = (...words) => (name) => words.every((w) => name.includes(w));
 export const USED = [
   { id: 'openKey', label: 'Star Map', test: (n) => /(^|_)starmap$/.test(n) },
+  { id: 'hangarKey', label: 'Appeler le hangar', test: (n) => /(^|_)atc(_|$)/.test(n) && n.includes('request') && !/loading|cargo/.test(n) },
   { id: 'viewKey', label: 'Réinitialiser la vue', test: has('view', 'reset', 'saved') },
   ...[['weapon', 'Armes'], ['engine', 'Moteurs'], ['shield', 'Boucliers']].flatMap(([word, label], i) => {
     const words = (n) => n.includes('assignment') && (n.includes(word) || (word === 'engine' && n.includes('thruster')));

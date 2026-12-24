@@ -105,6 +105,7 @@ enum Act {
     /// On foot: the usual name, else the first action whose name contains the text.
     Foot(&'static str, &'static str),
     ViewReset,
+    HangarCall,
     Raise(&'static str),
     Lower(&'static str),
     Preset(Option<&'static str>),
@@ -189,7 +190,7 @@ const OWN: &str = "Mes raccourcis";
 const FAVORITES: &str = "Favoris";
 
 /// The buttons of the app that send something to the game.
-static COMMANDS: [Spec; 41] = [
+static COMMANDS: [Spec; 42] = [
     spec("powerOn", SHIP, "Allumer le vaisseau", Act::PowerUp, &["allume le vaisseau", "démarre le vaisseau", "prépare le décollage"]),
     risky(spec("powerOff", SHIP, "Éteindre le vaisseau", Act::Set(&POWER, false), &["éteins le vaisseau", "coupe le vaisseau"])),
     spec("weaponsOn", SHIP, "Allumer les armes", Act::Set(&WEAPONS, true), &["allume les armes", "active les armes"]),
@@ -210,6 +211,7 @@ static COMMANDS: [Spec; 41] = [
     spec("lightsOff", SHIP, "Éteindre les lumières", Act::Set(&LIGHTS, false), &["éteins les lumières", "éteins les phares", "coupe les lumières"]),
     spec("vtolOn", SHIP, "Activer le VTOL", Act::Vtol(true), &["active le V TOL", "mode vertical", "passe en vol vertical"]),
     spec("vtolOff", SHIP, "Désactiver le VTOL", Act::Vtol(false), &["désactive le V TOL", "coupe le V TOL", "mode horizontal"]),
+    spec("hangar", SHIP, "Appeler le hangar", Act::HangarCall, &["appelle le hangar", "ouvre le hangar", "appelle la tour", "demande l'atterrissage", "demande à atterrir", "demande le décollage", "demande à décoller"]),
     spec("view", SHIP, "Réinitialiser la vue", Act::ViewReset, &["réinitialise la vue", "recentre la vue", "recentre la caméra"]),
     spec("attack", ENERGY, "Preset Attaque", Act::Preset(Some("weapons")), &["énergie aux armes", "toute l'énergie aux armes", "mode attaque", "armes au maximum"]),
     spec("escape", ENERGY, "Preset Fuite", Act::Preset(Some("thrusters")), &["énergie aux moteurs", "toute l'énergie aux moteurs", "mode fuite", "moteurs au maximum"]),
@@ -858,6 +860,7 @@ impl Voice {
         };
         match act {
             Act::ViewReset => self.nav.view_reset().await,
+            Act::HangarCall => self.nav.hangar_call().await,
             Act::RouteCancel => self.nav.cancel_route().await,
             Act::AfkStart(minutes) => self.nav.afk_start(minutes),
             Act::AfkStop => self.nav.afk_stop(),
