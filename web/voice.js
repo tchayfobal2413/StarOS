@@ -7,6 +7,7 @@ import htm from 'htm';
 
 import { heardResult } from './connection.js';
 import { Portal } from './nav.js';
+import { Icon } from './icons.js';
 import { KeyField } from './keys.js';
 import { Card, Switch } from './settings-parts.js';
 
@@ -28,6 +29,19 @@ export function voiceStatus(voice) {
   if (voice.state === 'error') return ['Micro ou voix à régler', 'orange'];
   if (voice.state === 'demo') return ['Démo', 'green-text'];
   return voice.state === 'listening' ? ["À l'écoute", 'green-text'] : ['Démarrage…', ''];
+}
+
+/** Voice commands on or off, in the top bar. Only on a PC that can listen. */
+export function MicButton({ connection, voice }) {
+  if (!voice || voice.state === 'unavailable') return null;
+  const on = voice.settings.enabled;
+  const [status] = voiceStatus(voice);
+  return html`
+    <button class="mic-switch ${on ? 'on' : ''} ${on && voice.state === 'error' ? 'fault' : ''}" role="switch" aria-checked=${on}
+            aria-label="Commande vocale" title=${status}
+            onClick=${() => connection.request('voiceSettings', { settings: { ...voice.settings, enabled: !on } }, on ? 'Micro coupé' : 'Micro activé')}>
+      <${Icon} name=${on ? 'mic' : 'micOff'} />
+    </button>`;
 }
 
 export function VoiceSettings({ connection, state: { voice } }) {

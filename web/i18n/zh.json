@@ -1823,5 +1823,9 @@
  "Micro au format inconnu ({0})": "麦克风格式未知（{0}）",
  "voix améliorée": "增强语音",
  "Téléchargement interrompu : {0}": "下载中断：{0}",
- "Active d'abord la commande vocale": "请先开启语音命令"
+ "Active d'abord la commande vocale": "请先开启语音命令",
+ "Micro coupé": "麦克风已关闭",
+ "Micro activé": "麦克风已开启",
+ "Micro en haut de l'écran": "屏幕顶部的麦克风",
+ "Touche-le pour activer ou couper la commande vocale, sans passer par les réglages.": "点一下即可开启或关闭语音命令，无需进入设置。"
 }

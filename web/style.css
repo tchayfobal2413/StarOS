@@ -1976,6 +1976,21 @@ main > .viewport.sq:only-child { flex: 1; height: auto; }
   .app > header .title :is(h1, p) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
+/* Voice commands on or off (voice.js). */
+.mic-switch { flex: none; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.14); background: none; color: var(--muted); font-size: 20px; }
+.mic-switch.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.mic-switch.fault { border-color: var(--orange); background: color-mix(in srgb, var(--orange) 16%, transparent); color: var(--orange); }
+
+/* On a phone, the ship's name keeps the room: the rest is tighter. */
+@media (max-width: 700px) {
+  .app > header h1 { font-size: 15px; letter-spacing: 0.1em; }
+  .app > header p { font-size: 11px; letter-spacing: 0; }
+  .app > header .header-right { gap: 8px; }
+  .app > header .status { max-width: 92px; font-size: 11px; line-height: 1.25; letter-spacing: 0.06em; white-space: normal; }
+  .app > header .status i { flex: none; }
+  .demo-switch button { padding: 0 8px; }
+}
+
 /* The voice to choose, and its download (voice.js). */
 .voice-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; }
 .voice-pick .mode { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 56px; padding: 8px 4px; font-size: 14px; }

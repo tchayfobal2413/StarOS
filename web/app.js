@@ -32,6 +32,7 @@ import { HangarPage, ShipQuestion, useNewShip } from './hangar.js';
 import { sweep, wave, centerOf, useTween, installTapFx } from './fx.js';
 import { shortcutTiles } from './shortcuts.js';
 import { Tile, ArrangedDeck, Context, Line, Segments } from './tiles.js';
+import { MicButton } from './voice.js';
 import { MiningView, MiningPage } from './mining.js';
 
 const html = htm.bind(h);
@@ -365,6 +366,7 @@ function TopBar({ state, connection, onActivity }) {
         <${UpdateButton} app=${state.app} />
         <${ActivityTimer} state=${state} onOpen=${onActivity} />
         ${state.status?.state === 'demo' && html`<${DemoSwitch} state=${state} connection=${connection} />`}
+        <${MicButton} connection=${connection} voice=${state.voice} />
         <span class="status ${color}"><i></i>${label}</span>
       </div>
     </header>`;

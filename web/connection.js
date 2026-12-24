@@ -149,6 +149,10 @@ export class Connection {
         // A phrase said to the PC: what it runs, then how it went. Not the one from before this page opened.
         const was = this.state.voice, heard = message.data.heard;
         this.set({ voice: message.data });
+        // Turned on from the top bar, the reason of a microphone that doesn't open shows at once.
+        if (was && message.data.settings.enabled && message.data.state === 'error' && was.state !== 'error' && message.data.error) {
+          this.showFeedback(tr(message.data.error), true);
+        }
         if (was && heard && (heard.n !== was.heard?.n || heard.outcome !== was.heard.outcome)) {
           const text = heard.outcome === 'unsure' ? `« ${heard.text} » : ${tr(heard.message)}` : heardResult(heard);
           this.showFeedback(text, heard.outcome === 'failed' || heard.outcome === 'unsure');

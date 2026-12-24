@@ -1823,5 +1823,9 @@
  "Micro au format inconnu ({0})": "Micrófono con formato desconocido ({0})",
  "voix améliorée": "voz mejorada",
  "Téléchargement interrompu : {0}": "Descarga interrumpida: {0}",
- "Active d'abord la commande vocale": "Activa primero los comandos de voz"
+ "Active d'abord la commande vocale": "Activa primero los comandos de voz",
+ "Micro coupé": "Micrófono desactivado",
+ "Micro activé": "Micrófono activado",
+ "Micro en haut de l'écran": "Micrófono arriba de la pantalla",
+ "Touche-le pour activer ou couper la commande vocale, sans passer par les réglages.": "Tócalo para activar o desactivar los comandos de voz, sin pasar por los ajustes."
 }

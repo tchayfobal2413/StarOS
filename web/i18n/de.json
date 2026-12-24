@@ -1823,5 +1823,9 @@
  "Micro au format inconnu ({0})": "Mikrofon mit unbekanntem Format ({0})",
  "voix améliorée": "verbesserte Stimme",
  "Téléchargement interrompu : {0}": "Download abgebrochen: {0}",
- "Active d'abord la commande vocale": "Schalte zuerst die Sprachbefehle ein"
+ "Active d'abord la commande vocale": "Schalte zuerst die Sprachbefehle ein",
+ "Micro coupé": "Mikrofon aus",
+ "Micro activé": "Mikrofon an",
+ "Micro en haut de l'écran": "Mikrofon oben am Bildschirm",
+ "Touche-le pour activer ou couper la commande vocale, sans passer par les réglages.": "Tippe darauf, um Sprachbefehle ein- oder auszuschalten, ohne in die Einstellungen zu gehen."
 }

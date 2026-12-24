@@ -1823,5 +1823,9 @@
  "Micro au format inconnu ({0})": "Microphone with an unknown format ({0})",
  "voix améliorée": "better voice",
  "Téléchargement interrompu : {0}": "Download interrupted: {0}",
- "Active d'abord la commande vocale": "Turn on voice commands first"
+ "Active d'abord la commande vocale": "Turn on voice commands first",
+ "Micro coupé": "Mic off",
+ "Micro activé": "Mic on",
+ "Micro en haut de l'écran": "Mic at the top of the screen",
+ "Touche-le pour activer ou couper la commande vocale, sans passer par les réglages.": "Tap it to turn voice commands on or off, without going to the settings."
 }

@@ -17,6 +17,7 @@ export const NEWS = [
     date: '2026-12-24',
     items: [
       ['mic', 'StarOS te comprend mieux', "Installe la voix améliorée dans Réglages, Commande vocale : tes phrases n'ont plus besoin d'être exactes, et dix voix agréables te répondent."],
+      ['mic', "Micro en haut de l'écran", 'Touche-le pour activer ou couper la commande vocale, sans passer par les réglages.'],
       ['ship', 'Origin M80 en 3D', "Son escalier descend avec les portes, son train sort avec ses trappes et ses réacteurs s'allument."],
       ['person', 'Le personnage en mode démo', "En démo, un bouton en haut de l'écran passe du vaisseau au personnage."],
       ['view', 'Cette fenêtre', 'Elle résume ce qui change à chaque mise à jour. Retrouve-la dans Réglages, À propos.'],
