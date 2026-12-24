@@ -7,7 +7,7 @@ import { useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
-import { SPEEDS, POINTS, FavoritesSettings, SetupWizard } from './nav.js';
+import { directRoute, SPEEDS, POINTS, FavoritesSettings, SetupWizard } from './nav.js';
 import { POWER_SYSTEMS, MODELS, ShipLayout, Stepper, savePower } from './power.js';
 import { KeyField, keyLabel } from './keys.js';
 import { ShortcutEditor, ShortcutList } from './shortcuts.js';
@@ -74,6 +74,7 @@ export function SettingsPage({ connection, state, onClose }) {
 function NavSettings({ connection, state: { nav, catalog: status, online } }) {
   const [wizard, setWizard] = useState(false);
   const [auto, setAuto] = useState(autoNav.get);
+  const [direct, setDirect] = useState(directRoute.get);
   const usable = nav.driver !== 'unavailable', calibrated = ready(nav), s = nav.settings;
   return html`
     <div class="set-grid">
@@ -106,6 +107,8 @@ function NavSettings({ connection, state: { nav, catalog: status, online } }) {
         <p class="muted small">Dans tous les cas, la carte suit le trajet : elle est à jour quand tu ouvres la page Nav.</p>
       <//>
       <${Card} wide title="Favoris" note="Dans l'ordre de la rangée en bas de la page Nav. L'étoile d'un lieu, sur la carte, l'ajoute ou le retire. Sur la page, reste appuyé sur un favori pour le déplacer, changer sa taille ou le supprimer.">
+        <${Switch} label="Tracer la route en touchant un favori" hint="Sur cet iPad seulement. Désactivé, un appui montre seulement le lieu." on=${direct}
+                   onChange=${(v) => { directRoute.set(v); setDirect(v); }} />
         <${FavoritesSettings} nav=${nav} connection=${connection} />
       <//>
       <${Card} wide title="Lieux découverts" note="Quand un quantum t'amène à un lieu absent de la carte, ou que le jeu nomme autrement, StarOS te propose de la mettre à jour. Le jeu ne donne pas sa position exacte : seul l'astre le plus proche est connu.">

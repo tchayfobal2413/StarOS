@@ -21,6 +21,13 @@ export const SPEEDS = [[0.7, 'Rapide'], [1, 'Normale'], [1.5, 'Lente'], [2.5, 'T
 export const POINTS = ['search', 'result'];
 const SETUP_SEEN = 'staros.navSetupSeen';
 
+const DIRECT_KEY = 'staros.favDirect';
+/** Whether a tap on a favorite plots the route at once, on this device; off, it only shows the place. */
+export const directRoute = {
+  get: () => { try { return localStorage.getItem(DIRECT_KEY) !== '0'; } catch { return true; } },
+  set: (on) => { try { localStorage.setItem(DIRECT_KEY, on ? '1' : '0'); } catch { /* private browsing */ } },
+};
+
 const norm = (text) => (text ?? '').trim().toLowerCase();
 
 /** Whether the game's current quantum destination is this shortcut. */
@@ -118,7 +125,7 @@ export function useWizard(nav) {
 const kept = ({ id, name, query, node, folder, size }) => ({ id, name, query: query ?? '', node: node ?? '', folder: !!folder, ...(size && { size }) });
 
 /**
- * Favorites across the bottom of the map: a tap shows the place and its card, nothing is sent to the PC.
+ * Favorites across the bottom of the map: a tap shows the place, and plots the route to it (directRoute).
  * Arranged like the tiles of the other pages: a long press, then drag, resize or remove (tile-edit.js).
  */
 export function FavoritesBar({ tools, current, chosen, onPick, connection }) {

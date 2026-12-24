@@ -1273,6 +1273,8 @@
  "Sur cet iPad seulement": "仅限此 iPad",
  "Dans tous les cas, la carte suit le trajet : elle est à jour quand tu ouvres la page Nav.": "无论如何，地图都会跟踪行程：打开导航页面时即为最新。",
  "Dans l'ordre de la rangée en bas de la page Nav. L'étoile d'un lieu, sur la carte, l'ajoute ou le retire. Sur la page, reste appuyé sur un favori pour le déplacer, changer sa taille ou le supprimer.": "按导航页面底部一行的顺序排列。在地图上点按地点的星标可添加或移除。在页面上长按收藏可移动、调整大小或删除。",
+ "Tracer la route en touchant un favori": "点按收藏即规划航线",
+ "Sur cet iPad seulement. Désactivé, un appui montre seulement le lieu.": "仅限此 iPad。关闭时，点按只显示地点。",
  "Lieux découverts": "已发现的地点",
  "Quand un quantum t'amène à un lieu absent de la carte, ou que le jeu nomme autrement, StarOS te propose de la mettre à jour. Le jeu ne donne pas sa position exacte : seul l'astre le plus proche est connu.": "当量子跃迁把你带到地图上没有的地点，或游戏中名称不同的地点时，StarOS 会建议更新地图。游戏不提供精确位置：只知道最近的天体。",
  "Sans touche « diminuer », StarOS réinitialise puis remonte.": "没有“降低”键时，StarOS 会先重置再升高。",

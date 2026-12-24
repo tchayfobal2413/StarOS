@@ -8,7 +8,7 @@ import htm from 'htm';
 import { Icon } from './icons.js';
 import { CatalogStatus, KINDS, PlaceSearch, ago, isFolder, routable, useCatalog } from './explorer.js';
 import { focus, useFocus } from './navfocus.js';
-import { FavoritesBar, SetupWizard, cancelRoute, favoriteTools, routeReady, useWizard } from './nav.js';
+import { FavoritesBar, SetupWizard, cancelRoute, directRoute, favoriteTools, routeReady, useWizard } from './nav.js';
 import { forgetTrip, useTrip } from './trip.js';
 import { modelFor } from './models.js';
 import { forgetPlace } from './discover.js';
@@ -110,8 +110,11 @@ export function StarMapView({ state, connection }) {
     if (n) show(n);
     else focus.select(null);
     setPick({ id: d.id, at: focus.get() });
+    // Not when it would do nothing: a system, the place where the player is, the route already set.
+    const useful = !n || (routable(n) && n.id !== here && n.id !== dest);
+    if (directRoute.get() && routeReady(nav) && useful) tools.goFavorite(d);
   };
-  /** The card's button: a route is only sent from here, never by picking a place. */
+  /** The card's button. Picking a place on the map or in the search never sends a route. */
   const route = () => {
     if (wizard.missing) { wizard.show(); return; }
     if (chosen) tools.goFavorite(chosen);

@@ -1273,6 +1273,8 @@
  "Sur cet iPad seulement": "On this iPad only",
  "Dans tous les cas, la carte suit le trajet : elle est à jour quand tu ouvres la page Nav.": "Either way, the map follows the trip: it's up to date when you open the Nav page.",
  "Dans l'ordre de la rangée en bas de la page Nav. L'étoile d'un lieu, sur la carte, l'ajoute ou le retire. Sur la page, reste appuyé sur un favori pour le déplacer, changer sa taille ou le supprimer.": "In the order of the row at the bottom of the Nav page. A place's star, on the map, adds or removes it. On the page, press and hold a favourite to move it, resize it or delete it.",
+ "Tracer la route en touchant un favori": "Plot the route by tapping a favourite",
+ "Sur cet iPad seulement. Désactivé, un appui montre seulement le lieu.": "On this iPad only. When off, a tap only shows the place.",
  "Lieux découverts": "Discovered places",
  "Quand un quantum t'amène à un lieu absent de la carte, ou que le jeu nomme autrement, StarOS te propose de la mettre à jour. Le jeu ne donne pas sa position exacte : seul l'astre le plus proche est connu.": "When a quantum jump takes you to a place missing from the map, or one the game names differently, StarOS offers to update the map. The game doesn't give its exact position: only the nearest body is known.",
  "Sans touche « diminuer », StarOS réinitialise puis remonte.": "Without a “decrease” key, StarOS resets and then goes back up.",

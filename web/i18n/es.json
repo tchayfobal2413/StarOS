@@ -1273,6 +1273,8 @@
  "Sur cet iPad seulement": "Solo en este iPad",
  "Dans tous les cas, la carte suit le trajet : elle est à jour quand tu ouvres la page Nav.": "En cualquier caso, el mapa sigue el viaje: está al día cuando abres la página Nav.",
  "Dans l'ordre de la rangée en bas de la page Nav. L'étoile d'un lieu, sur la carte, l'ajoute ou le retire. Sur la page, reste appuyé sur un favori pour le déplacer, changer sa taille ou le supprimer.": "En el orden de la fila inferior de la página Nav. La estrella de un lugar, en el mapa, lo añade o lo quita. En la página, mantén pulsado un favorito para moverlo, cambiar su tamaño o eliminarlo.",
+ "Tracer la route en touchant un favori": "Trazar la ruta al tocar un favorito",
+ "Sur cet iPad seulement. Désactivé, un appui montre seulement le lieu.": "Solo en este iPad. Desactivado, un toque solo muestra el lugar.",
  "Lieux découverts": "Lugares descubiertos",
  "Quand un quantum t'amène à un lieu absent de la carte, ou que le jeu nomme autrement, StarOS te propose de la mettre à jour. Le jeu ne donne pas sa position exacte : seul l'astre le plus proche est connu.": "Cuando un salto cuántico te lleva a un lugar que no está en el mapa, o que el juego llama de otra forma, StarOS te propone actualizarlo. El juego no da su posición exacta: solo se conoce el astro más cercano.",
  "Sans touche « diminuer », StarOS réinitialise puis remonte.": "Sin tecla «bajar», StarOS reinicia y luego vuelve a subir.",
