@@ -3,6 +3,7 @@
 //   node tools/asgard/export.mjs            → web/models/anvil-asgard.glb (tools/asgard/asgard.js)
 //   node tools/asgard/export.mjs polaris    → web/models/rsi-polaris.glb (tools/polaris/polaris.js)
 //   node tools/asgard/export.mjs f7c        → web/models/f7c-hornet-mk-ii.glb (tools/f7c/f7c.js)
+//   node tools/asgard/export.mjs f7a        → web/models/f7a-hornet-mk-ii.glb (tools/f7c/f7c.js, military version)
 //   node tools/asgard/export.mjs corsair    → web/models/drake-corsair.glb (tools/corsair/corsair.js)
 //   node tools/asgard/export.mjs perseus    → web/models/rsi-perseus.glb (tools/perseus/perseus.js)
 //   node tools/asgard/export.mjs aurora2    → web/models/aurora-mk-ii.glb (tools/aurora2/aurora2.js)
@@ -44,6 +45,7 @@ const SHIPS = {
   asgard: { module: '/tools/asgard/asgard.js', build: 'buildAsgard', file: 'anvil-asgard.glb' },
   polaris: { module: '/tools/polaris/polaris.js', build: 'buildPolaris', file: 'rsi-polaris.glb' },
   f7c: { module: '/tools/f7c/f7c.js', build: 'buildF7C', file: 'f7c-hornet-mk-ii.glb' },
+  f7a: { module: '/tools/f7c/f7c.js', build: 'buildF7A', file: 'f7a-hornet-mk-ii.glb' },
   corsair: { module: '/tools/corsair/corsair.js', build: 'buildCorsair', file: 'drake-corsair.glb' },
   perseus: { module: '/tools/perseus/perseus.js', build: 'buildPerseus', file: 'rsi-perseus.glb' },
   aurora2: { module: '/tools/aurora2/aurora2.js', build: 'buildAuroraMk2', file: 'aurora-mk-ii.glb' },

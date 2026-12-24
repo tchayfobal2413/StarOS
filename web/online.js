@@ -158,7 +158,9 @@ const RestoreField = ({ send }) => html`<${Field} label="Déjà un profil sur un
 function Field({ label, hint, button, value = '', placeholder, max = 24, code = false, keep = false, onSend }) {
   const [text, setText] = useState(value);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setText(value), [value]);
+  // Follows a new value only: not on opening, what is typed at once would be lost.
+  const given = useRef(value);
+  useEffect(() => { if (given.current !== value) { given.current = value; setText(value); } }, [value]);
   const send = async (e) => {
     e.preventDefault();
     e.target.querySelector('input').blur();
