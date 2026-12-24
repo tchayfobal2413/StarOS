@@ -1,0 +1,74 @@
+// « Nouveautés »: what each update brings, shown once per device after the update, then kept in
+// Réglages › À propos. To announce something, add an entry at the TOP of NEWS with the next id:
+// a few items the player will notice, in plain words, no technical detail.
+import { h } from 'preact';
+import { useState } from 'preact/hooks';
+import htm from 'htm';
+import { Icon } from './icons.js';
+import { Portal } from './nav.js';
+import { LOCALE } from './i18n.js';
+
+const html = htm.bind(h);
+
+/** Newest first. `items`: icon (icons.js), title, one or two sentences. */
+export const NEWS = [
+  {
+    id: 1,
+    date: '2026-12-24',
+    items: [
+      ['ship', 'Origin M80 en 3D', "Son escalier descend avec les portes, son train sort avec ses trappes et ses réacteurs s'allument."],
+      ['view', 'Nouveautés à chaque mise à jour', 'Cette fenêtre résume ce qui change. Retrouve-la quand tu veux dans Réglages, À propos.'],
+      ['person', 'Le personnage en mode démo', "En démo, un bouton en haut de l'écran passe du vaisseau au personnage."],
+      ['group', "Barre du bas complète", "Tous les onglets tiennent maintenant sur le téléphone et sur toutes les tailles d'iPad."],
+    ],
+  },
+];
+
+const KEY = 'staros.news';
+const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+const write = () => { try { localStorage.setItem(KEY, String(NEWS[0].id)); } catch { /* private mode: shown again next time */ } };
+
+/** What this device has not seen: nothing on its very first launch, the last update when it never kept count. */
+function unseen() {
+  const seen = read();
+  if (seen != null) return NEWS.filter((n) => n.id > Number(seen));
+  try {
+    if (Object.keys(localStorage).some((k) => k.startsWith('staros.'))) return NEWS.slice(0, 1);
+  } catch { /* private mode */ }
+  write();
+  return [];
+}
+// Worked out once, before the app keeps anything on the device.
+const fresh = unseen();
+
+/** The entries to show now, and what to call once read. */
+export function useNews() {
+  const [entries, setEntries] = useState(fresh);
+  return [entries, () => { write(); setEntries([]); }];
+}
+
+const day = (date) => new Date(`${date}T12:00:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
+
+export const NewsList = ({ entries }) => entries.map((entry) => html`
+  <section class="news-entry" key=${entry.id}>
+    <h3 translate=${false}>${day(entry.date)}</h3>
+    <ul>${entry.items.map(([icon, title, text]) => html`
+      <li key=${title}><${Icon} name=${icon} /><div><b>${title}</b><p>${text}</p></div></li>`)}
+    </ul>
+  </section>`);
+
+export function News({ entries, version, onClose }) {
+  return html`
+    <${Portal}>
+      <div class="modal-backdrop">
+        <div class="modal news" role="dialog" aria-modal="true" aria-labelledby="news-title">
+          <div class="modal-head">
+            <h2 id="news-title">Nouveautés</h2>
+            ${version && html`<small translate=${false}>StarOS ${version}</small>`}
+          </div>
+          <div class="news-body"><${NewsList} entries=${entries} /></div>
+          <div class="modal-foot compact"><button class="mode on primary" onClick=${onClose}>C'est parti</button></div>
+        </div>
+      </div>
+    <//>`;
+}

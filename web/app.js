@@ -24,6 +24,7 @@ import { HathorGuide } from './hathor-wiki.js';
 import { HathorView, HathorPanel, HathorAlert, useHathorAlert, useHathorPreload } from './hathor.js';
 import { ActivityMenu, ActivityPage, ActivityTimer } from './activities.js';
 import { PowerView, PowerContext, PowerDeck, PowerShipSetup } from './power.js';
+import { News, useNews } from './news.js';
 import { GroupNews, Welcome, pending, useWelcome } from './online.js';
 import { SettingsPage, openSection } from './settings.js';
 import { SquadPage, SquadReminder } from './squad.js';
@@ -56,6 +57,7 @@ function App() {
   const [groupOpen, setGroupOpen] = useState(false);
   const [picking, setPicking] = useState(false); // the ship to show the group
   const [welcome, endWelcome] = useWelcome(state.online);
+  const [news, endNews] = useNews();
   const [newShip, askLater] = useNewShip(state.fleet);
   const choose = (id) => {
     setPage(id);
@@ -149,7 +151,7 @@ function App() {
     : html`<${ShipContext} key="ship" state=${state} vehicle=${vehicle} onPower=${() => choose('power')} />`;
   return html`
     <div class="app">
-      <${TopBar} state=${state} onActivity=${openActivity} />
+      <${TopBar} state=${state} connection=${connection} onActivity=${openActivity} />
       <${Banner} state=${state} />
       ${state.link === 'open' && actions.size === 0 && state.status?.state === 'connected' && html`
         <p class="banner">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
@@ -159,14 +161,15 @@ function App() {
                  activity=${activity} onGroup=${toggleGroup} onActivities=${openMenu} onHangar=${toggleHangar} onSettings=${toggleSettings} />
       ${menuOpen && html`<${ActivityMenu} state=${state} current=${activity} onChoose=${openActivity} onGroup=${openGroup} onClose=${() => setMenuOpen(false)} />`}
       <${HathorAlert} alert=${alert} onClose=${closeAlert} />
-      ${!welcome && html`<div class="asks">
+      ${!welcome && !news.length && html`<div class="asks">
         ${newShip && html`<${ShipQuestion} key=${newShip.id} ship=${newShip} connection=${connection} onLater=${askLater} />`}
         <${GroupNews} state=${state} connection=${connection} />
         <${SquadReminder} state=${state} wait=${!!newShip || picking || !!activity || settingsOpen} open=${groupOpen} onPick=${pickShip} />
         <${Onward} state=${state} connection=${connection} />
         <${Discovery} state=${state} connection=${connection} />
       </div>`}
-      <${PowerShipSetup} power=${state.power} connection=${connection} wait=${!!newShip || welcome} />
+      <${PowerShipSetup} power=${state.power} connection=${connection} wait=${!!newShip || welcome || !!news.length} />
+      ${!welcome && news.length > 0 && html`<${News} entries=${news} version=${state.app?.version} onClose=${endNews} />`}
       ${welcome && html`<${Welcome} online=${state.online} connection=${connection} onClose=${endWelcome} onGroup=${groupSettings} />`}
       <${Toast} feedback=${state.feedback} />
     </div>`;
@@ -347,7 +350,7 @@ function linkLabel(state) {
   }
 }
 
-function TopBar({ state, onActivity }) {
+function TopBar({ state, connection, onActivity }) {
   const vehicle = state.snapshot?.vehicle;
   const location = state.snapshot?.pilot?.location ?? [];
   const subtitle = location.length ? location.join(' › ') : vehicle?.manufacturer ?? state.snapshot?.seatName ?? 'En attente de la télémétrie';
@@ -361,9 +364,22 @@ function TopBar({ state, onActivity }) {
       <div class="header-right">
         <${UpdateButton} app=${state.app} />
         <${ActivityTimer} state=${state} onOpen=${onActivity} />
+        ${state.status?.state === 'demo' && html`<${DemoSwitch} state=${state} connection=${connection} />`}
         <span class="status ${color}"><i></i>${label}</span>
       </div>
     </header>`;
+}
+
+/** Demo only: aboard the ship, or the character on foot. The game itself decides otherwise. */
+function DemoSwitch({ state, connection }) {
+  if (!state.snapshot) return null;
+  const onFoot = !state.snapshot.vehicle;
+  const pick = (foot) => foot !== onFoot && connection.trigger(foot ? 'demo_on_foot' : 'demo_aboard');
+  return html`
+    <div class="demo-switch" role="group" aria-label="Voir en démo">
+      ${[[false, 'Vaisseau', 'ship'], [true, 'Personnage', 'person']].map(([foot, label, icon]) => html`
+        <button key=${icon} class=${foot === onFoot ? 'on' : ''} aria-pressed=${foot === onFoot} aria-label=${label} onClick=${() => pick(foot)}><${Icon} name=${icon} /><span>${label}</span></button>`)}
+    </div>`;
 }
 
 /** Shown when the PC app found a newer version: installing is done on the PC (Windows asks for consent). */

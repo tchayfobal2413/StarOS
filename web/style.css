@@ -1951,3 +1951,27 @@ main > .viewport.sq:only-child { flex: 1; height: auto; }
 .voice-say { margin: 0; font-size: 18px; color: var(--accent); }
 .voice-phrases { width: 100%; padding: 10px 12px; font: inherit; font-size: 16px; line-height: 1.5; color: var(--text); border: 1px solid var(--line); background: rgba(0, 0, 0, 0.35); resize: vertical; }
 .voice-phrases:focus { outline: none; border-color: var(--accent); }
+
+/* « Nouveautés » after an update, and in Réglages › À propos. */
+.modal.news { width: min(600px, 100%); }
+.news .modal-head small { color: var(--muted); font-size: 13px; letter-spacing: 0.08em; }
+.news-body { max-height: 62vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.modal.news .primary { margin: 0 0 0 auto; }
+.news-entry + .news-entry { margin-top: 22px; }
+.news-entry h3 { margin: 0 0 6px; font-size: 12px; font-weight: 500; letter-spacing: 0.08em; color: var(--muted); }
+.news-entry ul { margin: 0; padding: 0; list-style: none; }
+.news-entry li { display: flex; gap: 16px; padding: 14px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.news-entry li > svg.icon { flex: none; font-size: 24px; margin-top: 1px; color: var(--accent); }
+.news-entry b { font-size: 16px; font-weight: 600; }
+.news-entry p { margin: 4px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--muted); }
+
+/* Demo: ship or character. */
+.demo-switch { display: flex; border: 1px solid rgba(255, 255, 255, 0.14); }
+.demo-switch button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; letter-spacing: 0.04em; }
+.demo-switch button.on { background: rgba(255, 255, 255, 0.1); color: var(--text); }
+@media (max-width: 700px) {
+  .demo-switch button { padding: 0 11px; }
+  .demo-switch span { display: none; }
+  .app > header .title { min-width: 0; }
+  .app > header .title :is(h1, p) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

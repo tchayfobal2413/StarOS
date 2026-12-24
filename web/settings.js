@@ -22,6 +22,8 @@ import { LANGS, LOCALE, lang, setLang } from './i18n.js';
 
 const html = htm.bind(h);
 
+import { NEWS, NewsList } from './news.js';
+
 const AFK_DURATIONS = [[15, '15 min'], [30, '30 min'], [60, '1 h'], [120, '2 h']];
 
 /** Sends the Star Map macro settings: the bridge takes them all at once. */
@@ -231,6 +233,7 @@ function About({ connection, state: { app } }) {
         <p class="muted small">StarOS est gratuit et n'est pas affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
         <p class="muted small">La télémétrie reste entre ton PC et tes iPad. Les lieux viennent de la base communautaire UEX, les blueprints du Star Citizen Wiki.</p>
       <//>
+      <${Card} wide title="Nouveautés"><${NewsList} entries=${NEWS} /><//>
       <${BugReport} connection=${connection} />
     </div>`;
 }
