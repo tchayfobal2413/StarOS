@@ -8,7 +8,7 @@
   <meta name="description" content="StarOS turns your iPad into a cockpit for Star Citizen: 3D ship, power, Star Map, Hathor tracker, hangar. Free, open source, built on the official telemetry SDK.">
   <meta property="og:title" content="StarOS: your Star Citizen cockpit on iPad">
   <meta property="og:description" content="3D ship, power, Star Map, Hathor, hangar. Free and open source.">
-  <meta property="og:image" content="https://tchayfobal2413.github.io/StarOS/img/og.jpg">
+  <meta property="og:image" content="../img/og.jpg">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../icon.svg" type="image/svg+xml">
@@ -68,6 +68,7 @@
         <a href="#energie" style="--c: var(--orange)"><b>Power</b><span>Weapons, engines, shields</span></a>
         <a href="#nav" style="--c: var(--cyan)"><b>Nav</b><span>3D Star Map and routes</span></a>
         <a href="#hathor" style="--c: var(--amber)"><b>Hathor</b><span>Steps and timer</span></a>
+        <a href="#groupe" style="--c: var(--purple)"><b>Group</b><span>Squadron and shared map</span></a>
         <a href="#hangar" style="--c: var(--cyan)"><b>Hangar</b><span>Ships and blueprints</span></a>
         <a href="#pied" style="--c: var(--green)"><b>On foot</b><span>Health and gear</span></a>
         <a href="#minage" style="--c: var(--red)"><b>Mining</b><span>Decoded scans (testing)</span></a>
@@ -122,6 +123,20 @@
           <ul>
             <li>Guide: walkthrough, cave ores, trades, gear</li>
             <li>Progress kept on the PC, even if the iPad goes to sleep</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="feature" id="groupe" style="--c: var(--purple)">
+        <div class="shot frame"><img src="../img/activites.webp" width="1600" height="1200" loading="lazy" alt="Activities: Hathor and the executive hangar with everyone's progress, and Play as a group"></div>
+        <div>
+          <span class="tag">Group and activities</span>
+          <h3>Fly as a squadron, tick steps together.</h3>
+          <p>Pick a callsign, add your friends and create a group: your ships fly in 3D formation in the Group tab. On Hathor or the PYAM executive hangar, as soon as one member ticks a step or starts a timer, it is done for everyone.</p>
+          <ul>
+            <li>Shared map: a place one player adds shows up on everyone's Star Map</li>
+            <li>Executive hangar: the 7 tablets from Checkmate, Orbituary and Ruin Station</li>
+            <li>Optional: nothing is sent unless you tap, never your position or the ship you fly</li>
           </ul>
         </div>
       </article>
@@ -184,7 +199,7 @@
             <li>Your ship and character displays come from the game's <b>official telemetry</b></li>
             <li>Controls (doors, gear, lights, SCM / NAV…) go through the <b>official actions</b>, only when you tap</li>
             <li>Game files are <b>read only</b>, never changed</li>
-            <li>Telemetry stays on <b>your local network</b></li>
+            <li>Telemetry stays on <b>your local network</b>; the optional group server only gets what you share with a tap</li>
           </ul>
         </div>
         <div style="--c: var(--orange)" class="frame">
@@ -219,7 +234,7 @@
     <div class="wrap">
       <div>
         <h2>Join the crew.</h2>
-        <p>StarOS is made by two players, for players. Your ideas decide what comes next: Hathor speedruns, Pyro activities, a phone version…</p>
+        <p>StarOS is made by two players, for players. Your ideas decide what comes next: Hathor speedruns, new activities, a phone version…</p>
       </div>
       <div class="cta">
         <a class="btn main" id="discord" href="#communaute" data-discord="">Discord (soon)</a>

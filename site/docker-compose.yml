@@ -1,0 +1,14 @@
+# Site vitrine de StarOS. Portainer : Stacks > Add stack > Repository,
+# chemin du compose : site/docker-compose.yml (voir site/README.md).
+services:
+  site:
+    build: .
+    image: staros-site
+    restart: unless-stopped
+    # Le proxy (Apache, Nginx Proxy Manager…) de la machine le publie en HTTPS.
+    ports: ["127.0.0.1:8091:8080"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
