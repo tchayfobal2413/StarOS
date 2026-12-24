@@ -31,6 +31,7 @@ export function saveAccessCode(code) {
  * - nav: destination shortcuts and Star Map macro state (see bridge/src/nav.rs), or null
  * - catalog: Star Map catalog status ({state, count, updatedAt, error}); the list is at /catalog.json
  * - mining: screen reading status, signatures read and table status (see bridge/src/mining.rs), or null
+ * - online: friends, group and server (see bridge/src/online.rs)
  * - fleet, blueprints: the player's ships and blueprints (see bridge/src/fleet.rs, blueprints.rs)
  */
 export class Connection {
@@ -123,6 +124,12 @@ export class Connection {
         // Offset between the PC's clock and this device's, for the timer.
         this.set({ hathor: { ...message.data, offset: message.data.now - Date.now() } });
         break;
+      case 'activities':
+        this.set({ activities: message.data });
+        break;
+      case 'sessions':
+        this.set({ sessions: message.data });
+        break;
       case 'fleet':
         this.set({ fleet: message.data });
         break;
@@ -131,6 +138,9 @@ export class Connection {
         break;
       case 'layout':
         this.set({ layout: message.data });
+        break;
+      case 'online':
+        this.set({ online: message.data });
         break;
       case 'catalog':
         this.set({ catalog: message.data });

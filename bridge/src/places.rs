@@ -6,12 +6,12 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::{Catalog, Node};
+use crate::catalog::{Catalog, Node, SHARED};
 
 pub const PLACES_FILE: &str = "staros-places.json";
 const MAX: usize = 500;
 const KINDS: [&str; 3] = ["station", "outpost", "poi"];
-const WORLDS: [&str; 3] = ["system", "planet", "moon"];
+pub const WORLDS: [&str; 3] = ["system", "planet", "moon"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -32,6 +32,8 @@ pub struct Added {
     /// The world it is around: node id, and name in case the id changes.
     pub parent: String,
     pub parent_name: String,
+    /// Offered to everyone (see online.rs).
+    pub shared: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -82,7 +84,7 @@ pub fn node_id(game: &str) -> String {
 }
 
 /// For comparing names, whatever the case and the punctuation.
-fn compact(name: &str) -> String {
+pub fn compact(name: &str) -> String {
     name.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
@@ -108,9 +110,12 @@ impl Places {
                     return Err("Type de lieu inconnu".into());
                 }
                 let world = catalog.find(&parent).filter(|n| WORLDS.contains(&n.kind.as_str())).ok_or("Planète ou système absent de la carte")?;
-                let place = Added { game, name, kind, parent, parent_name: world.name.clone() };
+                let mut place = Added { game, name, kind, parent, parent_name: world.name.clone(), shared: false };
                 match self.added.iter_mut().find(|p| p.game == place.game) {
-                    Some(old) => *old = place, // keeps its rank in the list
+                    Some(old) => {
+                        place.shared = old.shared;
+                        *old = place; // keeps its rank in the list
+                    }
                     None => {
                         self.forget(&place.game);
                         self.added.push(place);
@@ -147,6 +152,8 @@ impl Places {
             let (system, name) = (catalog.system_of(&parent), compact(&place.name));
             let twin = catalog.nodes.iter()
                 .position(|n| !n.mine && !WORLDS.contains(&n.kind.as_str()) && (compact(&n.name) == name || compact(&n.alias) == name) && catalog.system_of(&n.id) == system);
+            // Shared by the players: it stays the player's own, with the id their favorites know.
+            let twin = twin.filter(|&i| !catalog.nodes[i].id.starts_with(SHARED) || { catalog.nodes.remove(i); false });
             if let Some(i) = twin {
                 catalog.nodes[i].game = place.game.clone();
                 continue;

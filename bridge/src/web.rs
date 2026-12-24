@@ -71,6 +71,10 @@ use crate::{
     hathor::Hathor,
     places,
     layout::{Layout, Layouts},
+    report::Report,
+    sessions,
+    activities,
+    online::{self, Online, Op},
     power::{Model as PowerModel, Power, Settings as PowerSettings},
     hub::{Command, Hub, TriggerReply},
     mining::{Mining, Mode},
@@ -95,6 +99,10 @@ struct AppState {
     power: Arc<Power>,
     fleet: Arc<fleet::Store>,
     blueprints: Arc<blueprints::Store>,
+    sessions: Arc<sessions::Store>,
+    activities: Arc<activities::Store>,
+    online: Arc<Online>,
+    report: Report,
     /// Can change while running ("new code" in the desktop window).
     access_code: watch::Receiver<Arc<str>>,
     /// A newer version on offer (desktop app's update check).
@@ -116,6 +124,10 @@ pub fn router(
     power: Arc<Power>,
     fleet: Arc<fleet::Store>,
     blueprints: Arc<blueprints::Store>,
+    sessions: Arc<sessions::Store>,
+    activities: Arc<activities::Store>,
+    online: Arc<Online>,
+    report: Report,
     access_code: watch::Receiver<Arc<str>>,
     update: watch::Receiver<Option<Arc<str>>>,
     models: PathBuf,
@@ -131,7 +143,7 @@ pub fn router(
         .route("/models/{file}", get(model_file))
         .route("/local/show", post(show))
         .fallback(static_file)
-        .with_state(AppState { hub, nav, catalog, mining, hathor, layouts, power, fleet, blueprints, access_code, update, models: Arc::new(models), clients, on_show })
+        .with_state(AppState { hub, nav, catalog, mining, hathor, layouts, power, fleet, blueprints, sessions, activities, online, report, access_code, update, models: Arc::new(models), clients, on_show })
 }
 
 /// From this PC only: another copy of the bridge asks this one to show its window, then quits.
@@ -243,7 +255,7 @@ async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, 
         if authorized {
             state.clients.fetch_add(1, Ordering::Relaxed);
         }
-        client(socket, state.hub, state.nav, state.catalog, state.mining, state.hathor, state.layouts, state.power, state.fleet, state.blueprints, state.update, authorized).await;
+        client(socket, state.hub, state.nav, state.catalog, state.mining, state.hathor, state.layouts, state.power, state.fleet, state.blueprints, state.sessions, state.activities, state.online, state.report, state.update, authorized).await;
         if authorized {
             state.clients.fetch_sub(1, Ordering::Relaxed);
         }
@@ -297,6 +309,10 @@ async fn client(
     power: Arc<Power>,
     fleet: Arc<fleet::Store>,
     blueprints: Arc<blueprints::Store>,
+    sessions: Arc<sessions::Store>,
+    activities: Arc<activities::Store>,
+    online: Arc<Online>,
+    report: Report,
     mut update: watch::Receiver<Option<Arc<str>>>,
     authorized: bool,
 ) {
@@ -308,12 +324,16 @@ async fn client(
     tracing::info!("web app connected");
     let mut nav_state = nav.subscribe();
     let mut catalog_state = catalog.subscribe();
+    hathor.publish();
     let mut hathor_state = hathor.subscribe();
     let mut power_state = power.subscribe();
     let mut layout_state = layouts.subscribe();
     let mut mining_state = mining.subscribe();
     let mut fleet_state = fleet.subscribe();
+    let mut sessions_state = sessions.subscribe();
+    let mut activities_state = activities.subscribe();
     let mut blueprints_state = blueprints.subscribe();
+    let mut online_state = online.subscribe();
 
     // First messages: current state.
     let hello = [
@@ -327,7 +347,10 @@ async fn client(
         Message::Text(power_state.borrow_and_update().as_ref().into()),
         Message::Text(layout_state.borrow_and_update().as_ref().into()),
         Message::Text(fleet_state.borrow_and_update().as_ref().into()),
+        Message::Text(sessions_state.borrow_and_update().as_ref().into()),
+        Message::Text(activities_state.borrow_and_update().as_ref().into()),
         Message::Text(blueprints_state.borrow_and_update().as_ref().into()),
+        Message::Text(online_state.borrow_and_update().as_ref().into()),
         app_message(&update.borrow_and_update()),
         Message::Text(mining_state.borrow_and_update().as_ref().into()),
     ];
@@ -374,8 +397,20 @@ async fn client(
                 Message::Text(layout_state.borrow_and_update().as_ref().into())
             }
             changed = mining_state.changed() => {
-                if changed.is_err() { break; }
+                if changed.is_err() { break }
                 Message::Text(mining_state.borrow_and_update().as_ref().into())
+            }
+            changed = activities_state.changed() => {
+                if changed.is_err() { break }
+                Message::Text(activities_state.borrow_and_update().as_ref().into())
+            }
+            changed = online_state.changed() => {
+                if changed.is_err() { break }
+                Message::Text(online_state.borrow_and_update().as_ref().into())
+            }
+            changed = sessions_state.changed() => {
+                if changed.is_err() { break }
+                Message::Text(sessions_state.borrow_and_update().as_ref().into())
             }
             Some(message) = others.recv() => text(message),
             changed = fleet_state.changed() => {
@@ -396,13 +431,33 @@ async fn client(
             incoming = socket.recv() => {
                 match incoming {
                     Some(Ok(Message::Text(body))) => {
-                        if let Ok(message) = serde_json::from_str::<HathorIn>(&body) {
-                            let (id, reply) = hathor_message(&hathor, message);
-                            let _ = replies_tx.send((id, reply)).await;
+                        if let Ok(tap) = serde_json::from_str::<TapIn>(&body) {
+                            let (id, op) = tap.op();
+                            let _ = replies_tx.send((id, online.tap(op))).await;
+                            continue;
+                        }
+                        if let Ok(edit) = serde_json::from_str::<online::Edit>(&body) {
+                            let (online, replies) = (online.clone(), replies_tx.clone());
+                            tokio::spawn(async move { let _ = replies.send(online.edit(edit).await).await; });
                             continue;
                         }
                         if let Ok(edit) = serde_json::from_str::<places::Edit>(&body) {
                             let _ = replies_tx.send((edit.id(), catalog.edit(edit))).await;
+                            continue;
+                        }
+                        if let Ok(ask) = serde_json::from_str::<ReportIn>(&body) {
+                            let (report, replies) = (report.clone(), replies_tx.clone());
+                            tokio::task::spawn_blocking(move || {
+                                let (id, text) = match ask {
+                                    ReportIn::BugReport { id } => (id, report.text()),
+                                    ReportIn::GameKeys { id } => (id, serde_json::to_string(&report.game_keys()).unwrap_or_default()),
+                                };
+                                let _ = replies.blocking_send((id, TriggerReply::new("ok", text)));
+                            });
+                            continue;
+                        }
+                        if let Ok(edit) = serde_json::from_str::<sessions::Edit>(&body) {
+                            let _ = replies_tx.send(sessions.edit(edit)).await;
                             continue;
                         }
                         if let Ok(edit) = serde_json::from_str::<fleet::Edit>(&body) {
@@ -440,26 +495,41 @@ async fn client(
     tracing::info!("web app disconnected");
 }
 
-/// Hathor tracker messages (see hathor.rs), answered at once by a result.
+/// What the player ticks and times (see hathor.rs, activities.rs), answered at once by a result.
 #[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
-enum HathorIn {
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+enum TapIn {
     HathorStep { id: u64, step: usize, done: bool },
     HathorFire { id: u64 },
     HathorReset { id: u64 },
-    #[serde(rename_all = "camelCase")]
     HathorSettings { id: u64, site: String, duration_min: u32, respawn_min: u32, warn_min: u32 },
+    ActivityStep { id: u64, key: String, done: bool },
+    /// Starts the timer as if `ago` ms had already passed; None stops it.
+    ActivityTimer { id: u64, key: String, ago: Option<u64> },
+    ActivityReset { id: u64, activity: String },
 }
 
-fn hathor_message(hathor: &Hathor, message: HathorIn) -> (u64, TriggerReply) {
-    match message {
-        HathorIn::HathorStep { id, step, done } => (id, hathor.step(step, done)),
-        HathorIn::HathorFire { id } => (id, hathor.fire()),
-        HathorIn::HathorReset { id } => (id, hathor.reset()),
-        HathorIn::HathorSettings { id, site, duration_min, respawn_min, warn_min } => {
-            (id, hathor.settings(site, duration_min, respawn_min, warn_min))
+impl TapIn {
+    fn op(self) -> (u64, Op) {
+        match self {
+            TapIn::HathorStep { id, step, done } => (id, Op::HathorStep { step, done }),
+            TapIn::HathorFire { id } => (id, Op::HathorFire { ago: 0 }),
+            TapIn::HathorReset { id } => (id, Op::HathorReset),
+            TapIn::HathorSettings { id, site, duration_min, respawn_min, warn_min } => (id, Op::HathorSettings { site, duration_min, respawn_min, warn_min }),
+            TapIn::ActivityStep { id, key, done } => (id, Op::Step { key, done }),
+            TapIn::ActivityTimer { id, key, ago } => (id, Op::Timer { key, ago }),
+            TapIn::ActivityReset { id, activity } => (id, Op::Reset { activity }),
         }
     }
+}
+
+/// What is read on demand, in the result's message: the text of a bug report, for the player to read
+/// (see report.rs), and the shortcuts changed in the game (JSON, see gamekeys.rs).
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum ReportIn {
+    BugReport { id: u64 },
+    GameKeys { id: u64 },
 }
 
 /// Tiles shown (see layout.rs).

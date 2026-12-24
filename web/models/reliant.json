@@ -1,0 +1,17 @@
+{
+  "ramp": {"node": "Ramp", "axis": "x", "angle": -33.6},
+  "gear": [
+    {"nodes": ["Wings"], "axis": "z", "angle": -90},
+    {"nodes": ["Seat_R", "Seat_L"], "axis": "z", "angle": 90},
+    {"nodes": ["Gear_RF", "Gear_LF", "Gear_RB", "Gear_LB"], "axis": "x", "angle": -90},
+    {"nodes": ["GearDoor_RO", "GearDoor_LI"], "axis": "z", "angle": 100},
+    {"nodes": ["GearDoor_RI", "GearDoor_LO"], "axis": "z", "angle": -100},
+    {"nodes": ["FinSlide_R", "FinSlide_L"], "axis": "x", "angle": 111.57},
+    {"nodes": ["FinTrim_R", "FinTrim_L"], "axis": "x", "angle": -111.57},
+    {"nodes": ["Fin_RU", "Fin_LD"], "axis": "z", "angle": -45},
+    {"nodes": ["Fin_RD", "Fin_LU"], "axis": "z", "angle": 45},
+    {"nodes": ["NozzleSlide_R", "NozzleSlide_L"], "axis": "x", "angle": 124.41},
+    {"nodes": ["NozzleTrim_R", "NozzleTrim_L"], "axis": "x", "angle": -124.41}
+  ],
+  "vtol": {"nodes": ["Engine_R", "Engine_L"], "axis": "x", "angle": -90}
+}

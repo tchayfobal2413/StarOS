@@ -2,6 +2,7 @@
 // doesn't know it, the player is asked on arrival whether to add it, to link it to a place already
 // there under another name, or to ignore it. When the game only spells it otherwise, the map can take
 // the game's name. The bridge keeps the answers (bridge/src/places.rs).
+// With the StarOS server (online.js), a place the player adds is on everyone's map.
 // Nothing is sent to the game, which gives no coordinates: only the world around is known.
 
 import { h } from 'preact';
@@ -149,6 +150,7 @@ const finder = new Finder(load().map((f) => ({ ...f, at: -Infinity })));
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(finder.found.map(({ game, name, node, parent }) => ({ game, name, node, parent })))); } catch { /* private browsing */ } };
 const later = new Set();
 
+const sharePlace = (connection, { game, name }) => connection.request('placeShare', { game }, `${name} ajouté à la carte de tous`);
 export const forgetPlace = (connection, node) => connection.request('placeForget', { game: node.game }, `${node.name} retiré de la carte`);
 
 /** Asks about the places found, one at a time. */
@@ -176,7 +178,7 @@ export function Discovery({ state, connection }) {
     const other = () => { waiting.node = null; store(); again((n) => n + 1); };
     return html`<${Spelling} key=${waiting.game} place=${waiting} node=${catalog.byId.get(waiting.node)} connection=${connection} onClose=${close} onOther=${other} />`;
   }
-  return html`<${Question} key=${waiting.game} place=${waiting} catalog=${catalog} connection=${connection} onClose=${close} />`;
+  return html`<${Question} key=${waiting.game} place=${waiting} catalog=${catalog} connection=${connection} online=${state.online} onClose=${close} />`;
 }
 
 /** The game has another name for a place of the map: its own makes the search in the game work. */
@@ -204,12 +206,21 @@ function Spelling({ place, node, connection, onClose, onOther }) {
     </section>`;
 }
 
-function Question({ place, catalog, connection, onClose }) {
+function Question({ place, catalog, connection, online, onClose }) {
   const [kind, setKind] = useState(null);
   const [world, setWorld] = useState(null);
   const [busy, setBusy] = useState(false);
   const parent = world ?? place.parent ?? (place.start && catalog.path(place.start)[0]?.id) ?? null;
   const type = kind ?? kindOf(place.name, catalog.byId.get(parent));
+  // With the server, for everyone: only on this tap, and never with the game's id.
+  const add = async () => {
+    const share = online?.usable;
+    setBusy(true);
+    const reply = await connection.request('placeAdd', { game: place.game, name: place.name, kind: type, parent }, share ? null : `${place.name} ajouté à la carte`);
+    if (reply?.outcome === 'ok' && share) await sharePlace(connection, place);
+    setBusy(false);
+    if (reply?.outcome === 'ok') onClose(true);
+  };
   const alike = useMemo(() => lookalikes(catalog, place.name, parent), [catalog, place.name, parent]);
   const send = async (message, payload, done) => {
     setBusy(true);
@@ -232,9 +243,10 @@ function Question({ place, catalog, connection, onClose }) {
         <div class="place-row"><span>C'est déjà…</span>
           ${alike.map((n) => html`<button class="mode" disabled=${busy} onClick=${() => send('placeLink', { node: n.id }, `Relié à ${n.name}`)}>${n.name}</button>`)}
         </div>`}
+      ${online?.usable && html`<p>Il sera sur la carte de tous les joueurs. Seuls son nom, son type et l'astre sont envoyés.</p>`}
       <footer>
         <button class="mode" disabled=${busy} onClick=${() => send('placeIgnore', {}, 'Lieu ignoré')}>Ignorer</button>
-        <button class="mode on" disabled=${busy || !parent} onClick=${() => send('placeAdd', { kind: type, parent }, `${place.name} ajouté à la carte`)}>Ajouter à la carte</button>
+        <button class="mode on" disabled=${busy || !parent} onClick=${add}>Ajouter à la carte</button>
       </footer>
     </section>`;
 }
@@ -257,7 +269,7 @@ function WorldSelect({ catalog, value, onChange }) {
 // MARK: - In the settings
 
 /** What was added, linked or ignored; each can be put right or taken back. */
-export function PlacesSettings({ status, connection }) {
+export function PlacesSettings({ status, connection, online }) {
   const catalog = useCatalog(status);
   const { added = [], linked = [], ignored = [] } = status?.places ?? {};
   if (!added.length && !linked.length && !ignored.length) return html`<p class="muted small">Aucun lieu pour l'instant.</p>`;
@@ -268,7 +280,8 @@ export function PlacesSettings({ status, connection }) {
     <div class="place-list">
       ${added.map((p) => html`
         <div class="set-item" key=${p.game}>
-          <span>${p.name}<small>Ajouté</small></span>
+          <span>${p.name}<small>${p.shared ? 'Sur la carte de tous' : 'Sur ta carte seulement'}</small></span>
+          ${online?.usable && !p.shared && html`<button class="mode wide-btn" onClick=${() => sharePlace(connection, p)}>Partager</button>`}
           ${catalog && html`<${WorldSelect} catalog=${catalog} value=${catalog.byId.has(p.parent) ? p.parent : null} onChange=${(parent) => save(p, { parent })} />`}
           <select class="place-sel" aria-label=${`Type de ${p.name}`} value=${p.kind} onChange=${(e) => save(p, { kind: e.target.value })}>
             ${CHOICES.map(([id]) => html`<option value=${id} selected=${id === p.kind}>${KINDS[id].label}</option>`)}

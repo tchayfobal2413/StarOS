@@ -3,6 +3,7 @@
 //   node tools/asgard/export.mjs            → web/models/anvil-asgard.glb (tools/asgard/asgard.js)
 //   node tools/asgard/export.mjs polaris    → web/models/rsi-polaris.glb (tools/polaris/polaris.js)
 //   node tools/asgard/export.mjs f7c        → web/models/f7c-hornet-mk-ii.glb (tools/f7c/f7c.js)
+//   node tools/asgard/export.mjs f7a        → web/models/f7a-hornet-mk-ii.glb (tools/f7c/f7c.js, military version)
 //   node tools/asgard/export.mjs corsair    → web/models/drake-corsair.glb (tools/corsair/corsair.js)
 //   node tools/asgard/export.mjs perseus    → web/models/rsi-perseus.glb (tools/perseus/perseus.js)
 //   node tools/asgard/export.mjs aurora2    → web/models/aurora-mk-ii.glb (tools/aurora2/aurora2.js)
@@ -17,6 +18,22 @@
 //   node tools/asgard/export.mjs andromeda  → web/models/constellation-andromeda.glb (tools/andromeda/andromeda.js)
 //   node tools/asgard/export.mjs mole       → web/models/argo-mole.glb (tools/mole/mole.js)
 //   node tools/asgard/export.mjs shiv       → web/models/shiv.glb (tools/shiv/shiv.js)
+//   node tools/asgard/export.mjs sabre      → web/models/sabre.glb (tools/sabre/sabre.js)
+//   node tools/asgard/export.mjs vanguard   → web/models/vanguard.glb (tools/vanguard/vanguard.js)
+//   node tools/asgard/export.mjs arrow      → web/models/arrow.glb (tools/arrow/arrow.js)
+//   node tools/asgard/export.mjs nomad      → web/models/nomad.glb (tools/nomad/nomad.js)
+//   node tools/asgard/export.mjs mustang    → web/models/mustang.glb (tools/mustang/mustang.js)
+//   node tools/asgard/export.mjs zeus       → web/models/zeus.glb (tools/zeus/zeus.js)
+//   node tools/asgard/export.mjs lightning  → web/models/lightning.glb (tools/lightning/lightning.js)
+//   node tools/asgard/export.mjs eclipse    → web/models/eclipse.glb (tools/eclipse/eclipse.js)
+//   node tools/asgard/export.mjs mantis     → web/models/mantis.glb (tools/mantis/mantis.js)
+//   node tools/asgard/export.mjs redeemer   → web/models/redeemer.glb (tools/redeemer/redeemer.js)
+//   node tools/asgard/export.mjs hull-a     → web/models/hull-a.glb (tools/hull-a/hull-a.js)
+//   node tools/asgard/export.mjs retaliator → web/models/retaliator.glb (tools/retaliator/retaliator.js)
+//   node tools/asgard/export.mjs reliant    → web/models/reliant.glb (tools/reliant/reliant.js)
+//   node tools/asgard/export.mjs valkyrie   → web/models/valkyrie.glb (tools/valkyrie/valkyrie.js)
+//   node tools/asgard/export.mjs starfarer  → web/models/starfarer.glb (tools/starfarer/starfarer.js, inachevé : réglages dans tools/starfarer/starfarer.json)
+//   node tools/asgard/export.mjs defender   → web/models/defender.glb (tools/defender/defender.js, inachevé : réglages dans tools/defender/defender.json)
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -28,6 +45,7 @@ const SHIPS = {
   asgard: { module: '/tools/asgard/asgard.js', build: 'buildAsgard', file: 'anvil-asgard.glb' },
   polaris: { module: '/tools/polaris/polaris.js', build: 'buildPolaris', file: 'rsi-polaris.glb' },
   f7c: { module: '/tools/f7c/f7c.js', build: 'buildF7C', file: 'f7c-hornet-mk-ii.glb' },
+  f7a: { module: '/tools/f7c/f7c.js', build: 'buildF7A', file: 'f7a-hornet-mk-ii.glb' },
   corsair: { module: '/tools/corsair/corsair.js', build: 'buildCorsair', file: 'drake-corsair.glb' },
   perseus: { module: '/tools/perseus/perseus.js', build: 'buildPerseus', file: 'rsi-perseus.glb' },
   aurora2: { module: '/tools/aurora2/aurora2.js', build: 'buildAuroraMk2', file: 'aurora-mk-ii.glb' },
@@ -42,6 +60,22 @@ const SHIPS = {
   andromeda: { module: '/tools/andromeda/andromeda.js', build: 'buildAndromeda', file: 'constellation-andromeda.glb' },
   mole: { module: '/tools/mole/mole.js', build: 'buildMole', file: 'argo-mole.glb' },
   shiv: { module: '/tools/shiv/shiv.js', build: 'buildShiv', file: 'shiv.glb' },
+  sabre: { module: '/tools/sabre/sabre.js', build: 'buildSabre', file: 'sabre.glb' },
+  vanguard: { module: '/tools/vanguard/vanguard.js', build: 'buildVanguard', file: 'vanguard.glb' },
+  arrow: { module: '/tools/arrow/arrow.js', build: 'buildArrow', file: 'arrow.glb' },
+  nomad: { module: '/tools/nomad/nomad.js', build: 'buildNomad', file: 'nomad.glb' },
+  mustang: { module: '/tools/mustang/mustang.js', build: 'buildMustang', file: 'mustang.glb' },
+  zeus: { module: '/tools/zeus/zeus.js', build: 'buildZeus', file: 'zeus.glb' },
+  lightning: { module: '/tools/lightning/lightning.js', build: 'buildLightning', file: 'lightning.glb' },
+  eclipse: { module: '/tools/eclipse/eclipse.js', build: 'buildEclipse', file: 'eclipse.glb' },
+  mantis: { module: '/tools/mantis/mantis.js', build: 'buildMantis', file: 'mantis.glb' },
+  redeemer: { module: '/tools/redeemer/redeemer.js', build: 'buildRedeemer', file: 'redeemer.glb' },
+  'hull-a': { module: '/tools/hull-a/hull-a.js', build: 'buildHullA', file: 'hull-a.glb' },
+  retaliator: { module: '/tools/retaliator/retaliator.js', build: 'buildRetaliator', file: 'retaliator.glb' },
+  reliant: { module: '/tools/reliant/reliant.js', build: 'buildReliant', file: 'reliant.glb' },
+  valkyrie: { module: '/tools/valkyrie/valkyrie.js', build: 'buildValkyrie', file: 'valkyrie.glb' },
+  starfarer: { module: '/tools/starfarer/starfarer.js', build: 'buildStarfarer', file: 'starfarer.glb' },
+  defender: { module: '/tools/defender/defender.js', build: 'buildDefender', file: 'defender.glb' },
 };
 const ship = SHIPS[process.argv[2] ?? 'asgard'];
 if (!ship) throw new Error(`modèle inconnu : ${process.argv[2]} (${Object.keys(SHIPS).join(', ')})`);

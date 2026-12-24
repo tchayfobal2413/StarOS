@@ -1,0 +1,11 @@
+{
+  "look": [0.45, -0.18, -0.87],
+  "ramp": { "node": "Ramp", "axis": "x", "angle": -48.2 },
+  "gear": [
+    { "nodes": ["Gear_RF", "Gear_LF"], "axis": "x", "angle": -90 },
+    { "nodes": ["Gear_RB", "Gear_LB"], "axis": "x", "angle": 90 },
+    { "nodes": ["GearDoor_RF", "GearDoor_RB"], "axis": "z", "angle": 62 },
+    { "nodes": ["GearDoor_LF", "GearDoor_LB"], "axis": "z", "angle": -62 }
+  ],
+  "vtol": { "nodes": ["Arm_RD", "Arm_LD"], "axis": "x", "angle": -32 }
+}
