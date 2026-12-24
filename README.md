@@ -63,6 +63,10 @@ Chaque raccourci se change d'un appui : une fenêtre propose les touches à main
 
 **Commande vocale** (*Réglages › Commande vocale*, désactivée par défaut) : dis « OK, lance la navigation vers Everus » et StarOS lance la même macro que le bouton. Chaque action des pages Vol, Énergie et À pied a ses phrases (« OK, sors le train », « OK, énergie aux boucliers »…), comme l'annulation de la route, l'anti-AFK et tes propres raccourcis (leur nom) ; touche une ligne pour mettre les tiennes. La navigation comprend les lieux de la Star Map par leur nom complet ou court (« Everus », « Hurston L1 », « portail de Pyro ») : tous ceux du système où tu es, et les villes, stations, planètes et lunes des autres, pour lesquels la route va d'abord au portail.
 
+*Voix améliorée* (même page, *Installer*, 663 Mo à télécharger une fois) : remplace la reconnaissance et la voix de Windows. La phrase n'a plus à être exacte (« OK, mais le casque » met le casque) et dix voix sont au choix. Tout tourne sur le PC (`bridge/src/speech.rs`), sans rien envoyer ; le rapprochement par les sons est dans `bridge/src/sounds.rs`. Moteur [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4 (Apache 2.0), reconnaissance Parakeet TDT 0.6b v3 de NVIDIA ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), voix Supertonic 3 de Supertone, détection de parole Silero VAD (MIT). Les fichiers viennent des versions publiées par sherpa-onnx et leur empreinte est vérifiée.
+
+**Nouveautés** (`web/news.js`) : après une mise à jour, une fenêtre résume ce qui change, une fois par appareil ; elle reste dans *Réglages › À propos*. À compléter avant chaque passage sur `PROD`. En démo, un bouton en haut passe du vaisseau au personnage.
+
 - **C'est le micro du PC qui écoute**, celui par défaut dans Windows : les navigateurs n'ouvrent le micro qu'aux pages HTTPS. La reconnaissance est celle de Windows (SAPI), en français seulement et sur le PC : rien n'est enregistré ni envoyé. Il faut la *Reconnaissance vocale* du français dans les options linguistiques de Windows.
 - **Déclenchement** : un mot d'appel avant chaque commande (« OK » par défaut) ou une touche à maintenir en parlant. Les phrases sont une liste fixe, et une phrase lance une seule action. Couper le vaisseau, les moteurs ou les boucliers et ouvrir les portes demandent une reconnaissance plus sûre.
 - **Retour** : la phrase comprise s'affiche sur l'iPad et, au choix, le PC la répète à voix haute. Les macros au clavier demandent toujours Star Citizen au premier plan.
@@ -178,7 +182,7 @@ cargo test
 - Macro Star Map : dépend de l'interface du jeu, à recalibrer si un patch la modifie. Windows uniquement.
 - Position : noms de lieux seulement, pas de coordonnées.
 - Minage : la lecture de l'écran dépend du HUD du jeu (police, position) et n'existe que sous Windows ; un patch peut changer les signatures avant la mise à jour du wiki. La saisie manuelle et la table de référence restent disponibles.
-- Commande vocale : Windows et français uniquement ; la reconnaissance dépend du micro et du bruit (règle l'exigence, ou passe en touche à maintenir).
+- Commande vocale : Windows et français uniquement ; sans la voix améliorée, la reconnaissance dépend du micro et du bruit (règle l'exigence, ou passe en touche à maintenir).
 - Le modèle 3D est une forme stylisée originale (les assets du jeu ne peuvent pas être réutilisés).
 
 Chaque action part d'un appui volontaire du joueur ; seul l'anti-AFK, quand tu l'actives, répète l'ouverture de la mobiGlas. La télémétrie reste sur ton réseau local : le serveur StarOS ne reçoit que ce que tu partages d'un appui (un lieu) ou coches en groupe, jamais ta position, ton vaisseau ni les identifiants du jeu.

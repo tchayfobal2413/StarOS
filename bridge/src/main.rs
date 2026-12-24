@@ -32,6 +32,9 @@ mod places;
 mod power;
 mod report;
 mod sessions;
+mod sherpa;
+mod sounds;
+mod speech;
 #[cfg(windows)]
 mod update;
 mod voice;

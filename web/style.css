@@ -1973,5 +1973,13 @@ main > .viewport.sq:only-child { flex: 1; height: auto; }
   .demo-switch button { padding: 0 11px; }
   .demo-switch span { display: none; }
   .app > header .title { min-width: 0; }
-  .app > header .title :is(h1, p) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app > header .title :is(h1, p) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* The voice to choose, and its download (voice.js). */
+.voice-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; }
+.voice-pick .mode { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 56px; padding: 8px 4px; font-size: 14px; }
+.voice-pick small { font-size: 12px; font-weight: 400; letter-spacing: 0; opacity: 0.75; }
+.voice-try { justify-self: start; }
+.voice-load { height: 6px; background: rgba(255, 255, 255, 0.1); }
+.voice-load i { display: block; height: 100%; background: var(--accent); transition: width 0.3s linear; }

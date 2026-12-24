@@ -12,6 +12,9 @@ Dernière mise à jour : 24/12/2026.
 
 | Date | Décision |
 |---|---|
+| 24/12 | Une **issue par tâche**, ouverte au début et complétée à la fin (demande d'Alexis). |
+| 24/12 | Chaque passage sur `PROD` ajoute une entrée en haut de `web/news.js` : c'est la fenêtre « Nouveautés » de l'iPad. |
+| 24/12 | Voix améliorée : moteur local téléchargé à la demande (sherpa-onnx, Parakeet, Supertonic). Celle de Windows reste en secours. |
 | 24/12 | `PROD` sert de branche de test tant qu'on n'est que 2 utilisateurs (voir [CLAUDE.md](../CLAUDE.md)). |
 | 24/12 | Commande vocale : c'est le micro du **PC** qui écoute, reconnaissance locale de Windows, déclenchée par « OK » ou une touche. Désactivée par défaut. |
 | 24/12 | Nav : toucher une **tuile du bas** trace la route directement. Un lieu touché sur la carte ou dans la recherche demande toujours *Tracer la route*. Réglable dans *Réglages › Navigation › Favoris*. |
@@ -55,9 +58,9 @@ Dernière mise à jour : 24/12/2026.
 - [ ] Route directe depuis les tuiles du bas : essayée en mode démo seulement au moment de la livraison.
 - [ ] Minage (#15) : Léo voulait l'essayer avant de le fusionner. Le code **est déjà dans `PROD`** ; aucun essai en jeu n'a été retrouvé.
 - [ ] Fenêtre du PC traduite : vue dans un navigateur, pas sous Windows.
+- [ ] Voix améliorée (#125, #126) : essayée avec des voix de synthèse et du bruit, jamais avec un vrai micro ni sous Windows.
 
 **À faire ou à décider**
-- [ ] Voix de réponse de la commande vocale : Léo trouve celle de Windows mauvaise (24/12). Échantillons de voix libres envoyés (Kokoro, Siwis, Jessica, Pierre), choix attendu.
 - [ ] Traduction automatique : le secret GitHub `ANTHROPIC_API_KEY` (API payante) n'est pas renseigné. Sans lui, le build liste les textes manquants sans les traduire : il faut demander à Claude de les écrire. À jour au 24/12 (0 manquant).
 - [ ] Discord : le plan (`docs/discord-guilde.md`) et le prompt de création (`docs/prompt-discord.md`) sont sur la branche `claude/funny-allen-3i4apq`, pas sur `PROD`. Il manque la date de la première sortie.
 - [ ] Énergie complète comme GameGlass (toutes les colonnes, vrai nombre de crans par vaisseau) : attendait le fichier `.xml` de GameGlass et une capture de l'écran d'énergie du F7. À comparer d'abord avec ce qu'Alexis a fait depuis.

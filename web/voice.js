@@ -40,7 +40,7 @@ export function VoiceSettings({ connection, state: { voice } }) {
   const heard = voice.heard;
   return html`
     <div class="set-grid">
-      <${Card} title="Écoute" note="Le micro du PC écoute, pas celui de l'iPad. La reconnaissance est celle de Windows, en français : rien n'est enregistré ni envoyé sur Internet.">
+      <${Card} title="Écoute" note="Le micro du PC écoute, pas celui de l'iPad. Tout se passe sur le PC, en français : rien n'est enregistré ni envoyé sur Internet.">
         <${Switch} label="Commande vocale" on=${s.enabled} disabled=${voice.state === 'unavailable'} onChange=${(enabled) => save({ enabled })} />
         <div class="row setting"><span>État</span><b class=${tone}>${status}</b></div>
         ${voice.state === 'unavailable' && html`<p class="warning small">Le relais doit tourner sur le PC Windows du jeu.</p>`}
@@ -67,6 +67,7 @@ export function VoiceSettings({ connection, state: { voice } }) {
         </div>
         <${Switch} label="Le PC répond à voix haute" on=${s.speak} onChange=${(speak) => save({ speak })} />
       <//>
+      <${BetterVoice} voice=${voice} connection=${connection} onPick=${(n) => save({ voice: n })} />
       <${Card} wide title="Naviguer" note="N'importe quelle ville, station, planète ou lune de la Star Map, par son nom complet ou court. Vers un autre système, StarOS trace d'abord la route du portail.">
         <p class="voice-say" translate=${false}>« ${before}${EXAMPLE} »</p>
         <p class="muted small">Marche aussi avec <span translate=${false}>${OTHER_WAYS}</span></p>
@@ -89,6 +90,30 @@ export function VoiceSettings({ connection, state: { voice } }) {
       <//>
     </div>
     ${editing && html`<${PhraseEditor} command=${editing} connection=${connection} onClose=${() => setEditing(null)} />`}`;
+}
+
+/** The voice and the recognition downloaded on demand (see bridge/src/speech.rs), instead of Windows' own. */
+function BetterVoice({ voice, connection, onPick }) {
+  const { state, progress, error } = voice.better;
+  const at = voice.settings.voice;
+  const ready = state === 'ready';
+  return html`
+    <${Card} wide title="Voix améliorée" note=${ready
+      ? "StarOS te comprend même si la phrase n'est pas exacte, et répond avec la voix de ton choix."
+      : "Remplace la reconnaissance et la voix de Windows par de bien meilleures, qui tournent aussi sur le PC. À télécharger une seule fois."}>
+      ${state === 'downloading' ? html`
+        <div class="voice-load" role="progressbar" aria-valuenow=${progress} aria-valuemin="0" aria-valuemax="100"><i style=${`width: ${progress}%`}></i></div>
+        <p class="muted small">${progress < 100 ? `Téléchargement : ${progress} %` : 'Installation, encore une minute…'}</p>`
+      : ready ? html`
+        <div class="voice-pick" role="radiogroup" aria-label="Voix de StarOS">
+          ${Array.from({ length: voice.voices }, (_, n) => html`
+            <button key=${n} class="mode ${n === at ? 'on' : ''}" role="radio" aria-checked=${n === at} onClick=${() => n !== at && onPick(n)}>Voix ${n + 1}<small>${n < 5 ? 'Féminine' : 'Masculine'}</small></button>`)}
+        </div>
+        <button class="mode voice-try" onClick=${() => connection.request('voiceTry', {}, 'Écoute le PC')}>Écouter cette voix</button>`
+      : html`
+        ${error && html`<p class="warning small">${error}</p>`}
+        <button class="mode on" disabled=${voice.state === 'unavailable'} onClick=${() => connection.request('voiceInstall', {})}>${state === 'failed' ? 'Réessayer' : `Installer (${voice.betterSize} Mo)`}</button>`}
+    <//>`;
 }
 
 function WordField({ value, onSave }) {

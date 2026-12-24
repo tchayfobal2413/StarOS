@@ -16,10 +16,10 @@ export const NEWS = [
     id: 1,
     date: '2026-12-24',
     items: [
+      ['mic', 'StarOS te comprend mieux', "Installe la voix améliorée dans Réglages, Commande vocale : tes phrases n'ont plus besoin d'être exactes, et dix voix agréables te répondent."],
       ['ship', 'Origin M80 en 3D', "Son escalier descend avec les portes, son train sort avec ses trappes et ses réacteurs s'allument."],
-      ['view', 'Nouveautés à chaque mise à jour', 'Cette fenêtre résume ce qui change. Retrouve-la quand tu veux dans Réglages, À propos.'],
       ['person', 'Le personnage en mode démo', "En démo, un bouton en haut de l'écran passe du vaisseau au personnage."],
-      ['group', "Barre du bas complète", "Tous les onglets tiennent maintenant sur le téléphone et sur toutes les tailles d'iPad."],
+      ['view', 'Cette fenêtre', 'Elle résume ce qui change à chaque mise à jour. Retrouve-la dans Réglages, À propos.'],
     ],
   },
 ];
