@@ -1,0 +1,139 @@
+// Voice commands: the settings page. The PC listens (bridge/src/voice.rs) and runs the same macros as
+// the tiles; here the player turns it on, sees what it understood and chooses the phrases.
+
+import { h } from 'preact';
+import { useState } from 'preact/hooks';
+import htm from 'htm';
+
+import { heardResult } from './connection.js';
+import { Portal } from './nav.js';
+import { KeyField } from './keys.js';
+import { Card, Switch } from './settings-parts.js';
+
+const html = htm.bind(h);
+
+const TRIGGERS = [['word', "Mot d'appel"], ['key', 'Touche à maintenir']];
+const STRICTNESS = [['loose', 'Souple'], ['normal', 'Normale'], ['strict', 'Stricte']];
+const TONES = { ok: 'green-text', failed: 'orange', unsure: 'orange' };
+
+/** How the listening stands: text and colour. */
+export function voiceStatus(voice) {
+  if (!voice) return ['Indisponible ici', ''];
+  if (voice.state === 'unavailable') return ['Indisponible ici', 'orange'];
+  if (!voice.settings.enabled) return ['Désactivée', ''];
+  if (voice.state === 'error') return ['Micro ou voix à régler', 'orange'];
+  if (voice.state === 'demo') return ['Démo', 'green-text'];
+  return voice.state === 'listening' ? ["À l'écoute", 'green-text'] : ['Démarrage…', ''];
+}
+
+export function VoiceSettings({ connection, state: { voice } }) {
+  const s = voice.settings;
+  const save = (patch) => connection.request('voiceSettings', { settings: { ...s, ...patch } }, 'Réglage enregistré');
+  const [status, tone] = voiceStatus(voice);
+  const [editing, setEditing] = useState(null);
+  const groups = [...new Set(voice.commands.map((c) => c.group))];
+  const before = s.trigger === 'word' ? `${s.word}, ` : '';
+  const heard = voice.heard;
+  return html`
+    <div class="set-grid">
+      <${Card} title="Écoute" note="Le micro du PC écoute, pas celui de l'iPad. La reconnaissance est celle de Windows, en français : rien n'est enregistré ni envoyé sur Internet.">
+        <${Switch} label="Commande vocale" on=${s.enabled} disabled=${voice.state === 'unavailable'} onChange=${(enabled) => save({ enabled })} />
+        <div class="row setting"><span>État</span><b class=${tone}>${status}</b></div>
+        ${voice.state === 'unavailable' && html`<p class="warning small">Le relais doit tourner sur le PC Windows du jeu.</p>`}
+        ${s.enabled && voice.error && html`<p class="warning small">${voice.error}</p>`}
+        ${heard && html`
+          <div class="row setting">
+            <span>« ${heard.text} »<small>${heardResult(heard)}</small></span>
+            <b class=${TONES[heard.outcome] ?? ''}>${heard.confidence} %</b>
+          </div>`}
+        ${voice.state === 'demo' && s.enabled && html`<${Simulator} connection=${connection} example=${`${before}lance la navigation vers Everus`} />`}
+      <//>
+      <${Card} title="Déclenchement" note="Pour qu'une discussion sur Discord ne lance rien.">
+        <div class="segmented">
+          ${TRIGGERS.map(([id, label]) => html`<button class="mode ${s.trigger === id ? 'on' : ''}" aria-pressed=${s.trigger === id} onClick=${() => save({ trigger: id })}>${label}</button>`)}
+        </div>
+        ${s.trigger === 'word'
+          ? html`<${WordField} key=${s.word} value=${s.word} onSave=${(word) => save({ word })} />`
+          : html`<${KeyField} label="Touche à maintenir en parlant" hint="Choisis-en une que le jeu n'utilise pas" value=${s.key} onSave=${(key) => save({ key })} />`}
+        <div class="set-field">
+          <span>Exigence<small>Stricte si des commandes partent toutes seules, souple s'il faut répéter</small></span>
+          <div class="segmented">
+            ${STRICTNESS.map(([id, label]) => html`<button class="mode ${s.strictness === id ? 'on' : ''}" aria-pressed=${s.strictness === id} onClick=${() => save({ strictness: id })}>${label}</button>`)}
+          </div>
+        </div>
+        <${Switch} label="Le PC répond à voix haute" on=${s.speak} onChange=${(speak) => save({ speak })} />
+      <//>
+      <${Card} wide title="Naviguer" note="N'importe quelle ville, station, planète ou lune de la Star Map, par son nom complet ou court. Vers un autre système, StarOS trace d'abord la route du portail.">
+        <p class="voice-say">« ${before}lance la navigation vers Everus »</p>
+        <p class="muted small">Marche aussi avec « navigation vers », « trace la route vers », « cap sur », « direction », « emmène-moi à »…</p>
+      <//>
+      <${Card} wide title="Ce que tu peux dire" note="Une phrase = une action, la même que la tuile. Touche une ligne pour choisir tes propres phrases.">
+        ${groups.map((group) => html`
+          <h3 key=${group}>${group}</h3>
+          <ul class="set-list two">
+            ${voice.commands.filter((c) => c.group === group).map((c) => html`
+              <li key=${c.id}>
+                <button class="sc-row" onClick=${() => setEditing(c)}>
+                  <span>${c.label}<small>${c.phrases.length ? c.phrases.map((p) => `« ${p} »`).join(' · ') : 'Désactivée'}</small></span>
+                  ${c.custom && html`<b>Perso</b>`}
+                </button>
+              </li>`)}
+          </ul>`)}
+        <p class="muted small">Pour une autre touche du jeu (leurres, scanner…), crée un raccourci dans Touches du jeu : il apparaît ici, et son nom devient la phrase.</p>
+      <//>
+    </div>
+    ${editing && html`<${PhraseEditor} command=${editing} connection=${connection} onClose=${() => setEditing(null)} />`}`;
+}
+
+function WordField({ value, onSave }) {
+  const [word, setWord] = useState(value);
+  const submit = (e) => { e.preventDefault(); if (word.trim() && word.trim() !== value) onSave(word.trim()); };
+  return html`
+    <form class="voice-form" onSubmit=${submit}>
+      <label class="sc-name"><span>À dire avant chaque commande</span>
+        <input value=${word} maxlength="28" placeholder="OK" autocomplete="off" onInput=${(e) => setWord(e.target.value)} />
+      </label>
+      <button class="mode" disabled=${!word.trim() || word.trim() === value}>Enregistrer</button>
+    </form>`;
+}
+
+/** Demo only: the PC has no microphone there, so the phrase is typed. */
+function Simulator({ connection, example }) {
+  const [text, setText] = useState(example);
+  return html`
+    <form class="voice-form" onSubmit=${(e) => { e.preventDefault(); connection.request('voiceSay', { text }); }}>
+      <label class="sc-name"><span>Simuler une phrase</span>
+        <input value=${text} autocomplete="off" onInput=${(e) => setText(e.target.value)} />
+      </label>
+      <button class="mode">Dire</button>
+    </form>`;
+}
+
+/** The phrases of a command, one a line. */
+function PhraseEditor({ command, connection, onClose }) {
+  const [text, setText] = useState(command.phrases.join('\n'));
+  const save = async (phrases, done) => {
+    const reply = await connection.request('voicePhrases', { command: command.id, phrases }, done);
+    if (reply?.outcome === 'ok') onClose();
+  };
+  return html`
+    <${Portal}>
+      <div class="modal-backdrop" onClick=${(e) => e.target === e.currentTarget && onClose()}>
+        <div class="modal key-modal" role="dialog" aria-modal="true" aria-label=${command.label}>
+          <div class="modal-head">
+            <h2>${command.label}</h2>
+            <button class="close" aria-label="Fermer" onClick=${onClose}>✕</button>
+          </div>
+          <label class="sc-name"><span>${command.group === 'Favoris' ? 'Noms du lieu, un par ligne' : 'Phrases, une par ligne'}</span>
+            <textarea class="voice-phrases" rows="5" value=${text} onInput=${(e) => setText(e.target.value)}></textarea>
+          </label>
+          <p class="muted small">Écris-les comme elles se prononcent. Des phrases de deux ou trois mots sont mieux reconnues. Vide : la commande est désactivée.</p>
+          <div class="modal-foot compact">
+            ${command.custom && html`<button class="mode" onClick=${() => save(null, "Phrases d'origine rétablies")}>Rétablir</button>`}
+            <button class="mode" onClick=${onClose}>Annuler</button>
+            <button class="mode on primary" onClick=${() => save(text.split('\n').filter((l) => l.trim()), 'Phrases enregistrées')}>Enregistrer</button>
+          </div>
+        </div>
+      </div>
+    <//>`;
+}

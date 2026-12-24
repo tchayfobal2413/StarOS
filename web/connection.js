@@ -20,6 +20,10 @@ export function saveAccessCode(code) {
   history.replaceState(null, '', `#k=${encodeURIComponent(code.trim())}`);
 }
 
+/** What a phrase said to the PC gave: « Sortir le train », « Route vers Everus Harbor envoyée »… */
+export const heardResult = ({ label, message }) =>
+  (label && message.startsWith(label) ? message : [label, message].filter(Boolean).join(' : '));
+
 /**
  * State shared with the UI:
  * - link: 'connecting' | 'open' | 'closed' | 'needCode'
@@ -32,6 +36,7 @@ export function saveAccessCode(code) {
  * - catalog: Star Map catalog status ({state, count, updatedAt, error}); the list is at /catalog.json
  * - mining: screen reading status, signatures read and table status (see bridge/src/mining.rs), or null
  * - online: friends, group and server (see bridge/src/online.rs)
+ * - voice: voice commands: settings, phrases, last one heard (see bridge/src/voice.rs)
  * - fleet, blueprints: the player's ships and blueprints (see bridge/src/fleet.rs, blueprints.rs)
  */
 export class Connection {
@@ -139,6 +144,16 @@ export class Connection {
       case 'layout':
         this.set({ layout: message.data });
         break;
+      case 'voice': {
+        // A phrase said to the PC: what it runs, then how it went. Not the one from before this page opened.
+        const was = this.state.voice, heard = message.data.heard;
+        this.set({ voice: message.data });
+        if (was && heard && (heard.n !== was.heard?.n || heard.outcome !== was.heard.outcome)) {
+          const text = heard.outcome === 'unsure' ? `« ${heard.text} » : ${heard.message}` : heardResult(heard);
+          this.showFeedback(text, heard.outcome === 'failed' || heard.outcome === 'unsure');
+        }
+        break;
+      }
       case 'online':
         this.set({ online: message.data });
         break;

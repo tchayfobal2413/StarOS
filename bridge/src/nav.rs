@@ -285,9 +285,9 @@ pub fn validate_shortcuts(list: Vec<Shortcut>) -> Result<Vec<Shortcut>, String> 
 
 /// Added to a character to stand for the key that bears it ("," or "ù"): which key that is depends on
 /// the game's keyboard layout, known only when pressing.
-const CHARACTER: u16 = 0x1000;
+pub(crate) const CHARACTER: u16 = 0x1000;
 /// The numpad's Enter: same virtual key as the main one, told apart by the "extended" flag.
-const NUM_ENTER: u16 = 0x010D;
+pub(crate) const NUM_ENTER: u16 = 0x010D;
 
 /// A Windows virtual-key code for a key name such as "F2", "M" or "5".
 pub fn virtual_key(name: &str) -> Option<u16> {
@@ -557,6 +557,12 @@ impl Nav {
     /// The `{"type":"nav",...}` message, updated on every change.
     pub fn subscribe(&self) -> watch::Receiver<Arc<str>> {
         self.state.subscribe()
+    }
+
+    /// The favorites and the player's shortcuts, for the voice commands.
+    pub fn lists(&self) -> (Vec<Destination>, Vec<Shortcut>) {
+        let data = self.data.lock().unwrap();
+        (data.destinations.clone(), data.shortcuts.clone())
     }
 
     pub fn route(&self) -> watch::Receiver<Option<String>> {

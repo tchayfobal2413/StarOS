@@ -1937,3 +1937,11 @@ main > .viewport.sq:only-child { flex: 1; height: auto; }
   .sq-tag span, .sq-tag i { font-size: 10.5px; }
   .sq .many .sq-tag span { display: none; }
 }
+
+/* Voice commands (voice.js) */
+.voice-form { display: flex; align-items: flex-end; gap: 10px; }
+.voice-form .sc-name { flex: 1; min-width: 0; }
+.voice-form .mode { flex: none; min-height: 46px; }
+.voice-say { margin: 0; font-size: 18px; color: var(--accent); }
+.voice-phrases { width: 100%; padding: 10px 12px; font: inherit; font-size: 16px; line-height: 1.5; color: var(--text); border: 1px solid var(--line); background: rgba(0, 0, 0, 0.35); resize: vertical; }
+.voice-phrases:focus { outline: none; border-color: var(--accent); }

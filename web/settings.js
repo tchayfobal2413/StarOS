@@ -15,6 +15,7 @@ import { DECK_NAMES, SHORTCUT_DECKS, SIZES, arrange, arrangement, stored } from 
 import { autoNav } from './trip.js';
 import { PlacesSettings } from './discover.js';
 import { Card, Switch } from './settings-parts.js';
+import { VoiceSettings, voiceStatus } from './voice.js';
 import { GameKeys } from './game-keys.js';
 import { showGear, useGear } from './character-gear.js';
 import { LANGS, LOCALE, lang, setLang } from './i18n.js';
@@ -39,6 +40,7 @@ const SECTIONS = [
   ['nav', 'Navigation', 'nav', ({ nav }) => (nav.driver === 'unavailable' ? 'Indisponible ici' : ready(nav) ? 'Prête' : 'À configurer')],
   ['power', 'Énergie', 'power', ({ power }) => { const n = Object.keys(power?.settings?.ships ?? {}).length; return n ? `${n} vaisseau${n > 1 ? 'x' : ''}` : 'Aucun vaisseau configuré'; }],
   ['keys', 'Touches du jeu', 'gimbal', ({ nav }) => { const n = nav.shortcuts?.length ?? 0; return n ? `${n} raccourci${n > 1 ? 's' : ''} à toi` : 'Raccourcis pressés sur le PC'; }],
+  ['voice', 'Commande vocale', 'mic', ({ voice }) => voiceStatus(voice)[0]],
   ['gamekeys', 'Aide-mémoire', 'search', () => 'Retrouver une touche du jeu'],
   ['group', 'Groupe', 'group', ({ online }) => online?.group?.name ?? online?.me?.name ?? 'Amis, profil et serveur'],
   ['afk', 'Anti-AFK', 'refresh', ({ nav }) => (nav.afk?.until ? 'Actif' : 'Arrêté')],
@@ -52,7 +54,7 @@ export const openSection = (id) => { lastSection = id; };
 export function SettingsPage({ connection, state, onClose }) {
   const [section, setSection] = useState(lastSection);
   const { nav } = state;
-  const sections = SECTIONS.filter(([id]) => id !== 'afk' || nav?.afk);
+  const sections = SECTIONS.filter(([id]) => (id !== 'afk' || nav?.afk) && (id !== 'voice' || state.voice));
   const [id, name] = sections.find(([key]) => key === section) ?? sections[0];
   const choose = (key) => { lastSection = key; setSection(key); };
   const Body = BODIES[id];
@@ -378,4 +380,4 @@ function AfkSettings({ connection, state: { nav } }) {
     </div>`;
 }
 
-const BODIES = { display: TileSettings, lang: LanguageSettings, character: CharacterSettings, nav: NavSettings, power: PowerTuning, keys: KeySettings, gamekeys: GameKeysSettings, afk: AfkSettings, about: About, group: GroupSettingsPage };
+const BODIES = { display: TileSettings, lang: LanguageSettings, character: CharacterSettings, nav: NavSettings, power: PowerTuning, keys: KeySettings, voice: VoiceSettings, gamekeys: GameKeysSettings, afk: AfkSettings, about: About, group: GroupSettingsPage };

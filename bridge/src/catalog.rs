@@ -541,6 +541,10 @@ impl Store {
         self.json.read().unwrap().clone()
     }
 
+    pub fn catalog(&self) -> Arc<Catalog> {
+        self.catalog.read().unwrap().clone()
+    }
+
     pub fn find(&self, id: &str) -> Option<Node> {
         self.catalog.read().unwrap().find(id).cloned()
     }

@@ -34,6 +34,7 @@ mod report;
 mod sessions;
 #[cfg(windows)]
 mod update;
+mod voice;
 mod web;
 
 use std::{
@@ -247,6 +248,7 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     }
     let power_path = config_path.parent().map(|dir| dir.join(power::POWER_FILE)).unwrap_or_else(|| power::POWER_FILE.into());
     let power = power::Power::load(power_path, nav.clone(), Some(hub.clone()));
+    let voice = voice::Voice::start(own_file(voice::VOICE_FILE), args.demo || args.demo_on_foot, hub.clone(), nav.clone(), power.clone(), catalog.clone());
     {
         // Ship flown and powered on: the power distribution follows its layout, from its base level.
         let (power, nav, fleet, sessions) = (power.clone(), nav.clone(), fleet.clone(), sessions.clone());
@@ -339,7 +341,7 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     let bridge = Bridge { port, access_code, status, clients: clients.clone(), config_path, source, passphrase_note, update };
     let models = bridge.models_dir();
     let _ = std::fs::create_dir_all(&models);
-    let app = web::router(hub, nav, catalog, mining, hathor, layouts, power, fleet, blueprints, sessions, activities, online, bridge.report(), code_rx, update_rx, models, clients, on_show);
+    let app = web::router(hub, nav, catalog, mining, hathor, layouts, power, fleet, blueprints, sessions, activities, online, voice, bridge.report(), code_rx, update_rx, models, clients, on_show);
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await {
             tracing::error!(%error, "serveur web arrêté");

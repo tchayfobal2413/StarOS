@@ -42,6 +42,9 @@
 //!   {"type":"miningRefresh","id":n}; each answered by a result.
 //!   {"type":"miningMarket","id":n,"mineral":"Quantainium"} is answered by
 //!   {"type":"miningMarket","id":n,"data":Market|null,"error":string|null} (UEX prices, see mining.rs).
+//! Voice commands (see voice.rs): {"type":"voiceSettings","id":n,"settings":{...}},
+//!   {"type":"voicePhrases","id":n,"command":"gearDown","phrases":["…"]|null}, {"type":"voiceSay","id":n,"text":"…"} (demo);
+//!   each answered by a result. State, phrases and last phrase heard come as {"type":"voice","data":{...}}.
 //! Mining status (seat, readings read on screen, table) comes as {"type":"mining","data":...}; the
 //! signature table itself is at /mining.json.
 
@@ -79,6 +82,7 @@ use crate::{
     hub::{Command, Hub, TriggerReply},
     mining::{Mining, Mode},
     nav::{DestinationIn, Nav, Shortcut},
+    voice::{Settings as VoiceSettings, Voice},
 };
 
 #[derive(Embed)]
@@ -102,6 +106,7 @@ struct AppState {
     sessions: Arc<sessions::Store>,
     activities: Arc<activities::Store>,
     online: Arc<Online>,
+    voice: Arc<Voice>,
     report: Report,
     /// Can change while running ("new code" in the desktop window).
     access_code: watch::Receiver<Arc<str>>,
@@ -127,6 +132,7 @@ pub fn router(
     sessions: Arc<sessions::Store>,
     activities: Arc<activities::Store>,
     online: Arc<Online>,
+    voice: Arc<Voice>,
     report: Report,
     access_code: watch::Receiver<Arc<str>>,
     update: watch::Receiver<Option<Arc<str>>>,
@@ -144,7 +150,7 @@ pub fn router(
         .route("/models/{file}", get(model_file))
         .route("/local/show", post(show))
         .fallback(static_file)
-        .with_state(AppState { hub, nav, catalog, mining, hathor, layouts, power, fleet, blueprints, sessions, activities, online, report, access_code, update, models: Arc::new(models), clients, on_show })
+        .with_state(AppState { hub, nav, catalog, mining, hathor, layouts, power, fleet, blueprints, sessions, activities, online, voice, report, access_code, update, models: Arc::new(models), clients, on_show })
 }
 
 /// From this PC only: another copy of the bridge asks this one to show its window, then quits.
@@ -261,7 +267,7 @@ async fn websocket(State(state): State<AppState>, Query(query): Query<WsQuery>, 
         if authorized {
             state.clients.fetch_add(1, Ordering::Relaxed);
         }
-        client(socket, state.hub, state.nav, state.catalog, state.mining, state.hathor, state.layouts, state.power, state.fleet, state.blueprints, state.sessions, state.activities, state.online, state.report, state.update, authorized).await;
+        client(socket, state.hub, state.nav, state.catalog, state.mining, state.hathor, state.layouts, state.power, state.fleet, state.blueprints, state.sessions, state.activities, state.online, state.voice, state.report, state.update, authorized).await;
         if authorized {
             state.clients.fetch_sub(1, Ordering::Relaxed);
         }
@@ -318,6 +324,7 @@ async fn client(
     sessions: Arc<sessions::Store>,
     activities: Arc<activities::Store>,
     online: Arc<Online>,
+    voice: Arc<Voice>,
     report: Report,
     mut update: watch::Receiver<Option<Arc<str>>>,
     authorized: bool,
@@ -340,6 +347,7 @@ async fn client(
     let mut activities_state = activities.subscribe();
     let mut blueprints_state = blueprints.subscribe();
     let mut online_state = online.subscribe();
+    let mut voice_state = voice.subscribe();
 
     // First messages: current state.
     let hello = [
@@ -357,6 +365,7 @@ async fn client(
         Message::Text(activities_state.borrow_and_update().as_ref().into()),
         Message::Text(blueprints_state.borrow_and_update().as_ref().into()),
         Message::Text(online_state.borrow_and_update().as_ref().into()),
+        Message::Text(voice_state.borrow_and_update().as_ref().into()),
         app_message(&update.borrow_and_update()),
         Message::Text(mining_state.borrow_and_update().as_ref().into()),
     ];
@@ -414,6 +423,10 @@ async fn client(
                 if changed.is_err() { break }
                 Message::Text(online_state.borrow_and_update().as_ref().into())
             }
+            changed = voice_state.changed() => {
+                if changed.is_err() { break }
+                Message::Text(voice_state.borrow_and_update().as_ref().into())
+            }
             changed = sessions_state.changed() => {
                 if changed.is_err() { break }
                 Message::Text(sessions_state.borrow_and_update().as_ref().into())
@@ -459,6 +472,17 @@ async fn client(
                                     ReportIn::GameKeys { id } => (id, serde_json::to_string(&report.game_keys()).unwrap_or_default()),
                                 };
                                 let _ = replies.blocking_send((id, TriggerReply::new("ok", text)));
+                            });
+                            continue;
+                        }
+                        if let Ok(message) = serde_json::from_str::<VoiceIn>(&body) {
+                            let (voice, replies) = (voice.clone(), replies_tx.clone());
+                            tokio::spawn(async move {
+                                let _ = replies.send(match message {
+                                    VoiceIn::VoiceSettings { id, settings } => (id, voice.save_settings(settings)),
+                                    VoiceIn::VoicePhrases { id, command, phrases } => (id, voice.save_phrases(&command, phrases)),
+                                    VoiceIn::VoiceSay { id, text } => (id, voice.simulate(&text).await),
+                                }).await;
                             });
                             continue;
                         }
@@ -536,6 +560,17 @@ impl TapIn {
 enum ReportIn {
     BugReport { id: u64 },
     GameKeys { id: u64 },
+}
+
+/// Voice commands (see voice.rs), answered by a result.
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum VoiceIn {
+    VoiceSettings { id: u64, settings: VoiceSettings },
+    /// None: the default phrases again.
+    VoicePhrases { id: u64, command: String, phrases: Option<Vec<String>> },
+    /// Demo only: a phrase typed instead of said.
+    VoiceSay { id: u64, text: String },
 }
 
 /// Tiles shown (see layout.rs).

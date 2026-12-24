@@ -61,6 +61,13 @@ Chaque raccourci se change d'un appui : une fenêtre propose les touches à main
 
 **Mes raccourcis** (dans *Touches du jeu*, ou *Ajouter un raccourci clavier* dans *Affichage*) : jusqu'à 24 raccourcis à toi, chacun avec un nom, ses touches (3 au plus), un appui court ou long (1 s) et les rangées où il s'affiche (Vol, À pied). Ce sont ensuite des tuiles comme les autres, à masquer ou à déplacer. Un appui sur la tuile presse les touches une seule fois, si Star Citizen est au premier plan. Les clics de souris ne sont pas possibles, et les raccourcis qui quittent le jeu (Alt+F4, Alt+Tab, Ctrl+Échap…) sont refusés. Ils sont gardés sur le PC avec les réglages de navigation (`staros-nav.json`).
 
+**Commande vocale** (*Réglages › Commande vocale*, désactivée par défaut) : dis « OK, lance la navigation vers Everus » et StarOS lance la même macro que le bouton. Chaque action des pages Vol, Énergie et À pied a ses phrases (« OK, sors le train », « OK, énergie aux boucliers »…), comme l'annulation de la route, l'anti-AFK et tes propres raccourcis (leur nom) ; touche une ligne pour mettre les tiennes. La navigation comprend les lieux de la Star Map par leur nom complet ou court (« Everus », « Hurston L1 », « portail de Pyro ») : tous ceux du système où tu es, et les villes, stations, planètes et lunes des autres, pour lesquels la route va d'abord au portail.
+
+- **C'est le micro du PC qui écoute**, celui par défaut dans Windows : les navigateurs n'ouvrent le micro qu'aux pages HTTPS. La reconnaissance est celle de Windows (SAPI), en français seulement et sur le PC : rien n'est enregistré ni envoyé. Il faut la *Reconnaissance vocale* du français dans les options linguistiques de Windows.
+- **Déclenchement** : un mot d'appel avant chaque commande (« OK » par défaut) ou une touche à maintenir en parlant. Les phrases sont une liste fixe, et une phrase lance une seule action. Couper le vaisseau, les moteurs ou les boucliers et ouvrir les portes demandent une reconnaissance plus sûre.
+- **Retour** : la phrase comprise s'affiche sur l'iPad et, au choix, le PC la répète à voix haute. Les macros au clavier demandent toujours Star Citizen au premier plan.
+- Les réglages sont dans `staros-voice.json`. En démo, une phrase tapée remplace le micro.
+
 **Aide-mémoire des touches** (*Réglages › Aide-mémoire*) : les touches par défaut de Star Citizen (source : [Star Citizen Wiki](https://starcitizen.tools/Guide:Controls)) avec une recherche, et celles que tu as changées, lues dans `actionmaps.xml` du canal lancé en dernier (lecture seule). Si une touche que StarOS presse ne correspond plus à celle du jeu, la page propose de la mettre à jour ; rien ne change sans ton appui.
 
 **Activités** (en bas de l'écran) : une fenêtre propose Hathor et le hangar exécutif, avec ton avancée et le temps restant ; un appui ouvre la page en plein écran, et *‹ Activités* rouvre le choix. En haut de l'écran, à gauche de l'état de la connexion, s'affiche le minuteur qui se termine en premier ; un appui ouvre sa page.
@@ -167,6 +174,7 @@ cargo test
 - Macro Star Map : dépend de l'interface du jeu, à recalibrer si un patch la modifie. Windows uniquement.
 - Position : noms de lieux seulement, pas de coordonnées.
 - Minage : la lecture de l'écran dépend du HUD du jeu (police, position) et n'existe que sous Windows ; un patch peut changer les signatures avant la mise à jour du wiki. La saisie manuelle et la table de référence restent disponibles.
+- Commande vocale : Windows et français uniquement ; la reconnaissance dépend du micro et du bruit (règle l'exigence, ou passe en touche à maintenir).
 - Le modèle 3D est une forme stylisée originale (les assets du jeu ne peuvent pas être réutilisés).
 
 Chaque action part d'un appui volontaire du joueur ; seul l'anti-AFK, quand tu l'actives, répète l'ouverture de la mobiGlas. La télémétrie reste sur ton réseau local : le serveur StarOS ne reçoit que ce que tu partages d'un appui (un lieu) ou coches en groupe, jamais ta position, ton vaisseau ni les identifiants du jeu.
