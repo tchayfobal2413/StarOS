@@ -120,6 +120,9 @@ const MISS: u32 = 8;
 /// What a place gains at most from being among the first ones.
 const FAMOUS: f32 = 0.06;
 
+/// How far from the best cut after a verb another one may be.
+const VERB_END: f32 = 0.14;
+
 /// The cost of turning `known` into each beginning of `heard`: `row[j]` for its first j sounds.
 fn costs(known: &[u8], heard: &[u8]) -> Vec<u32> {
     let mut row: Vec<u32> = (0..=heard.len() as u32).map(|j| j * MISS).collect();
@@ -177,30 +180,51 @@ impl<T: Clone + PartialEq> Index<T> {
         self.word.as_deref().is_some_and(|word| is(word, text))
     }
 
-    /// `called`: the word came just before, alone; it isn't needed again.
-    pub fn find(&self, text: &str, called: bool) -> Said<T> {
-        let Some(rest) = self.after_word(text, called) else { return Said::NotForUs };
-        let heard = sound(&rest);
-        if heard.len() < 3 {
-            return Said::Unknown;
-        }
-        let mut best: Vec<(f32, &T)> = Vec::new();
-        let mut keep = |score: f32, target| match best.iter_mut().find(|(_, t)| *t == target) {
-            Some(known) => known.0 = known.0.max(score),
-            None => best.push((score, target)),
-        };
-        for (known, target) in &self.commands {
-            keep(alike(known, &heard), target);
-        }
-        // A route: a verb at the beginning, a place after it. What the engine writes may cut the words
-        // elsewhere (« verstone » for « vers Hurston »), so every cut close to the verb is tried.
+    /// How much each beginning of a phrase sounds like a verb of route.
+    fn cuts(&self, heard: &[u8]) -> Vec<f32> {
         let mut cuts = vec![f32::MIN; heard.len() + 1];
         for verb in &self.verbs {
-            for (j, cost) in costs(verb, &heard).into_iter().enumerate() {
+            for (j, cost) in costs(verb, heard).into_iter().enumerate() {
                 cuts[j] = cuts[j].max(likeness(cost, verb.len(), j));
             }
         }
-        for (j, verb) in cuts.into_iter().enumerate().filter(|(_, v)| *v >= 0.75) {
+        cuts
+    }
+
+    /// The phrase meant, from one or several writings of the same sound: the closest of them counts.
+    /// `called`: the word came just before, alone; it isn't needed again.
+    pub fn find<S: AsRef<str>>(&self, texts: &[S], called: bool) -> Said<T> {
+        let rests: Vec<String> = texts.iter().filter_map(|t| self.after_word(t.as_ref(), called)).collect();
+        if rests.is_empty() {
+            return Said::NotForUs;
+        }
+        let mut best: Vec<(f32, &T)> = Vec::new();
+        for rest in &rests {
+            self.score(&sound(rest), |score, target| match best.iter_mut().find(|(_, t)| *t == target) {
+                Some(known) => known.0 = known.0.max(score),
+                None => best.push((score, target)),
+            });
+        }
+        best.sort_by(|a, b| b.0.total_cmp(&a.0));
+        match best.first() {
+            Some((score, target)) => Said::Phrase((*target).clone(), *score, score - best.get(1).map_or(0.0, |b| b.0)),
+            None => Said::Unknown,
+        }
+    }
+
+    fn score<'a>(&'a self, heard: &[u8], mut keep: impl FnMut(f32, &'a T)) {
+        if heard.len() < 3 {
+            return;
+        }
+        for (known, target) in &self.commands {
+            keep(alike(known, heard), target);
+        }
+        // A route: a verb at the beginning, a place after it. What the engine writes may cut the words
+        // elsewhere (« verstone » for « vers Hurston »), so every cut close to the verb is tried.
+        let cuts = self.cuts(heard);
+        // Not much shorter than the best verb: else the end of the verb would pass for a place.
+        let least = cuts.iter().fold(0.75f32, |m, v| m.max(v - VERB_END));
+        for (j, verb) in cuts.into_iter().enumerate().filter(|(_, v)| *v >= least) {
             let place = &heard[j..];
             if place.len() < 2 {
                 continue;
@@ -212,11 +236,6 @@ impl<T: Clone + PartialEq> Index<T> {
                 keep(alike(known, place) - (1.0 - verb) * 0.3 + known_for, target);
             }
         }
-        best.sort_by(|a, b| b.0.total_cmp(&a.0));
-        match best.first() {
-            Some((score, target)) => Said::Phrase((*target).clone(), *score, score - best.get(1).map_or(0.0, |b| b.0)),
-            None => Said::Unknown,
-        }
     }
 
     /// The phrase after the word to say first; as it is when a key is held instead.
@@ -224,9 +243,9 @@ impl<T: Clone + PartialEq> Index<T> {
         let text = super::voice::spoken(text);
         let words: Vec<&str> = text.split(' ').collect();
         let mut from = 0;
-        if let Some(word) = &self.word {
+        if self.word.is_some() {
             // The word may be written in one or two (« au quai »), after a hesitation.
-            match [(0, 1), (0, 2), (1, 2)].into_iter().filter(|(_, b)| *b < words.len()).find(|(a, b)| is(word, &words[*a..*b].join(" "))) {
+            match [(0, 1), (0, 2), (1, 2)].into_iter().filter(|(_, b)| *b < words.len()).find(|(a, b)| self.is_word(&words[*a..*b].join(" "))) {
                 Some((_, end)) => from = end,
                 None if called => {}
                 None => return None,
@@ -255,7 +274,7 @@ mod tests {
     }
 
     fn best(i: &Index<u8>, text: &str) -> Option<u8> {
-        match i.find(text, false) {
+        match i.find(&[text], false) {
             Said::Phrase(t, score, _) if score >= 0.6 => Some(t),
             _ => None,
         }
@@ -277,12 +296,12 @@ mod tests {
     #[test]
     fn leaves_conversations_alone() {
         let i = index(Some("OK"));
-        assert!(matches!(i.find("Sors le train", false), Said::NotForUs));
+        assert!(matches!(i.find(&["Sors le train"], false), Said::NotForUs));
         assert_eq!(best(&i, "Ok je te rejoins au hangar dans cinq minutes"), None);
         assert_eq!(best(&i, "Ok c'est bon pour moi on décolle"), None);
         assert!(i.is_word("Ok.") && i.is_word("Okay") && !i.is_word("Ok merci"));
         // « OK », a pause, then the command.
-        assert!(matches!(i.find("sors le train", true), Said::Phrase(1, ..)));
+        assert!(matches!(i.find(&["sors le train"], true), Said::Phrase(1, ..)));
         assert_eq!(best(&index(None), "coupe les moteurs"), Some(4));
     }
 }

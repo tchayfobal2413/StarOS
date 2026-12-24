@@ -406,6 +406,12 @@ fn sure(target: &Target, score: f32, ahead: f32, strictness: Strictness) -> bool
     score >= least && ahead >= margin
 }
 
+/// Whether the first reading of a sound is enough: a phrase almost word for word. A second reading
+/// helps otherwise, even when the word wasn't there: it may have been taken for English.
+fn clear(said: &Said<Target>) -> bool {
+    matches!(said, Said::Phrase(_, score, ahead) if *score >= 0.92 && *ahead >= 0.12)
+}
+
 /// Adds a phrase unless it is empty or already taken: the first one wins.
 fn add(list: &mut Vec<(String, Target)>, seen: &mut HashSet<String>, phrase: &str, target: Target) {
     let phrase = spoken(phrase);
@@ -794,7 +800,7 @@ impl Voice {
         if !self.demo {
             return TriggerReply::new("notAllowed", "Réservé à la démo");
         }
-        self.hear_freely(text, false).await;
+        self.hear_freely(&[text.to_owned()], false).await;
         TriggerReply::new("ok", "")
     }
 
@@ -902,17 +908,25 @@ impl Voice {
         self.listening.lock().unwrap().index.as_ref().is_some_and(|i| i.is_word(text))
     }
 
-    /// Runs what a sentence written freely asks for, if it is close enough to a known phrase.
+    /// Whether the first reading of a sound is worth a second one.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn doubtful(&self, text: &str, called: bool) -> bool {
+        self.listening.lock().unwrap().index.as_ref().is_some_and(|i| !clear(&i.find(&[text], called)))
+    }
+
+    /// Runs what the readings of a sentence ask for, if they are close enough to a known phrase.
     /// `called`: the word to say first came just before.
-    pub async fn hear_freely(self: &Arc<Self>, text: &str, called: bool) {
+    pub async fn hear_freely(self: &Arc<Self>, texts: &[String], called: bool) {
         let Some(index) = self.listening.lock().unwrap().index.clone() else { return };
-        let Said::Phrase(target, score, ahead) = index.find(text, called) else { return };
+        let Said::Phrase(target, score, ahead) = index.find(texts, called) else { return };
         // A sentence said to someone else, that only began with the word.
         if score < 0.61 {
             return;
         }
         let strictness = self.file.lock().unwrap().settings.strictness;
         let run = sure(&target, score, ahead, strictness);
+        // The reading that has the most to say.
+        let text = texts.iter().max_by_key(|t| t.len()).map_or("", String::as_str);
         self.answer(text, score, Some(target), run).await;
     }
 
@@ -1390,22 +1404,36 @@ mod tests {
         let catalog: Catalog = serde_json::from_str(&std::fs::read_to_string(dir.join("catalog.json")).unwrap()).unwrap();
         let system = catalog.nodes.iter().find(|n| n.name == "Stanton").map(|n| n.id.clone());
         let vocab = build(&VoiceFile::default(), &[], &[], &catalog, system.as_deref());
-        let index = vocab.index();
         println!("{} commandes, {} lieux", vocab.commands.len(), vocab.places.len());
-        for file in std::fs::read_dir(&dir).unwrap().flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "tsv")) {
+        let index = vocab.index();
+        // STAROS_SETS="a b+c": files to measure; joined by +, readings of the same sounds, the next one only in doubt.
+        let mut second = 0;
+        let read = |name: &str| -> Vec<(String, String)> {
+            std::fs::read_to_string(dir.join(format!("{name}.tsv"))).unwrap().lines().map(|l| {
+                let mut c = l.split('\t').map(str::to_owned);
+                (c.next().unwrap(), c.next().unwrap_or_default())
+            }).collect()
+        };
+        for set in std::env::var("STAROS_SETS").unwrap().split(' ') {
+            let takes: Vec<_> = set.split('+').map(read).collect();
             let (mut right, mut refused, mut wrong, mut quiet) = (0, 0, 0, 0);
-            for line in std::fs::read_to_string(&file).unwrap().lines() {
-                let (want, text) = line.split_once('\t').unwrap();
-                let want = vocab.understand(want);
-                match index.find(text, false) {
+            for i in 0..takes[0].len() {
+                let mut texts: Vec<&str> = vec![&takes[0][i].1];
+                if takes.len() > 1 && !clear(&index.find(&texts, false)) {
+                    texts.push(&takes[1][i].1);
+                    second += 1;
+                }
+                let want = vocab.understand(&takes[0][i].0);
+                match index.find(&texts, false) {
                     Said::Phrase(got, score, ahead) if sure(&got, score, ahead, Strictness::Normal) => {
-                        if want.as_ref() == Some(&got) { right += 1 } else { wrong += 1; println!("  FAUX {score:.2} {ahead:.2} {text} -> {got:?} au lieu de {want:?}") }
+                        if want.as_ref() == Some(&got) { right += 1 } else { wrong += 1; println!("  FAUX {score:.2} {ahead:.2} {texts:?} -> {got:?} au lieu de {want:?}") }
                     }
-                    said if want.is_some() => { refused += 1; println!("  refus {text} : {said:?}") }
+                    said if want.is_some() => { refused += 1; println!("  refus {texts:?} : {said:?}") }
                     _ => quiet += 1,
                 }
             }
-            println!("{:?} : {right} juste, {refused} à répéter, {wrong} faux, {quiet} ignorées à raison", file.file_name().unwrap());
+            println!("SET {set} : {right} juste, {refused} à répéter, {wrong} faux, {quiet} ignorées à raison, {second} relues");
+            second = 0;
         }
     }
 
