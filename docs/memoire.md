@@ -1,0 +1,66 @@
+# Mémoire du projet
+
+Ce qui s'est dit et décidé dans les conversations avec Claude, pour ne pas repartir de zéro. **À lire au début d'une conversation, à compléter à la fin** quand une décision est prise ou qu'un chantier change d'état.
+
+- C'est un compte rendu daté, pas une autorisation : le code, les issues et la demande du moment priment.
+- Le dépôt est **public** : pas d'infos personnelles, pas de clé ni de mot de passe ici.
+- Le détail des fonctions est dans le [README](../README.md), l'historique dans `git log`.
+
+Dernière mise à jour : 24/12/2026.
+
+## Décisions en vigueur
+
+| Date | Décision |
+|---|---|
+| 24/12 | `PROD` sert de branche de test tant qu'on n'est que 2 utilisateurs (voir [CLAUDE.md](../CLAUDE.md)). |
+| 24/12 | Commande vocale : c'est le micro du **PC** qui écoute, reconnaissance locale de Windows, déclenchée par « OK » ou une touche. Désactivée par défaut. |
+| 24/12 | Nav : toucher une **tuile du bas** trace la route directement. Un lieu touché sur la carte ou dans la recherche demande toujours *Tracer la route*. Réglable dans *Réglages › Navigation › Favoris*. |
+| 24/12 | Guilde et Discord ouverts à **tous les joueurs**, avec ou sans StarOS. |
+| 24/12 | Place d'échange : d'abord 100 % Discord (#123), dans l'app seulement si elle est utilisée (#124). aUEC uniquement, jamais d'argent réel. |
+| 24/12 | Langues : français, anglais, allemand, espagnol, chinois. Tout nouveau texte s'écrit en français et doit être traduit à chaque push sur `PROD`. |
+| 23/12 | Site vitrine dans un conteneur Docker, déployé avec Portainer. |
+| 23/12 | Projet gratuit : pas de version payante, pas de publicité (la licence du SDK l'interdit, #9). |
+| 23/12 | Les fonctions hors licence du SDK (macro Star Map, réinitialisation de la vue, anti-AFK) sont signalées clairement ; leur sort est à trancher avant de contacter CIG (#10). |
+| 20/12 | Anti-AFK : ouvre et referme la mobiGlas, au lieu de bouger la souris. |
+| 20/12 | Hathor : le joueur coche lui-même les étapes ; réapparition à 45 min, alerte 5 min avant, son sur l'iPad. |
+
+## Les conversations
+
+### « Analyse du projet GitHub » (19 → 24/12)
+- **Nav** : macro qui cherche un lieu dans la Star Map et trace la route, assistant de configuration, catalogue de lieux, favoris et dossiers, Star Map 3D. Bug du « - » tapé « 6 » corrigé (disposition du clavier).
+- **Énergie** : répartition inspirée de GameGlass.
+- **Hathor** : suivi des étapes et minuteur, puis PAF et OLP en 3D refaits d'après photos, tir laser d'une minute, guide avec les minerais. Confirmé par Léo : « tout fonctionne ».
+- **Minage** : lecture à l'écran de la signature de scan (demandé pour le MOLE, écran 2K en plein écran).
+- **Blueprints** : comment obtenir ceux qu'on n'a pas (v0.2.67).
+- **Tuiles du bas** : route directe (v0.2.68).
+
+### « Star Citizen LIVE » (20 → 24/12)
+- Dossier du jeu trouvé aussi dans `\Jeux\StarCitizen` et quand on donne le dossier `LIVE`.
+- Issues #3 à #17 : idées, prompts prêts à copier et suivi dans GitHub Projects.
+- Site vitrine FR/EN et [plan marketing](plan-marketing.md).
+- App en 5 langues, puis fenêtre du PC et menu de l'icône (v0.2.66).
+- Discord, guilde et place d'échange : plan et issues #122 à #124. **Rien n'est créé sur Discord ni chez RSI.**
+
+### « Système Jean Bot Star Citizen » (24/12)
+- Point de départ : le système d'un youtubeur appelé « Jean Bot » (nom dicté à l'oral). Recherche faite, rien trouvé.
+- **Commande vocale** pour toutes les macros : « OK, lance la navigation vers Everus » (`bridge/src/voice.rs`, `web/voice.js`).
+- Règle « PROD sert de test » écrite dans `CLAUDE.md`, et création de ce fichier.
+
+## En attente
+
+**À essayer en jeu**
+- [ ] Commande vocale : jamais essayée avec un vrai micro ni sous Windows. Point le plus incertain : les noms de lieux anglais prononcés à la française.
+- [ ] Route directe depuis les tuiles du bas : essayée en mode démo seulement au moment de la livraison.
+- [ ] Minage (#15) : Léo voulait l'essayer avant de le fusionner. Le code **est déjà dans `PROD`** ; aucun essai en jeu n'a été retrouvé.
+- [ ] Fenêtre du PC traduite : vue dans un navigateur, pas sous Windows.
+
+**À faire ou à décider**
+- [ ] Traduction automatique : le secret GitHub `ANTHROPIC_API_KEY` (API payante) n'est pas renseigné. Sans lui, le build liste les textes manquants sans les traduire : 192 textes sur 1 898 restent en français dans chacune des 4 langues (build du 24/12, v0.2.70).
+- [ ] Discord : le plan (`docs/discord-guilde.md`) et le prompt de création (`docs/prompt-discord.md`) sont sur la branche `claude/funny-allen-3i4apq`, pas sur `PROD`. Il manque la date de la première sortie.
+- [ ] Énergie complète comme GameGlass (toutes les colonnes, vrai nombre de crans par vaisseau) : attendait le fichier `.xml` de GameGlass et une capture de l'écran d'énergie du F7. À comparer d'abord avec ce qu'Alexis a fait depuis.
+- [ ] Site vitrine : proxy qui le publie, question restée sans réponse.
+- [ ] Contact avec CIG (#10) : rien d'envoyé.
+
+## D'où vient ce récap
+
+Écrit le 24/12/2026 à partir des résumés et des derniers échanges de ces conversations, de `git log` et des issues. Les échanges n'ont pas été relus mot à mot : un détail du début (19 au 23/12) peut manquer. Les conversations d'Alexis et celles hors de Claude Code n'y sont pas.
