@@ -12,6 +12,7 @@ import { ago, useCatalog } from './explorer.js';
 import { focus } from './navfocus.js';
 import { Sessions } from './sessions.js';
 import { GROUPS, merge, search } from './blueprint-match.js';
+import { LOCALE } from './i18n.js';
 
 const html = htm.bind(h);
 
@@ -87,7 +88,7 @@ function Ships({ connection, fleet, catalogStatus, onMap }) {
   const catalog = useCatalog(catalogStatus);
   const [open, setOpen] = useState(null); // the ship whose place is being changed, or 'new'
   const { ships, ignored, flown } = fleet;
-  const sorted = [...ships].sort((a, b) => (b.id === flown?.id) - (a.id === flown?.id) || (b.seen?.at ?? 0) - (a.seen?.at ?? 0) || a.name.localeCompare(b.name, 'fr'));
+  const sorted = [...ships].sort((a, b) => (b.id === flown?.id) - (a.id === flown?.id) || (b.seen?.at ?? 0) - (a.seen?.at ?? 0) || a.name.localeCompare(b.name, LOCALE));
   return html`
     <p class="set-intro">Le jeu ne parle d'un vaisseau que quand tu es aux commandes : StarOS retient le dernier lieu et le dernier état vus, pas ce qui a pu lui arriver depuis.</p>
     <div class="set-grid">
@@ -204,7 +205,7 @@ function useList(status) {
 const SHOW = [['all', 'Tous'], ['owned', 'Possédés'], ['missing', 'Manquants']];
 const STEP = 80;
 const duration = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`);
-const amount = (n) => (n.scu != null ? `${n.scu.toLocaleString('fr')} SCU` : n.count != null ? `× ${n.count}` : '');
+const amount = (n) => (n.scu != null ? `${n.scu.toLocaleString(LOCALE)} SCU` : n.count != null ? `× ${n.count}` : '');
 let kept = { show: 'all', group: 'all' };
 
 function Blueprints({ connection, data }) {

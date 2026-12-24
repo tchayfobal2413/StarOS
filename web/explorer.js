@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
+import { LOCALE } from './i18n.js';
 
 const html = htm.bind(h);
 
@@ -24,7 +25,7 @@ const WORLDS = new Set(['system', 'planet', 'moon']);
 const fold = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /** For comparing names: "Area18" and "Area 18" are the same place. */
 export const compact = (text) => fold(text ?? '').replace(/[^a-z0-9]/g, '');
-const byName = (a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true, sensitivity: 'base' });
+const byName = (a, b) => a.name.localeCompare(b.name, LOCALE, { numeric: true, sensitivity: 'base' });
 /** Planets and moons in their order from the star (Hurston, Crusader…), the rest by name. */
 const byOrder = (a, b) => (a.order || 99) - (b.order || 99) || byName(a, b);
 

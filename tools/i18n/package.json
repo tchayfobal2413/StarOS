@@ -1,0 +1,15 @@
+{
+  "name": "staros-i18n",
+  "private": true,
+  "type": "module",
+  "description": "Extracts the French texts of the app and keeps the dictionaries of web/i18n in step.",
+  "scripts": {
+    "check": "node sync.mjs --check",
+    "sync": "node sync.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "acorn": "^8.15.0",
+    "acorn-walk": "^8.3.4"
+  }
+}

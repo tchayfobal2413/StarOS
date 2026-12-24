@@ -17,6 +17,7 @@ import { PlacesSettings } from './discover.js';
 import { Card, Switch } from './settings-parts.js';
 import { GameKeys } from './game-keys.js';
 import { showGear, useGear } from './character-gear.js';
+import { LANGS, LOCALE, lang, setLang } from './i18n.js';
 
 const html = htm.bind(h);
 
@@ -33,6 +34,7 @@ const saveNav = (connection, nav, patch) => {
 /** The sections of the page: id, name, icon, and in a few words how things stand. */
 const SECTIONS = [
   ['display', 'Affichage', 'ship', () => 'Tuiles et leur ordre'],
+  ['lang', 'Langue', 'planet', () => LANGS.find(([c]) => c === lang)?.[1]],
   ['character', 'Personnage', 'person', () => 'Casque et lampe du modèle 3D'],
   ['nav', 'Navigation', 'nav', ({ nav }) => (nav.driver === 'unavailable' ? 'Indisponible ici' : ready(nav) ? 'Prête' : 'À configurer')],
   ['power', 'Énergie', 'power', ({ power }) => { const n = Object.keys(power?.settings?.ships ?? {}).length; return n ? `${n} vaisseau${n > 1 ? 'x' : ''}` : 'Aucun vaisseau configuré'; }],
@@ -196,6 +198,20 @@ function BugReport({ connection }) {
     <//>`;
 }
 
+/** The language of the app, chosen on each iPad; the page reloads in it. */
+function LanguageSettings() {
+  return html`
+    <div class="set-grid">
+      <${Card} title="Langue de l'application">
+        <div class="segmented lang-pick" translate="no">
+          ${LANGS.map(([code, name]) => html`
+            <button class="mode ${code === lang ? 'on' : ''}" lang=${code} onClick=${() => code !== lang && setLang(code)}>${name}</button>`)}
+        </div>
+        <p class="muted small">Le choix est gardé sur cet appareil. Les noms du jeu (lieux, vaisseaux, objets) restent tels que le jeu les écrit.</p>
+      <//>
+    </div>`;
+}
+
 function About({ connection, state: { app } }) {
   return html`
     <div class="set-grid">
@@ -290,7 +306,7 @@ function PowerTuning({ connection, state: { power } }) {
           <${Stepper} label="Niveau de base" value=${p.base} min=${0} max=${10} onChange=${(base) => save({ base })} />
         </div>
         <div class="row setting">
-          <span>Pause entre deux slots<small>${(p.intervalMs / 1000).toLocaleString('fr')} s ; augmente si le jeu en rate</small></span>
+          <span>Pause entre deux slots<small>${(p.intervalMs / 1000).toLocaleString(LOCALE)} s ; augmente si le jeu en rate</small></span>
           <${Stepper} label="Pause (dixièmes de seconde)" value=${Math.round(p.intervalMs / 100)} min=${1} max=${30}
                       onChange=${(v) => save({ intervalMs: v * 100 })} />
         </div>
@@ -359,4 +375,4 @@ function AfkSettings({ connection, state: { nav } }) {
     </div>`;
 }
 
-const BODIES = { display: TileSettings, character: CharacterSettings, nav: NavSettings, power: PowerTuning, keys: KeySettings, gamekeys: GameKeysSettings, afk: AfkSettings, about: About, group: GroupSettingsPage };
+const BODIES = { display: TileSettings, lang: LanguageSettings, character: CharacterSettings, nav: NavSettings, power: PowerTuning, keys: KeySettings, gamekeys: GameKeysSettings, afk: AfkSettings, about: About, group: GroupSettingsPage };

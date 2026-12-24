@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
+import { LOCALE } from './i18n.js';
 
 const html = htm.bind(h);
 
@@ -97,8 +98,8 @@ const SEAT = {
   missile: 'Missiles', quantum: 'Quantum', refuel: 'Ravitaillement', salvage: 'Récupération', inactive: 'Inactif', other: 'Autre',
 };
 
-const nf = new Intl.NumberFormat('fr-FR');
-const nf1 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+const nf = new Intl.NumberFormat(LOCALE);
+const nf1 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 const sig = (v) => nf.format(v);
 
 function tone(deposit) {
@@ -394,7 +395,7 @@ function ReferencePanel({ table, status, connection, current }) {
   const refreshing = status?.state === 'loading';
   const ship = table?.deposits.filter((d) => d.method === 'ship') ?? [];
   const others = table?.deposits.filter((d) => d.method !== 'ship') ?? [];
-  const updated = status?.updatedAt ? new Date(status.updatedAt * 1000).toLocaleDateString('fr-FR') : null;
+  const updated = status?.updatedAt ? new Date(status.updatedAt * 1000).toLocaleDateString(LOCALE) : null;
   const currentKind = current != null ? decode(table, current)[0]?.deposit : null;
   return html`
     <section class="panel">

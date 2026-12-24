@@ -1,6 +1,8 @@
 // Finds the blueprints of the full list under the names the game gives in its log. The list is in
 // English; the game may name things in French. No display in here.
 
+import { LOCALE } from './i18n.js';
+
 const fold = (text) => (text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const compact = (text) => fold(text).replace(/[^a-z0-9]/g, '');
 
@@ -65,7 +67,7 @@ export function merge(list, names) {
     row.at = Math.max(row.at, at);
   }
   for (const row of rows.values()) row.owned ||= row.given;
-  return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true, sensitivity: 'base' }));
+  return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name, LOCALE, { numeric: true, sensitivity: 'base' }));
 }
 
 /** The rows that answer a search: every word typed is in the name (or in its kind). */

@@ -1,6 +1,8 @@
 // StarOS web app: the ship in 3D, its state, and controls, over the bridge's WebSocket.
 // Unofficial and independent: not affiliated with, endorsed or supported by Cloud Imperium Games.
 
+// First: the dictionary of the language is loaded before anything is drawn.
+import './i18n.js';
 import { h, render } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';

@@ -9,6 +9,7 @@ Web app pour iPad (ou tout navigateur) qui affiche ton vaisseau Star Citizen en 
 - `bridge/` : relais Rust qui tourne sur le PC de jeu. Sous Windows c'est une appli de bureau : icône dans la zone de notification et fenêtre d'état (WebView2), sans terminal. Il se connecte au service de télémétrie du jeu (`127.0.0.1:2942`) avec le client officiel `sc-telemetry-client`, et sert la web app + un WebSocket sur le réseau local.
 - `web/` : la web app (Preact + Three.js, sans étape de build), embarquée dans l'exe.
 - `server/` : le serveur commun, facultatif (carte partagée, amis, groupes), dans un conteneur Docker : voir [server/README.md](server/README.md).
+- `web/i18n/` : les traductions de l'app (anglais, allemand, espagnol, chinois). Le code reste écrit en français ; à chaque push sur PROD, `tools/i18n` extrait les nouveaux textes et les fait traduire par Claude (secret GitHub `ANTHROPIC_API_KEY`) avant le build. Sans le secret, ils restent en français et le build les liste. En local : `cd tools/i18n && npm ci && node sync.mjs --check`.
 - `site/` : le site vitrine (FR/EN), dans un conteneur nginx pour Portainer : voir [site/README.md](site/README.md).
 - `installer/` : installeur Windows (Inno Setup), construit par GitHub Actions avec l'exe.
 

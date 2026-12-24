@@ -6,11 +6,12 @@ import htm from 'htm';
 
 import { Card } from './settings-parts.js';
 import { byDay, duration, totals } from './session-stats.js';
+import { LOCALE } from './i18n.js';
 
 const html = htm.bind(h);
 
-const date = (at, options) => new Date(at).toLocaleDateString('fr-FR', options);
-const hour = (at) => new Date(at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const date = (at, options) => new Date(at).toLocaleDateString(LOCALE, options);
+const hour = (at) => new Date(at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 const DAY = { weekday: 'long', day: 'numeric', month: 'long' };
 
 /** One bar a day; touch one to read it. */

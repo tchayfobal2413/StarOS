@@ -307,7 +307,7 @@ export function SetupWizard({ nav, connection, onClose }) {
           <div class="modal-body">
             <${MapSketch} step=${step} />
             <div class="instructions">
-              <h3>Étape ${step + 1} sur ${STEPS.length} : ${STEPS[step].title.toLowerCase()}</h3>
+              <h3>${`Étape ${step + 1} sur ${STEPS.length}`} · ${STEPS[step].title}</h3>
               <ol>${STEPS[step].lines(s).map((line) => html`<li>${line}</li>`)}</ol>
               <p class="muted small">La position est enregistrée par rapport à la fenêtre du jeu : Star Citizen doit être au premier plan sur le PC.</p>
             </div>

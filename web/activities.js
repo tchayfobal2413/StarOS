@@ -13,6 +13,7 @@ import { Portal } from './nav.js';
 import { STEPS, timer as hathorTimer } from './hathor.js';
 import { EXEC, PARTS, SIGHTS, hangarAt } from './activities-data.js';
 import { ZONES } from './zones-data.js';
+import { LOCALE } from './i18n.js';
 
 const html = htm.bind(h);
 const key = (id) => `${EXEC.id}/${id}`;
@@ -22,7 +23,7 @@ const clock = (ms) => {
   const two = (n) => String(n).padStart(2, '0');
   return s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${two(Math.floor(s / 60))}:${two(s % 60)}`;
 };
-const at = (ms) => new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const at = (ms) => new Date(ms).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 
 /** Where a door or a machine stands, from the moment the player started its timer. */
 function countdownAt(timer, since) {

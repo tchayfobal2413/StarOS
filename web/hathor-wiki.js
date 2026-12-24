@@ -5,6 +5,7 @@
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import htm from 'htm';
+import { LOCALE } from './i18n.js';
 
 const html = htm.bind(h);
 
@@ -122,7 +123,7 @@ const SOURCES = [
   ['Guide Carinite ExpCarry', 'https://expcarry.com/star-citizen-carinite-farming-guide', 'Guide commercial, version 4.10.3 : cartes bleues, matériel, délais de respawn'],
 ];
 
-const money = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString('fr-FR')} M` : n.toLocaleString('fr-FR'));
+const money = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString(LOCALE)} M` : n.toLocaleString(LOCALE));
 
 const Gem = ({ color }) => html`
   <svg class="hw-gem" viewBox="0 0 40 44" aria-hidden="true">
@@ -149,7 +150,7 @@ const views = {
         <p>${o.about}</p>
         <${Bar} label="Instabilité" value=${o.instability} max=${300} text=${o.instability} />
         <${Bar} label="Résistance" value=${o.resistance} max=${1} text=${`${Math.round(o.resistance * 100)} %`} />
-        <dl><dt>Masse</dt><dd>${o.mass.toLocaleString('fr-FR')} kg / SCU</dd>
+        <dl><dt>Masse</dt><dd>${o.mass.toLocaleString(LOCALE)} kg / SCU</dd>
           ${o.where && html`<dt>Vente</dt><dd>${o.where}${o.few && html` <em>(${o.few})</em>`}</dd>`}
           <dt>Usage</dt><dd>${o.use}</dd></dl>
       </article>`)}</div>`,

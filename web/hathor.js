@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Icon } from './icons.js';
 import { GroupChip } from './online.js';
+import { LOCALE } from './i18n.js';
 
 const html = htm.bind(h);
 
@@ -52,7 +53,7 @@ export function clock(ms) {
 }
 
 function at(ms) {
-  return new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return new Date(ms).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 }
 
 function useTick(ms, on = true) {

@@ -1,11 +1,13 @@
-// French display formatting for flight values.
+// Display formatting for flight values, in the language of the app.
+
+import { LOCALE, lang } from './i18n.js';
 
 export const SPEED_OF_LIGHT = 299_792_458;
 
 const formatters = new Map();
 function number(value, digits = 0) {
   if (!formatters.has(digits)) {
-    formatters.set(digits, new Intl.NumberFormat('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits }));
+    formatters.set(digits, new Intl.NumberFormat(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits }));
   }
   return formatters.get(digits).format(value);
 }
@@ -37,10 +39,18 @@ export function duration(seconds) {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
+const COMPASS = {
+  fr: ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'],
+  en: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
+  de: ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'],
+  es: ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'],
+  zh: ['北', '东北', '东', '东南', '南', '西南', '西', '西北'],
+};
+
 /** "312° NO". */
 export function heading(degrees) {
   const d = (((degrees ?? 0) % 360) + 360) % 360;
-  const points = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+  const points = COMPASS[lang] ?? COMPASS.en;
   return `${Math.round(d) % 360}° ${points[Math.round(d / 45) % 8]}`;
 }
 

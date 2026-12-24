@@ -3,16 +3,63 @@ name: Relais Windows
 on:
   push:
     branches: [PROD]
-    paths: ["bridge/**", "web/**", "installer/**", ".github/workflows/bridge.yml"]
+    paths: ["bridge/**", "web/**", "installer/**", "tools/i18n/**", ".github/workflows/bridge.yml"]
   workflow_dispatch:
 
 jobs:
+  # Translations first: the French texts of the push are extracted, and the missing English, German,
+  # Spanish and Chinese ones are written by Claude (secret ANTHROPIC_API_KEY), then committed on PROD
+  # so the installer embeds them. Without the secret, the job only lists them and the app shows them
+  # in French. A push made with GITHUB_TOKEN starts no other build.
+  i18n:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 20
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/i18n/package-lock.json
+      - name: Install
+        working-directory: tools/i18n
+        run: npm ci
+      - name: Translate
+        working-directory: tools/i18n
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: node sync.mjs
+      - name: Commit
+        id: commit
+        run: |
+          if [ -n "$(git status --porcelain web/i18n)" ] && [ "$GITHUB_REF" = "refs/heads/PROD" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add web/i18n
+            git commit -m "Traductions automatiques des nouveaux textes"
+            ok=0
+            for i in 1 2 3; do
+              if git pull --rebase origin PROD && git push origin HEAD:PROD; then ok=1; break; fi
+              sleep 5
+            done
+            [ "$ok" = 1 ] || { echo "::error::Push des traductions impossible"; exit 1; }
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
   windows:
+    needs: i18n
     runs-on: windows-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.i18n.outputs.sha }}
       - uses: arduino/setup-protoc@v3
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
@@ -58,4 +105,4 @@ jobs:
         run: |
           # Same installer under a fixed name too: the website links to releases/latest/download/StarOS-Setup.exe.
           Copy-Item "installer/output/StarOS-Setup-$env:STAROS_VERSION.exe" "installer/output/StarOS-Setup.exe"
-          gh release create "v$env:STAROS_VERSION" "installer/output/StarOS-Setup-$env:STAROS_VERSION.exe" "installer/output/StarOS-Setup.exe" --target $env:GITHUB_SHA --title "StarOS $env:STAROS_VERSION" --notes "Build de PROD ($env:GITHUB_SHA). Projet non officiel, non affilié à Cloud Imperium Games."
+          gh release create "v$env:STAROS_VERSION" "installer/output/StarOS-Setup-$env:STAROS_VERSION.exe" "installer/output/StarOS-Setup.exe" --target ${{ needs.i18n.outputs.sha }} --title "StarOS $env:STAROS_VERSION" --notes "Build de PROD ($env:GITHUB_SHA). Projet non officiel, non affilié à Cloud Imperium Games."
