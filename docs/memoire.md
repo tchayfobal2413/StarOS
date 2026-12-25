@@ -59,14 +59,15 @@ Dernière mise à jour : 25/12/2026.
 - [ ] Commande vocale : jamais essayée avec un vrai micro ni sous Windows. Point le plus incertain : les noms de lieux anglais prononcés à la française.
 - [ ] Route directe depuis les tuiles du bas : essayée en mode démo seulement au moment de la livraison.
 - [ ] Minage (#15) : Léo voulait l'essayer avant de le fusionner. Le code **est déjà dans `PROD`** ; aucun essai en jeu n'a été retrouvé.
+- [ ] Ouverture automatique du Minage (#156, 25/12) : seulement assis, dans un vaisseau ou véhicule de minage (Prospector, MOLE, Golem, ROC) et si le mode dure 1,5 s. Publié le 25/12. Le mode « scan » existe dans les tourelles et sièges copilote de tous les vaisseaux. À confirmer en jeu.
 - [ ] Fenêtre du PC traduite : vue dans un navigateur, pas sous Windows.
 - [ ] Voix améliorée (#125, #126) : essayée avec des voix de synthèse et du bruit, jamais avec un vrai micro ni sous Windows.
 
 **À faire ou à décider**
 - [ ] Modèles 3D par constructeur (choix d'Alexis, 25/12) : Crusader (#49 à #53), Drake (#54, #55, #57 à #61) et Esperia (#63 à #67) terminés sur `feature/alexis`, publiés le 25/12. Reste chez Drake : Dragonfly et MULE. Constructeur suivant dans la liste des issues : Gatac (#68 à #71).
-- [ ] Véhicules terrestres en 3D (demande d'Alexis, 25/12) : Tumbril terminé sur `feature/alexis` (Cyclone #135, Nova #136, Storm #137), puis les RSI Ursa (#139 : Rover, Fortuna, Medivac), publiés le 25/12 (0.2.75). Suite : #138 et #140 à #152.
+- [ ] Véhicules terrestres en 3D (demande d'Alexis, 25/12) : Tumbril terminé sur `feature/alexis` (Cyclone #135, Nova #136, Storm #137), puis les RSI Ursa (#139 : Rover, Fortuna, Medivac), publiés le 25/12 (0.2.75). Famille Anvil (#138 : trois Ballista, Centurion, Spartan) publiée le 25/12. Suite : #140 à #152.
 - [ ] Alertes du personnage (#153, Alexis, 25/12) : jouées par le personnage 3D à la place des encarts. Publié le 25/12 (0.2.75) ; à essayer en jeu (froid, chaleur, vide).
-- [ ] iPad (25/12), sur `feature/alexis`, pas encore publié : bande vide en bas de l'écran (#155) et message à la place d'un écran noir au démarrage (#154). À confirmer sur un vrai iPad.
+- [x] iPad (25/12), publié (0.2.76) : bande vide en bas de l'écran (#155), confirmé sur un vrai iPad, et message à la place d'un écran noir au démarrage (#154).
 - [ ] Structure de l'app (#132) : développée et publiée le 25/12 (navigation, Vol, connexion, tuiles, réglages, première ouverture). À essayer sur un vrai iPad et avec le jeu. La mention « projet non officiel » n'est plus sur chaque page : elle est sur l'écran de connexion, à la première ouverture et dans *Réglages › Aide et à propos* (choix proposé, pas encore confirmé).
 - [ ] Traduction automatique : le secret GitHub `ANTHROPIC_API_KEY` (API payante) n'est pas renseigné. Sans lui, le build liste les textes manquants sans les traduire : il faut demander à Claude de les écrire. À jour au 24/12 (0 manquant).
 - [ ] Discord : le plan (`docs/discord-guilde.md`) et le prompt de création (`docs/prompt-discord.md`) sont sur la branche `claude/funny-allen-3i4apq`, pas sur `PROD`. Il manque la date de la première sortie.
