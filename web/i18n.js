@@ -48,7 +48,9 @@ export const ready = lang === 'fr' ? Promise.resolve() : (async () => {
     document.documentElement.lang = lang;
   } catch (error) {
     console.warn('StarOS: dictionary not loaded, the app stays in French', error);
+    return;
   }
+  translatePage();
 })();
 
 function compile(key) {
@@ -168,7 +170,8 @@ function walk(root) {
   }
 }
 
-if (exact) {
+/** Translates the page, and what is drawn in it from then on. */
+function translatePage() {
   const observer = new MutationObserver((records) => {
     for (const r of records) {
       if (r.type === 'characterData') textNode(r.target);

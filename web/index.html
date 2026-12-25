@@ -65,6 +65,34 @@
       setTimeout(function () { if (!started) fail('30 s'); }, 30000);
     })();
   </script>
+  <script>
+    // Opened from the home screen of an iPad, the page can be shorter than the screen by the height of the status bar
+    // (a Safari bug), which leaves a strip under the bottom bar: --gap makes up for it. Only when a measure of the
+    // window confirms it, by that very height: in a window or in a browser, nothing changes.
+    (function () {
+      var root = document.documentElement;
+      function probe(css) {
+        var e = document.createElement('div');
+        e.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;top:0;width:0;' + css;
+        root.appendChild(e);
+        var height = e.getBoundingClientRect().height;
+        root.removeChild(e);
+        return height;
+      }
+      function fit() {
+        var bar = probe('height:env(safe-area-inset-top)'), page = root.clientHeight, wide = innerWidth > innerHeight;
+        var sizes = [innerHeight, outerHeight, probe('height:100vh'), probe('height:100lvh')];
+        var across = wide ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+        if (Math.abs(innerWidth - across) < 2) sizes.push(wide ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height));
+        var short = bar > 0 && sizes.some(function (size) { return Math.abs(size - page - bar) < 2; });
+        root.style.setProperty('--gap', (short ? bar : 0) + 'px');
+      }
+      if (!navigator.standalone) return;
+      fit();
+      // The measures settle a moment after the opening or a turn of the iPad.
+      ['resize', 'orientationchange', 'pageshow'].forEach(function (name) { addEventListener(name, function () { fit(); setTimeout(fit, 400); }); });
+    })();
+  </script>
   <link rel="stylesheet" href="style.css" />
   <script type="module" src="boot.js"></script>
 </head>
