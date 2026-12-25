@@ -1090,7 +1090,7 @@ aside.context { width: 380px; }
 .tile.preset.pw-even { --pw: var(--text); }
 .tile.preset span { font-size: 13px; line-height: 1.2; letter-spacing: 0; text-transform: none; white-space: normal; }
 @media (max-width: 1100px) { .roomy .tile span { letter-spacing: 0.05em; } .deck:not(.roomy, .favs) .tile b { font-size: 15.5px; } }
-@media (max-width: 900px) { .roomy .tile span { font-size: 11px; letter-spacing: 0.02em; } }
+@media (max-width: 900px) { .roomy .tile span { font-size: 10.5px; letter-spacing: 0; gap: 6px; } }
 @media (max-width: 1100px) { .roomy .tile.preset span { font-size: 12px; letter-spacing: 0; } }
 
 /* Tab bar: text tabs, the ship's state in words, then the selector. */
@@ -1391,6 +1391,17 @@ main > .starmap:only-child { flex: 1; height: auto; }
 .tile-bar p { padding: 8px 12px; font-size: 13px; color: var(--text); background: rgba(4, 10, 15, 0.86); }
 .tile-bar p.gone { visibility: hidden; }
 .tile-bar .mode { flex: none; min-height: 46px; padding: 0 22px; background-color: #06101a; }
+.tile-tray { position: relative; z-index: 4; height: 0; flex: none; }
+.tile-tray > div { position: absolute; left: 32px; right: 32px; bottom: 14px; padding: 16px 18px; background: rgba(8, 15, 21, 0.97); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); animation: fuel-in 0.25s ease-out; }
+.tile-tray header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.tile-tray p { font-size: 17px; }
+.tile-tray p small { display: block; margin-top: 2px; font-size: 14px; color: var(--muted); }
+.tile-tray header .mode { flex: none; min-height: 46px; padding: 0 22px; }
+.tile-adds { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; max-height: 176px; overflow-y: auto; }
+.tile-adds .mode { min-height: 52px; padding: 6px 10px; font-size: 14px; letter-spacing: 0; }
+.tile-adds i { margin-right: 8px; font-style: normal; font-weight: 600; color: var(--accent); }
+.app:has(.tile-tray) .context { visibility: hidden; }
+.app:has(.tile-tray) .ship-view .canvas { opacity: 0.45; }
 .tile-sizes { position: fixed; z-index: 58; display: flex; gap: 6px; padding: 8px; background: rgba(8, 15, 21, 0.97); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6); }
 .tile-sizes .mode { min-width: 92px; min-height: 46px; padding: 0 12px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 14px; }
@@ -1405,7 +1416,7 @@ main > .starmap:only-child { flex: 1; height: auto; }
   .deck.tall { max-height: 356px; }
   .deck.sized > .large b { font-size: 21px; }
   .deck.sized > .large .tile { padding: 14px 16px; }
-  .tile-bar > div { left: 16px; right: 16px; }
+  .tile-bar > div, .tile-tray > div { left: 16px; right: 16px; }
 }
 /* End of the tiles' block */
 

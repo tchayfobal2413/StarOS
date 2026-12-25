@@ -12,7 +12,7 @@ import { Tile, SHORTCUT_DECKS, arrange, stored } from './tiles.js';
 
 const html = htm.bind(h);
 
-const MAX_SHORTCUTS = 24;
+export const MAX_SHORTCUTS = 24;
 const PRESSES = [[false, 'Court'], [true, 'Long (1 s)']];
 
 /** A tile for each shortcut, by id, to add to a row's own tiles. */

@@ -168,25 +168,25 @@ function useNarrow() {
 
 /**
  * A row of tiles as the player arranged it: `tiles` maps each id to its tile. With a `connection`, a long
- * press on a tile lets them move and resize the tiles (tile-edit.js).
+ * press on a tile lets them move, resize, take off and add tiles (tile-edit.js); `nav` holds their own shortcuts.
  */
-export function ArrangedDeck({ deck, layout, tiles, shortcuts, connection }) {
+export function ArrangedDeck({ deck, layout, tiles, nav, connection }) {
   const store = connection && ((next, done) => connection.request('layoutSave', { layout: { [deck]: next.map(stored) } }, done));
-  const edit = useTileEdit({ list: arrange(deck, layout, shortcuts), source: layout, store });
+  const edit = useTileEdit({ list: arrange(deck, layout, nav?.shortcuts), source: layout, store });
   const shown = edit.list.filter((t) => t.shown && tiles[t.id]);
   if (!shown.length) return null;
-  return html`<${TileRow} edit=${edit} shown=${shown} render=${(t) => tiles[t.id]} />`;
+  return html`<${TileRow} edit=${edit} shown=${shown} own=${{ deck, nav, layout, connection }} render=${(t) => tiles[t.id]} />`;
 }
 
-/** A row of tiles that can be edited: `render` gives each one's button. `max` tiles a row and `lines` before it scrolls, wide then narrow. */
-export function TileRow({ edit, shown, render, kind = '', max = [6, 4], lines = [3, 5] }) {
+/** A row of tiles that can be edited: `render` gives each one's button. `max` tiles a row and `lines` before it scrolls, wide then narrow; `own`: see EditBar. */
+export function TileRow({ edit, shown, render, own, kind = '', max = [6, 4], lines = [3, 5] }) {
   const narrow = Number(useNarrow());
   const plan = arrangement(shown, max[narrow]);
   const tall = plan.rows > lines[narrow]; // then the row scrolls, to leave room for the 3D view
   // While editing, the elements stay in the same order (a finger holds one): only their place changes.
   const items = edit.inOrder(shown.map((t, i) => ({ ...t, style: plan.tile(i) })));
   return html`
-    ${edit.on && html`<${EditBar} edit=${edit} shown=${shown} />`}
+    ${edit.on && html`<${EditBar} edit=${edit} shown=${shown} own=${own} />`}
     <div class="deck ${kind} ${plan.kind} ${tall ? 'tall' : ''} ${edit.on ? 'editing' : ''}" style=${plan.style} ref=${edit.ref} ...${edit.handlers}>
       ${items.map((t, i) => html`
         <div key=${t.id} data-tile=${t.id} style=${`${t.style}; --i: ${i}`}
