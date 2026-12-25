@@ -13,6 +13,13 @@ const html = htm.bind(h);
 /** Newest first. `items`: icon (icons.js), title, one or two sentences. */
 export const NEWS = [
   {
+    id: 3,
+    date: '2026-12-25',
+    items: [
+      ['ship', 'Cinq blindés Anvil en 3D', "Les Ballista (standard, Dunestalker et Snowblind), le Centurion et le Spartan : les huit roues tournent quand tu roules, la porte arrière du Spartan s'abaisse en rampe."],
+    ],
+  },
+  {
     id: 2,
     date: '2026-12-25',
     items: [

@@ -27,6 +27,7 @@
 //   node tools/asgard/export.mjs {stalker,warlock} → web/models/avenger-….glb (tools/titan/titan.js, other holds)
 //   node tools/asgard/export.mjs {aquila,taurus,phoenix,phoenix-emerald} → web/models/constellation-….glb (tools/andromeda/andromeda.js)
 //   node tools/asgard/export.mjs cyclone → web/models/cyclone.glb (also cyclone-{tr,rn,rc,aa,mt}; tools/cyclone/cyclone.js)
+//   node tools/asgard/export.mjs ballista → web/models/ballista.glb (also ballista-dunestalker, ballista-snowblind, centurion, spartan; tools/atlas/atlas.js)
 //   node tools/asgard/export.mjs ursa → web/models/ursa.glb (also ursa-fortuna, ursa-medivac; tools/ursa/ursa.js)
 //   node tools/asgard/export.mjs storm → web/models/storm.glb (also storm-aa; tools/storm/storm.js)
 //   node tools/asgard/export.mjs nova → web/models/nova.glb (tools/nova/nova.js)
@@ -105,6 +106,11 @@ const SHIPS = {
   'cyclone-rc': { module: '/tools/cyclone/cyclone.js', build: 'buildCycloneRC', file: 'cyclone-rc.glb' },
   'cyclone-aa': { module: '/tools/cyclone/cyclone.js', build: 'buildCycloneAA', file: 'cyclone-aa.glb' },
   'cyclone-mt': { module: '/tools/cyclone/cyclone.js', build: 'buildCycloneMT', file: 'cyclone-mt.glb' },
+  'ballista': { module: '/tools/atlas/atlas.js', build: 'buildBallista', file: 'ballista.glb' },
+  'ballista-dunestalker': { module: '/tools/atlas/atlas.js', build: 'buildDunestalker', file: 'ballista-dunestalker.glb' },
+  'ballista-snowblind': { module: '/tools/atlas/atlas.js', build: 'buildSnowblind', file: 'ballista-snowblind.glb' },
+  'centurion': { module: '/tools/atlas/atlas.js', build: 'buildCenturion', file: 'centurion.glb' },
+  'spartan': { module: '/tools/atlas/atlas.js', build: 'buildSpartan', file: 'spartan.glb' },
   ursa: { module: '/tools/ursa/ursa.js', build: 'buildUrsa', file: 'ursa.glb' },
   'ursa-fortuna': { module: '/tools/ursa/ursa.js', build: 'buildUrsaFortuna', file: 'ursa-fortuna.glb' },
   'ursa-medivac': { module: '/tools/ursa/ursa.js', build: 'buildUrsaMedivac', file: 'ursa-medivac.glb' },
