@@ -26,6 +26,7 @@
 //   node tools/asgard/export.mjs arrow      → web/models/arrow.glb (tools/arrow/arrow.js)
 //   node tools/asgard/export.mjs {stalker,warlock} → web/models/avenger-….glb (tools/titan/titan.js, other holds)
 //   node tools/asgard/export.mjs {aquila,taurus,phoenix,phoenix-emerald} → web/models/constellation-….glb (tools/andromeda/andromeda.js)
+//   node tools/asgard/export.mjs cutter → web/models/cutter.glb, also cutter-scout and cutter-rambler (tools/cutter/cutter.js)
 //   node tools/asgard/export.mjs centaurus → web/models/centaurus.glb (tools/centaurus/centaurus.js)
 //   node tools/asgard/export.mjs nomad      → web/models/nomad.glb (tools/nomad/nomad.js)
 //   node tools/asgard/export.mjs mustang    → web/models/mustang.glb (tools/mustang/mustang.js)
@@ -75,6 +76,9 @@ const SHIPS = {
   prospector: { module: '/tools/prospector/prospector.js', build: 'buildProspector', file: 'misc-prospector.glb' },
   freelancer: { module: '/tools/freelancer/freelancer.js', build: 'buildFreelancer', file: 'misc-freelancer.glb' },
   andromeda: { module: '/tools/andromeda/andromeda.js', build: 'buildAndromeda', file: 'constellation-andromeda.glb' },
+  cutter: { module: '/tools/cutter/cutter.js', build: 'buildCutter', file: 'cutter.glb' },
+  'cutter-scout': { module: '/tools/cutter/cutter.js', build: 'buildCutterScout', file: 'cutter-scout.glb' },
+  'cutter-rambler': { module: '/tools/cutter/cutter.js', build: 'buildCutterRambler', file: 'cutter-rambler.glb' },
   centaurus: { module: '/tools/centaurus/centaurus.js', build: 'buildCentaurus', file: 'centaurus.glb' },
   aquila: { module: '/tools/andromeda/andromeda.js', build: 'buildAquila', file: 'constellation-aquila.glb' },
   taurus: { module: '/tools/andromeda/andromeda.js', build: 'buildTaurus', file: 'constellation-taurus.glb' },
