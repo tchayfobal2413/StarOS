@@ -17,7 +17,7 @@ export const NEWS = [
     date: '2026-12-25',
     items: [
       ['person', 'Ton personnage réagit au danger', "Fini les encarts d'alerte : froid, chaleur, radiations, air irrespirable, manque d'oxygène ou crimestat, c'est le personnage qui te le montre."],
-      ['ship', 'Premiers véhicules terrestres en 3D', 'Les six Cyclone, le char Nova, le Storm et le Storm AA de Tumbril : roues et chenilles tournent quand tu roules.'],
+      ['ship', 'Premiers véhicules terrestres en 3D', "Les Tumbril (six Cyclone, Nova, Storm et Storm AA) et les trois Ursa de RSI : roues et chenilles tournent quand tu roules, la porte arrière s'abaisse."],
     ],
   },
   {

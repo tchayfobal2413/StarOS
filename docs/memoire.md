@@ -64,7 +64,7 @@ Dernière mise à jour : 25/12/2026.
 
 **À faire ou à décider**
 - [ ] Modèles 3D par constructeur (choix d'Alexis, 25/12) : Crusader (#49 à #53), Drake (#54, #55, #57 à #61) et Esperia (#63 à #67) terminés sur `feature/alexis`, publiés le 25/12. Reste chez Drake : Dragonfly et MULE. Constructeur suivant dans la liste des issues : Gatac (#68 à #71).
-- [ ] Véhicules terrestres en 3D (demande d'Alexis, 25/12) : Tumbril terminé sur `feature/alexis` (Cyclone #135, Nova #136, Storm #137), pas encore publié. Suite : #138 à #152.
+- [ ] Véhicules terrestres en 3D (demande d'Alexis, 25/12) : Tumbril terminé sur `feature/alexis` (Cyclone #135, Nova #136, Storm #137), puis les RSI Ursa (#139 : Rover, Fortuna, Medivac), pas encore publiés. Suite : #138 et #140 à #152.
 - [ ] Alertes du personnage (#153, Alexis, 25/12) : jouées par le personnage 3D à la place des encarts. Sur `feature/alexis`, pas encore publié ; à essayer en jeu (froid, chaleur, vide).
 - [ ] Structure de l'app (#132) : développée et publiée le 25/12 (navigation, Vol, connexion, tuiles, réglages, première ouverture). À essayer sur un vrai iPad et avec le jeu. La mention « projet non officiel » n'est plus sur chaque page : elle est sur l'écran de connexion, à la première ouverture et dans *Réglages › Aide et à propos* (choix proposé, pas encore confirmé).
 - [ ] Traduction automatique : le secret GitHub `ANTHROPIC_API_KEY` (API payante) n'est pas renseigné. Sans lui, le build liste les textes manquants sans les traduire : il faut demander à Claude de les écrire. À jour au 24/12 (0 manquant).
