@@ -334,7 +334,11 @@ impl Snapshot {
                 pb::ActorCrewRole::Crew => CrewRole::Crew,
                 pb::ActorCrewRole::Unspecified => CrewRole::Unknown,
             }),
-            operator_mode: state.and_then(|s| s.operator_mode).and_then(operator_mode),
+            // Only means something in a seat: a mode left over after getting up is dropped.
+            operator_mode: state
+                .filter(|s| !matches!(s.locomotion(), pb::ActorLocomotionState::OnFoot | pb::ActorLocomotionState::Eva))
+                .and_then(|s| s.operator_mode)
+                .and_then(operator_mode),
             pilot: actor.map(Pilot::from_pb),
             contract: contract.and_then(|c| c.details.as_deref()).map(Contract::from_pb),
             weapons: frame.weapons.as_ref().map(Weapons::from_pb),

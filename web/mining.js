@@ -180,16 +180,30 @@ function useMarket(connection, mineral) {
 // MARK: - Left: the rock being looked at
 
 /** The latest signature read (or the one picked in the list), decoded, with what to do with it. */
-/** Opens the mining when the player takes the mining or scanning seat (only on the change, so they can still leave it). */
+// Ships and vehicles with a mining laser (name or class): Prospector, MOLE, Golem (the Ox carries cargo), ROC.
+const MINER = /\b(prospector|mole|golem(?! ox)|roc)\b/i;
+const minerOf = (vehicle) => MINER.test(`${vehicle.name ?? ''} ${vehicle.className ?? ''}`.replaceAll('_', ' '));
+/** The mode must last this long: the game goes through others while the player sits down or gets up. */
+const SETTLE = 1500;
+
+/**
+ * Opens the mining when the player takes a mining seat (only on the change, so they can still leave it).
+ * Turrets and co-pilot seats of any ship have a scanning mode, so the mode alone isn't enough: the ship must be
+ * a mining one. The game names the ship only at its controls; elsewhere aboard, the last one named counts.
+ */
 export function useMiningSeat(state, open) {
-  const seat = state.snapshot?.operatorMode ?? null;
-  const last = useRef(seat);
+  const { operatorMode, vehicle, locomotion } = state.snapshot ?? {};
+  const ship = useRef(null); // does the last ship named mine? null: none named yet
+  if (vehicle) ship.current = minerOf(vehicle);
+  const seated = locomotion !== 'onFoot' && locomotion !== 'eva';
+  const mines = seated && (operatorMode === 'mining' ? ship.current !== false : operatorMode === 'scanning' && ship.current === true);
+  const last = useRef(mines);
   useEffect(() => {
-    const was = last.current;
-    last.current = seat;
-    const mines = (s) => s === 'mining' || s === 'scanning';
-    if (mines(seat) && !mines(was) && state.mining?.mode !== 'off') open();
-  }, [seat]);
+    if (!mines) { last.current = false; return undefined; }
+    if (last.current) return undefined;
+    const timer = setTimeout(() => { last.current = true; if (state.mining?.mode !== 'off') open(); }, SETTLE);
+    return () => clearTimeout(timer);
+  }, [mines]);
 }
 
 export function MiningView({ state, connection }) {
