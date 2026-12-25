@@ -34,6 +34,7 @@
 //   node tools/asgard/export.mjs hull-a     → web/models/hull-a.glb (tools/hull-a/hull-a.js)
 //   node tools/asgard/export.mjs retaliator → web/models/retaliator.glb (tools/retaliator/retaliator.js)
 //   node tools/asgard/export.mjs reliant    → web/models/reliant.glb (tools/reliant/reliant.js)
+//   node tools/asgard/export.mjs reliant-{mako,sen,tana} → web/models/reliant-….glb (tools/reliant/reliant.js, other versions)
 //   node tools/asgard/export.mjs valkyrie   → web/models/valkyrie.glb (tools/valkyrie/valkyrie.js)
 //   node tools/asgard/export.mjs starfarer  → web/models/starfarer.glb (tools/starfarer/starfarer.js, inachevé : réglages dans tools/starfarer/starfarer.json)
 //   node tools/asgard/export.mjs defender   → web/models/defender.glb (tools/defender/defender.js, inachevé : réglages dans tools/defender/defender.json)
@@ -85,6 +86,9 @@ const SHIPS = {
   'hull-a': { module: '/tools/hull-a/hull-a.js', build: 'buildHullA', file: 'hull-a.glb' },
   retaliator: { module: '/tools/retaliator/retaliator.js', build: 'buildRetaliator', file: 'retaliator.glb' },
   reliant: { module: '/tools/reliant/reliant.js', build: 'buildReliant', file: 'reliant.glb' },
+  'reliant-mako': { module: '/tools/reliant/reliant.js', build: 'buildReliantMako', file: 'reliant-mako.glb' },
+  'reliant-sen': { module: '/tools/reliant/reliant.js', build: 'buildReliantSen', file: 'reliant-sen.glb' },
+  'reliant-tana': { module: '/tools/reliant/reliant.js', build: 'buildReliantTana', file: 'reliant-tana.glb' },
   valkyrie: { module: '/tools/valkyrie/valkyrie.js', build: 'buildValkyrie', file: 'valkyrie.glb' },
   starfarer: { module: '/tools/starfarer/starfarer.js', build: 'buildStarfarer', file: 'starfarer.glb' },
   defender: { module: '/tools/defender/defender.js', build: 'buildDefender', file: 'defender.glb' },

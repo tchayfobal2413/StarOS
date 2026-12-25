@@ -11,6 +11,10 @@
 //   "NozzleSlide_*" + "NozzleTrim_*" pull the petals into the engines; "Gear_*" and "GearDoor_*".
 // - vtol: "Engine_*" turn −90° about X, exhaust down. ramp: "Ramp".
 // The material "EngineGlow" lights up with engine power.
+//
+// The same ship gives the other versions (buildReliant*): Mako (news: rounded upper tip, camera ball on the
+// lower one), Sen (science: black domes, four sensor panels on the lower tip), Tana (skirmisher: one large
+// gun on each tip). They differ from the Kore by their colours, their wing tips and a gun under each wing.
 
 import { detailKit, bake, curve, rounded, smooth, clamp } from '../asgard/detail.js';
 import { panelTexture } from '../asgard/asgard.js';
@@ -176,18 +180,29 @@ const canopyZ = (x, y) => FRAME_Z + (NOSE - FRAME_Z) * Math.sqrt(Math.max(0, 1 -
 
 // MARK: - The ship
 
-export function buildReliant(THREE) {
+/** Colours of the other versions: hull (over the drawn sheet), accent, bare parts, tip fairing. */
+const VERSIONS = {
+  mako: { hull: 0x8b8b98, hold: 0x86868f, accent: 0xc8920c, metal: 0x81818e, tip: 0x9a9aa6, stripe: 0x3a3b3e },
+  sen: { hull: 0x9c9d8b, hold: 0x969785, accent: 0x4a2729, metal: 0x969785, tip: 0xc6c7be, stripe: 0xa06a24 },
+  tana: { hull: 0x62664a, hold: 0x70735c, accent: 0x36433f, metal: 0x585c43, tip: 0xb4b5ae, stripe: 0x8c7a2a },
+};
+export const buildReliantMako = (THREE) => buildReliant(THREE, 'mako');
+export const buildReliantSen = (THREE) => buildReliant(THREE, 'sen');
+export const buildReliantTana = (THREE) => buildReliant(THREE, 'tana');
+
+export function buildReliant(THREE, version) {
+  const look = VERSIONS[version] ?? { hull: 0x92928f, hold: 0x92928f, accent: 0x36435f, metal: 0x7b7b7a, tip: 0xc3c3be };
   const panels = panelTexture(THREE);
   panels.repeat.set(1, 1);
   const marks = sheet(THREE);
   const mat = (name, color, extra = {}) => new THREE.MeshStandardMaterial({ name, color, metalness: 0.4, roughness: 0.5, ...extra });
   const bare = { map: marks, metalness: 0.45, roughness: 0.46 };
   const M = {
-    wing: mat('Wing', 0x92928f, bare),
-    inner: mat('InnerWing', 0x92928f, bare),
-    hold: mat('Hold', 0x92928f, bare),
-    metal: mat('Metal', 0x7b7b7a, { map: panels, metalness: 0.55, roughness: 0.42 }),
-    blue: mat('Blue', 0x36435f, { map: panels, metalness: 0.4, roughness: 0.48 }),
+    wing: mat('Wing', look.hull, bare),
+    inner: mat('InnerWing', look.hull, bare),
+    hold: mat('Hold', look.hold, bare),
+    metal: mat('Metal', look.metal, { map: panels, metalness: 0.55, roughness: 0.42 }),
+    blue: mat('Blue', look.accent, { map: panels, metalness: 0.4, roughness: 0.48 }),
     white: mat('White', 0xc3c3be, { metalness: 0.1, roughness: 0.5 }),
     dark: mat('Dark', 0x3a3b3e, { map: panels, metalness: 0.45, roughness: 0.52 }),
     black: mat('Black', 0x18191b, { metalness: 0.4, roughness: 0.6 }),
@@ -205,8 +220,11 @@ export function buildReliant(THREE) {
     glow: mat('EngineGlow', 0x7cc8ff, { emissive: 0x2f9dff, emissiveIntensity: 2.2 }),
     red: mat('NavRed', 0x9a0c08, { emissive: 0xe01204, emissiveIntensity: 0.9 }),
   };
+  M.truss = version ? mat('Truss', 0x55575b, { map: panels, metalness: 0.5, roughness: 0.48 }) : M.metal; // frame of the tail's root
+  M.tip = version ? mat('Tip', look.tip, { metalness: 0.2, roughness: 0.42 }) : M.white;
+  M.stripe = version ? mat('Stripe', look.stripe, { metalness: 0.1 }) : M.yellow; // rear edge of the fins
   const root = new THREE.Group();
-  root.name = 'MiscReliant';
+  root.name = `MiscReliant${version ? '_' + version : ''}`;
   const { soup, shell, skin, loft, box, slab, prism, lathe, cylinder, bar, group } = detailKit(THREE, root);
   const both = (fn) => { fn(1); fn(-1); };
   const side = (s) => (s > 0 ? 'R' : 'L');
@@ -299,8 +317,8 @@ export function buildReliant(THREE) {
       plate(truss, s, f, (x) => H(x) - 0.1, 0.06, M.dark, W);
       const t = (x, z) => [x * s, f * (H(x) - 0.08), z];
       const joints = [[5.45, 1.05], [7.6, 0.2], [7.72, -0.85], [6.5, -1.55], [5.45, -1.05]];
-      joints.forEach((p, i) => bar(t(...p), t(...joints[(i + 1) % 5]), 0.14, 0.1, M.metal, W));
-      bar(t(6.55, 0.6), t(6.5, -1.5), 0.13, 0.1, M.metal, W); bar(t(6.52, -0.1), t(5.5, 1.0), 0.12, 0.09, M.metal, W); bar(t(6.52, -0.1), t(5.5, -1.0), 0.12, 0.09, M.metal, W);
+      joints.forEach((p, i) => bar(t(...p), t(...joints[(i + 1) % 5]), 0.14, 0.1, M.truss, W));
+      bar(t(6.55, 0.6), t(6.5, -1.5), 0.13, 0.1, M.truss, W); bar(t(6.52, -0.1), t(5.5, 1.0), 0.12, 0.09, M.truss, W); bar(t(6.52, -0.1), t(5.5, -1.0), 0.12, 0.09, M.truss, W);
       // Boom and its rail.
       slab([[1.15, f * 0.36], [1.05, f * 0.54], [-1.2, f * 0.54], [-4.55, f * 0.5], [-4.85, f * 0.4], [-4.7, f * 0.34], [-1.2, f * 0.32]], 5.16 * s, 5.44 * s, M.dark, { parent: wings, bevel: 0.03 });
       for (let i = 0; i < 16; i++) box(0.03, 0.09, 0.05, 5.155 * s, f * 0.43, -1.4 - i * 0.1, M.steel, W);
@@ -332,29 +350,76 @@ export function buildReliant(THREE) {
     };
     for (const x of [7.45, 7.78]) missile(x * s, -H(x) - 0.2, 2.1, 1.9, 0.09);
     box(0.5, 0.14, 0.6, 7.62 * s, -H(7.6) - 0.08, 1.8, M.dark, { parent: wings, bevel: 0.03 });
-    missile(8.85 * s, -H(8.85) - 0.14, 2.9, 1.7, 0.07); box(0.12, 0.1, 0.5, 8.85 * s, -H(8.85) - 0.04, 2.6, M.dark, W);
+    if (version) {
+      // Slim gun on its mount.
+      const X8 = 8.85 * s, Y8 = -H(8.85) - 0.24;
+      box(0.2, 0.2, 1.0, X8, Y8, 2.6, M.dark, { parent: wings, bevel: 0.04 }); box(0.26, 0.12, 0.6, X8, Y8 + 0.02, 2.55, M.metal, { parent: wings, bevel: 0.03 });
+      for (let i = 0; i < 4; i++) box(0.22, 0.05, 0.05, X8, Y8, 2.75 + i * 0.1, M.black, W);
+      cylinder(0.06, 0.5, X8, Y8, 3.3, M.steel, 'z', { parent: wings, segments: 10 }); cylinder(0.035, 1.5, X8, Y8, 4.2, M.black, 'z', { parent: wings, segments: 8 }); cylinder(0.05, 0.2, X8, Y8, 4.9, M.dark, 'z', { parent: wings, segments: 8 });
+    } else missile(8.85 * s, -H(8.85) - 0.14, 2.9, 1.7, 0.07);
+    box(0.12, 0.1, 0.5, 8.85 * s, -H(8.85) - 0.04, 2.6, M.dark, W);
 
-    // Wing tip: blue neck, ball turret and its two guns, pale fairing behind.
-    lathe([[0, 0], [0.33, 0], [0.42, 0.03], [0.42, 0.34], [0.33, 0.38], [0.33, 0.62], [0, 0.62]], 13.02 * s, 0, 3.42, M.blue, 'x', { parent: wings, segments: 20 });
-    if (s < 0) wings.children.at(-1).rotation.z = Math.PI / 2;
-    lathe(Array.from({ length: 13 }, (_, k) => { const a = -Math.PI / 2 + (k / 12) * Math.PI; return [Math.cos(a) * 0.46, Math.sin(a) * 0.5]; }), 13.79 * s, 0, 3.42, M.steel, 'y', { parent: wings, segments: 24 });
-    lathe([[0.475, -0.06], [0.485, -0.05], [0.485, 0.05], [0.475, 0.06]], 13.79 * s, 0, 3.42, M.dark, 'y', { parent: wings, segments: 24 });
-    box(0.05, 0.3, 0.3, 14.23 * s, 0, 3.42, M.dark, { parent: wings, bevel: 0.02 });
-    loft([{ z: 3.05, p: [[13.35, 0.34], [14.1, 0.3], [14.1, -0.3], [13.35, -0.34]] }, { z: 2.5, p: [[13.2, 0.35], [14.12, 0.26], [14.12, -0.26], [13.2, -0.35]] }, { z: 2.05, p: [[13.5, 0.3], [13.98, 0.2], [13.98, -0.2], [13.5, -0.3]] }].map(({ z, p }) => ({ z, p: p.map(([x, y]) => [x * s, y]) })), M.white, { parent: wings, radius: 0.12 });
-    box(0.03, 0.12, 0.2, 13.85 * s, 0, 2.02, M.red, W);
-    for (const f of [1, -1]) {
-      const y = f * 0.76, x = 13.79 * s;
-      cylinder(0.24, 0.16, x, f * 0.54, 3.42, M.dark, 'y', { parent: wings });
-      lathe([[0.27, 0.6], [0.29, 0.62], [0.29, 0.66], [0.25, 0.68]], x, f > 0 ? 0 : -1.28, 3.42, M.yellow, 'y', { parent: wings, segments: 20 });
-      box(0.26, 0.24, 1.0, x, y, 3.3, M.dark, { parent: wings, bevel: 0.04 });
-      box(0.34, 0.12, 0.42, x, y + f * 0.03, 3.05, M.black, { parent: wings, bevel: 0.03 });
-      box(0.12, 0.14, 0.7, x + 0.13 * s, y, 3.75, M.steel, { parent: wings, bevel: 0.03 });
-      for (const d of [-0.07, 0.07]) {
-        cylinder(0.035, 1.5, x + d, y, 4.35, M.black, 'z', { parent: wings, segments: 8 });
-        cylinder(0.055, 0.28, x + d, y, 5.0, M.dark, 'z', { parent: wings, segments: 8 });
+    // Wing tip: a rounded cap (Mako and Sen, upper wing), else a ball on its neck with what it carries.
+    const cap = s > 0 && (version === 'mako' || version === 'sen');
+    if (cap) {
+      const R = 0.44, arc = Array.from({ length: 9 }, (_, k) => { const a = (k / 8) * Math.PI / 2; return [Math.cos(a) * R, 3.62 + Math.sin(a) * R * 1.1]; });
+      lathe([[0, 2.0], [0.2, 2.02], [0.3, 2.3], [R, 3.0], [R, 3.6]], 13.5 * s, 0, 0, M.tip, 'z', { parent: wings, segments: 28 }).scale.y = 0.86;
+      lathe([[R, 3.6], ...arc], 13.5 * s, 0, 0, version === 'sen' ? M.black : M.tip, 'z', { parent: wings, segments: 28 }).scale.y = 0.86;
+      lathe([[R + 0.004, 3.57], [R + 0.012, 3.58], [R + 0.012, 3.62], [R + 0.004, 3.63]], 13.5 * s, 0, 0, M.dark, 'z', { parent: wings, segments: 28 }).scale.y = 0.86;
+      box(0.03, 0.34, 0.46, 13.94 * s, 0, 3.2, M.metal, { parent: wings, bevel: 0.01 }); for (const f of [1, -1]) for (const z of [2.8, 3.4]) cylinder(0.02, 0.03, 13.94 * s, f * 0.2, z, M.dark, 'x', { parent: wings, segments: 6 });
+      box(0.05, 0.14, 0.2, 13.62 * s, 0, 2.0, M.red, W); for (let i = 0; i < 5; i++) box(0.05, 0.06, 0.08, 13.12 * s, 0.36, 2.9 + i * 0.16, i % 2 ? M.white : M.black, W);
+    } else {
+      lathe([[0, 0], [0.33, 0], [0.42, 0.03], [0.42, 0.34], [0.33, 0.38], [0.33, 0.62], [0, 0.62]], 13.02 * s, 0, 3.42, M.blue, 'x', { parent: wings, segments: 20 });
+      if (s < 0) wings.children.at(-1).rotation.z = Math.PI / 2;
+      lathe(Array.from({ length: 13 }, (_, k) => { const a = -Math.PI / 2 + (k / 12) * Math.PI; return [Math.cos(a) * 0.46, Math.sin(a) * 0.5]; }), 13.79 * s, 0, 3.42, version === 'sen' ? M.black : M.steel, 'y', { parent: wings, segments: 24 });
+      lathe([[0.475, -0.06], [0.485, -0.05], [0.485, 0.05], [0.475, 0.06]], 13.79 * s, 0, 3.42, M.dark, 'y', { parent: wings, segments: 24 });
+      box(0.05, 0.3, 0.3, 14.23 * s, 0, 3.42, M.dark, { parent: wings, bevel: 0.02 });
+      loft([{ z: 3.05, p: [[13.35, 0.34], [14.1, 0.3], [14.1, -0.3], [13.35, -0.34]] }, { z: 2.5, p: [[13.2, 0.35], [14.12, 0.26], [14.12, -0.26], [13.2, -0.35]] }, { z: 2.05, p: [[13.5, 0.3], [13.98, 0.2], [13.98, -0.2], [13.5, -0.3]] }].map(({ z, p }) => ({ z, p: p.map(([x, y]) => [x * s, y]) })), M.tip, { parent: wings, radius: 0.12 });
+      box(0.03, 0.12, 0.2, 13.85 * s, 0, 2.02, M.red, W);
+      const x = 13.79 * s;
+      if (version === 'mako') {
+        // Camera ball: painted hood, dark eye with its lens, side handles.
+        lathe(Array.from({ length: 11 }, (_, k) => { const a = -Math.PI / 2 + (k / 10) * Math.PI; return [Math.cos(a) * 0.52, Math.sin(a) * 0.56]; }), x - 0.02 * s, 0, 3.3, M.blue, 'y', { parent: wings, segments: 26 });
+        cylinder(0.3, 0.3, x, 0, 3.86, M.black, 'z', { parent: wings, segments: 24 }); lathe([[0.26, 0], [0.2, 0.05], [0.1, 0.08], [0, 0.09]], x, 0, 4.0, M.glass, 'z', { parent: wings, segments: 20 }); cylinder(0.31, 0.04, x, 0, 4.0, M.steel, 'z', { parent: wings, segments: 24 });
+        for (const f of [1, -1]) { cylinder(0.2, 0.12, x, f * 0.58, 3.3, M.dark, 'y', { parent: wings, segments: 18 }); box(0.1, 0.06, 0.7, x, f * 0.63, 3.62, M.dark, { parent: wings, bevel: 0.02 }); }
+        box(0.34, 0.3, 0.4, 14.16 * s, 0, 3.2, M.dark, { parent: wings, bevel: 0.04 }); box(0.03, 0.12, 0.12, 14.34 * s, 0.08, 3.25, M.lamp, W);
+      } else if (version === 'sen') {
+        // Cross of four eight-sided sensor panels, behind the dome and facing outward.
+        for (const f of [1, -1]) {
+          bar([14.12 * s, f * 0.2, 2.5], [14.12 * s, f * 1.1, 2.5], 0.1, 0.12, M.white, W);
+          for (const z of [2.86, 2.14]) {
+            const face = (k, y0) => Array.from({ length: 8 }, (_, i) => { const a = (i / 8 + 1 / 16) * Math.PI * 2; return [Math.cos(a) * 0.47 * k, Math.sin(a) * 0.37 * k * 1.0 + y0]; });
+            const panel = group('', 14.16 * s, f * 0.88, z, wings); panel.rotation.y = (Math.PI / 2) * s; // its Z looks outward
+            const turned = (p) => p.map(([u, v]) => [v, u]);
+            prism(turned(face(1, 0)), -0.05, 0.05, M.dark, { parent: panel, bevel: 0.015 }); prism(turned(face(0.86, 0)), 0.05, 0.06, M.yellow, { parent: panel });
+            for (let i = -3; i <= 3; i++) box(0.012, 0.8, 0.02, i * 0.09, 0, 0.062, M.black, { parent: panel }); for (let i = -3; i <= 3; i++) box(0.6, 0.012, 0.02, 0, i * 0.11, 0.062, M.black, { parent: panel });
+          }
+        }
+        box(0.2, 0.42, 0.7, 14.08 * s, 0, 2.5, M.white, { parent: wings, bevel: 0.04 }); box(0.04, 0.2, 0.2, 14.2 * s, 0, 2.3, M.black, W); box(0.04, 0.2, 0.06, 14.2 * s, 0, 2.6, M.red, W);
+      } else if (version === 'tana') {
+        // One large gun: cradle around the ball, long receiver, ribbed barrel and its pale muzzle.
+        for (const f of [1, -1]) { cylinder(0.3, 0.14, x, f * 0.52, 3.42, M.dark, 'y', { parent: wings, segments: 20 }); cylinder(0.14, 0.05, x, f * 0.6, 3.42, M.white, 'y', { parent: wings, segments: 14 }); box(0.2, 0.07, 0.95, x + 0.1 * s, f * 0.5, 3.8, M.dark, { parent: wings, bevel: 0.02 }); }
+        box(0.4, 0.62, 0.5, x + 0.06 * s, 0, 2.95, M.dark, { parent: wings, bevel: 0.08 }); box(0.3, 0.86, 0.16, x + 0.1 * s, 0, 4.18, M.dark, { parent: wings, bevel: 0.04 });
+        const gx = x + 0.18 * s;
+        box(0.36, 0.4, 1.35, gx, 0, 4.75, M.metal, { parent: wings, bevel: 0.05 }); box(0.4, 0.2, 1.0, gx, 0, 4.7, M.tip, { parent: wings, bevel: 0.04 }); for (const f of [1, -1]) box(0.16, 0.03, 0.7, gx, f * 0.21, 4.8, M.black, W); box(0.03, 0.1, 0.5, gx + 0.205 * s, 0, 4.75, M.black, W);
+        cylinder(0.15, 0.3, gx, 0, 5.55, M.steel, 'z', { parent: wings, segments: 14 }); cylinder(0.085, 1.5, gx, 0, 6.3, M.dark, 'z', { parent: wings, segments: 12 }); for (let i = 0; i < 9; i++) cylinder(0.105, 0.05, gx, 0, 5.78 + i * 0.145, M.black, 'z', { parent: wings, segments: 12 });
+        cylinder(0.1, 0.36, gx, 0, 7.15, M.steel, 'z', { parent: wings, segments: 14 }); cylinder(0.055, 0.02, gx, 0, 7.335, M.black, 'z', { parent: wings, segments: 10 }); box(0.05, 0.05, 1.5, gx - 0.13 * s, 0, 5.9, M.steel, W);
+      } else {
+        for (const f of [1, -1]) {
+          const y = f * 0.76, x = 13.79 * s;
+          cylinder(0.24, 0.16, x, f * 0.54, 3.42, M.dark, 'y', { parent: wings });
+          lathe([[0.27, 0.6], [0.29, 0.62], [0.29, 0.66], [0.25, 0.68]], x, f > 0 ? 0 : -1.28, 3.42, M.yellow, 'y', { parent: wings, segments: 20 });
+          box(0.26, 0.24, 1.0, x, y, 3.3, M.dark, { parent: wings, bevel: 0.04 });
+          box(0.34, 0.12, 0.42, x, y + f * 0.03, 3.05, M.black, { parent: wings, bevel: 0.03 });
+          box(0.12, 0.14, 0.7, x + 0.13 * s, y, 3.75, M.steel, { parent: wings, bevel: 0.03 });
+          for (const d of [-0.07, 0.07]) {
+            cylinder(0.035, 1.5, x + d, y, 4.35, M.black, 'z', { parent: wings, segments: 8 });
+            cylinder(0.055, 0.28, x + d, y, 5.0, M.dark, 'z', { parent: wings, segments: 8 });
+          }
+          for (let i = 0; i < 4; i++) box(0.24, 0.1, 0.04, x, y, 3.88 + i * 0.12, M.dark, W);
+          box(0.12, 0.16, 0.36, x, y, 2.66, M.black, W);
+        }
       }
-      for (let i = 0; i < 4; i++) box(0.24, 0.1, 0.04, x, y, 3.88 + i * 0.12, M.dark, W);
-      box(0.12, 0.16, 0.36, x, y, 2.66, M.black, W);
     }
 
     // Tail fins: flat on the wing when landed, spread in flight.
@@ -366,7 +431,7 @@ export function buildReliant(THREE) {
       const flat = (p, y0, y1, m) => shell(rounded(p.map(([d, z, r]) => [d * s, z, r ?? 0.03]), 0.03, 2), Math.max(f * y0, f * y1), Math.min(f * y0, f * y1), m, P);
       flat([[0.06, 1.05], [2.35, 0.3, 0.3], [2.6, -0.1, 0.12], [2.6, -1.0, 0.08], [0.06, -2.25]], 0.03, 0.12, M.blue);
       flat([[0.02, 0.6], [1.2, 0.1, 0.25], [1.4, -0.2, 0.1], [1.2, -1.72], [0.02, -2.3]], 0.0, 0.135, M.metal);
-      flat([[2.5, -1.07], [2.42, -1.02], [1.35, -1.5], [1.4, -1.6]], 0.05, 0.13, M.yellow);
+      flat([[2.5, -1.07], [2.42, -1.02], [1.35, -1.5], [1.4, -1.6]], 0.05, 0.13, M.stripe);
       flat([[2.64, -1.02], [2.56, -0.96], [0.1, -2.18], [0.1, -2.34]], 0.02, 0.11, M.dark);
       box(0.12, 0.05, 0.2, 2.56 * s, f * 0.1, -0.92, M.red, P);
       for (const z of [0.3, -1.6]) cylinder(0.07, 0.5, 0.03 * s, f * 0.05, z, M.steel, 'z', { parent: fin, segments: 8 });

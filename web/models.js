@@ -18,7 +18,8 @@ export const baseShip = (name) =>
 /** The words that tell a ship, in any order and without its maker: the game leaves it out of some
  * names ("Drake Corsair", but "Corsair PYAM Exec"). */
 export function shipWords(name) {
-  const all = slug(baseShip(name)).replace(/\bmk-?(ii|2)\b/, 'mk2').replace(/\bmk-?(iv|4)\b/, 'mk4').replace(/\bmk-?(i|1)\b/, 'mk1').split('-').filter(Boolean);
+  const all = slug(baseShip(name)).replace(/\bmk-?(ii|2)\b/, 'mk2').replace(/\bmk-?(iv|4)\b/, 'mk4').replace(/\bmk-?(i|1)\b/, 'mk1')
+    .replace(/\bf7c([rsm])\b/, 'f7c-$1').split('-').filter(Boolean);
   const words = all.filter((w) => !MAKERS.has(w));
   return words.length ? words : all;
 }

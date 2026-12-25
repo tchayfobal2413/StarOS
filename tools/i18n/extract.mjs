@@ -112,7 +112,7 @@ function webTexts(dir, add) {
             if (!inTag) { if (c === '<') { flush(); inTag = true; } else buf += c; }
             else if (c === '>') inTag = false;
             else {
-              const m = s.slice(i).match(/^(placeholder|title|aria-label|alt|label|note|hint)=(?:"([^"]*)"|'([^']*)')/);
+              const m = s.slice(i).match(/^(placeholder|title|aria-label|alt|label|note|hint|button)=(?:"([^"]*)"|'([^']*)')/);
               if (m) { add(m[2] ?? m[3], f); i += m[0].length - 1; }
             }
           }
