@@ -456,7 +456,7 @@ export function HathorPanel({ hathor, online, connection, guide, onGroup, onGuid
   const t = timer(hathor);
   useTick(1000, !!t && !t.done);
   const [confirmReset, setConfirmReset] = useState(false);
-  if (!s) return html`<section class="panel"><h2>Hathor</h2><p class="muted small">En attente du relais…</p></section>`;
+  if (!s) return html`<section class="panel"><h2>Hathor</h2><p class="muted small">En attente du PC…</p></section>`;
   const send = (type, payload = {}, ok = null) => connection.request(type, payload, ok);
   const done = s.steps.filter(Boolean).length;
   const ready = done === STEPS.length;

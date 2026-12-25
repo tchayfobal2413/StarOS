@@ -1,4 +1,4 @@
-// Animated 3D Star Map of the Nav page, drawn from the UEX catalog (see explorer.js).
+// Animated 3D Star Map of the Carte page, drawn from the UEX catalog (see explorer.js).
 //
 // Four levels, the one shown follows the folder open (navfocus.js): the universe (systems and jump lanes),
 // a system (its star, planets on their orbits, stations at the Lagrange points, jump points), a planet
@@ -1717,7 +1717,7 @@ export class StarMap {
 // MARK: - One map for the life of the page
 
 let kept = null;
-/** The map, in this element. Built once: leaving the Nav page and coming back shows it at once. */
+/** The map, in this element. Built once: leaving the Carte page and coming back shows it at once. */
 export function openMap(container, handlers) {
   if (kept) kept.attach(container, handlers);
   else kept = new StarMap(container, handlers);

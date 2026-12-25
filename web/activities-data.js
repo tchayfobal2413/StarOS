@@ -45,7 +45,7 @@ export const SIGHTS = [
 /** One loop, part by part: the red cards, the tablets of the three contested zones (zones-data.js), then the hangar. */
 export const EXEC = {
   id: 'exec', name: 'Hangar exécutif', icon: 'hangar',
-  short: 'Les 7 tablettes de Checkmate, Orbituary et Ruin Station, puis le vaisseau à PYAM.',
+  short: 'Les 7 tablettes, puis le vaisseau à PYAM.',
   source: 'https://starcitizen.tools/Guide:Executive_Hangars', data: 'Wiki du 17 novembre 2026, mis à jour pour la 4.8.3',
 };
 const redPrinter = (id, base, at) => ({

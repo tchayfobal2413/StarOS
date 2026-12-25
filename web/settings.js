@@ -1,9 +1,10 @@
-// Settings page, over the whole screen: every setting of the app in one place, one section at a time
-// (menu on the left), so the other pages only hold controls.
+// Settings page, over the whole screen: every setting of the app in one place, so the other pages only hold controls.
+// Six sections (menu on the left); each opens on what matters most, and its rows open the rest. A field finds any
+// setting by its name (settings-search.js).
 
 import { GroupSettingsPage } from './online.js';
 import { h } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
@@ -14,17 +15,18 @@ import { ShortcutEditor, ShortcutList } from './shortcuts.js';
 import { DECK_NAMES, SHORTCUT_DECKS, SIZES, arrange, arrangement, stored } from './tiles.js';
 import { autoNav } from './trip.js';
 import { PlacesSettings } from './discover.js';
-import { Card, Switch } from './settings-parts.js';
-import { VoiceSettings, voiceStatus } from './voice.js';
-import { GameKeys } from './game-keys.js';
+import { Card, Row, Switch } from './settings-parts.js';
+import { BetterVoice, VoiceHome, VoiceMore, VoiceSay, VoiceTrigger } from './voice.js';
+import { GameKeys, KeyOffers, useGameKeys } from './game-keys.js';
+import { AfkButtons, afkLeft } from './afk.js';
+import { ConnectSteps, stepOf } from './connect.js';
+import { startDone } from './start.js';
 import { showGear, useGear } from './character-gear.js';
-import { LANGS, LOCALE, lang, setLang } from './i18n.js';
+import { LANGS, LOCALE, lang, setLang, tr } from './i18n.js';
+import { NEWS, NewsList } from './news.js';
+import { search } from './settings-search.js';
 
 const html = htm.bind(h);
-
-import { NEWS, NewsList } from './news.js';
-
-const AFK_DURATIONS = [[15, '15 min'], [30, '30 min'], [60, '1 h'], [120, '2 h']];
 
 /** Sends the Star Map macro settings: the bridge takes them all at once. */
 const saveNav = (connection, nav, patch) => {
@@ -34,56 +36,238 @@ const saveNav = (connection, nav, patch) => {
     'Réglage enregistré');
 };
 
-/** The sections of the page: id, name, icon, and in a few words how things stand. */
-const SECTIONS = [
-  ['display', 'Affichage', 'ship', () => 'Tuiles et leur ordre'],
-  ['lang', 'Langue', 'planet', () => LANGS.find(([c]) => c === lang)?.[1]],
-  ['character', 'Personnage', 'person', () => 'Casque et lampe du modèle 3D'],
-  ['nav', 'Navigation', 'nav', ({ nav }) => (nav.driver === 'unavailable' ? 'Indisponible ici' : ready(nav) ? 'Prête' : 'À configurer')],
-  ['power', 'Énergie', 'power', ({ power }) => { const n = Object.keys(power?.settings?.ships ?? {}).length; return n ? `${n} vaisseau${n > 1 ? 'x' : ''}` : 'Aucun vaisseau configuré'; }],
-  ['keys', 'Touches du jeu', 'gimbal', ({ nav }) => { const n = nav.shortcuts?.length ?? 0; return n ? `${n} raccourci${n > 1 ? 's' : ''} à toi` : 'Raccourcis pressés sur le PC'; }],
-  ['voice', 'Commande vocale', 'mic', ({ voice }) => voiceStatus(voice)[0]],
-  ['gamekeys', 'Aide-mémoire', 'search', () => 'Retrouver une touche du jeu'],
-  ['group', 'Groupe', 'group', ({ online }) => online?.group?.name ?? online?.me?.name ?? 'Amis, profil et serveur'],
-  ['afk', 'Anti-AFK', 'refresh', ({ nav }) => (nav.afk?.until ? 'Actif' : 'Arrêté')],
-  ['about', 'À propos', 'view', ({ app }) => (app?.update ? `Version ${app.update} disponible` : `Version ${app?.version ?? '—'}`)],
-];
 const ready = (nav) => POINTS.every((id) => nav.calibrated[id]);
-let lastSection = 'display'; // reopened where it was left
-export const openSection = (id) => { lastSection = id; };
+/** The route macro still has to be shown where to click. */
+const toSetUp = (nav) => !!nav && nav.driver !== 'unavailable' && !ready(nav);
 
-/** The whole screen: the sections on the left, the one chosen on the right. */
-export function SettingsPage({ connection, state, onClose }) {
-  const [section, setSection] = useState(lastSection);
+/** The sections: id, name, icon, how things stand (orange when something is missing). */
+const SECTIONS = [
+  ['screen', 'Écran', 'view', () => 'Tuiles, langue, personnage'],
+  ['flight', 'Vol et énergie', 'ship', ({ power }) => { const n = Object.keys(power?.settings?.ships ?? {}).length; return n ? (n > 1 ? `${n} vaisseaux réglés` : '1 vaisseau réglé') : 'Aucun vaisseau réglé'; }],
+  ['map', 'Carte et routes', 'nav', ({ nav }) => (!nav ? '' : nav.driver === 'unavailable' ? 'Indisponible ici' : ready(nav) ? 'Prête' : 'À configurer'), ({ nav }) => toSetUp(nav)],
+  ['keys', 'Touches et voix', 'mic', ({ voice }) => (!voice ? 'Raccourcis pressés sur le PC' : voice.settings.enabled ? 'Voix activée' : 'Voix désactivée')],
+  ['group', 'Groupe et amis', 'group', ({ online }) => online?.group?.name ?? online?.me?.name ?? 'Amis, profil et serveur'],
+  ['help', 'Aide et à propos', 'search', ({ app }) => (app?.update ? `Version ${app.update} disponible` : 'Connexion, nouveautés, bug')],
+];
+const OFFLINE = ['screen', 'help', 'link', 'news']; // these make sense before the PC answers
+
+let last = { section: 'screen', page: null }; // reopened where it was left
+export const openSection = (section, page = null) => { last = { section, page }; };
+
+/** The whole screen: the search and the sections on the left, the one chosen on the right. */
+export function SettingsPage({ connection, state, onStart, onClose }) {
+  const [at, setAt] = useState(last);
+  const [query, setQuery] = useState('');
+  const [wizard, setWizard] = useState(false);
+  const [found, setFound] = useState(null); // the setting to point at, from the search
+  const body = useRef(null);
   const { nav } = state;
-  const sections = SECTIONS.filter(([id]) => (id !== 'afk' || nav?.afk) && (id !== 'voice' || state.voice));
-  const [id, name] = sections.find(([key]) => key === section) ?? sections[0];
-  const choose = (key) => { lastSection = key; setSection(key); };
-  const Body = BODIES[id];
+  const { section, page } = at;
+  const name = SECTIONS.find(([id]) => id === section)[1];
+  const open = (to, sub = null) => { last = { section: to, page: sub }; setAt(last); setQuery(''); setFound(null); };
+  const openPage = (id) => open(PAGES[id][0], id);
+  const pick = (result) => { if (result.page) openPage(result.page); else open(result.section); setFound({ name: result.at ?? result.name }); };
+  usePointer(body, found);
+  const Body = page ? PAGES[page][2] : HOMES[section];
+  const results = query.trim() ? search(query, state) : null;
   return html`
     <section class="settings">
-      <nav class="set-menu" aria-label="Rubriques des réglages">
-        ${nav && sections.map(([key, label, icon, about]) => html`
-          <button key=${key} class=${key === id ? 'on' : ''} aria-current=${key === id ? 'page' : undefined} onClick=${() => choose(key)}>
-            <${Icon} name=${icon} /><span>${label}<small>${about(state)}</small></span>
-          </button>`)}
-      </nav>
-      <div class="set-body" key=${id}>
-        <header><h1>${nav ? name : 'Réglages'}</h1><button class="close" aria-label="Fermer les réglages" onClick=${onClose}>✕</button></header>
-        ${nav ? html`<${Body} connection=${connection} state=${state} />` : html`<p class="muted">Connexion au relais…</p>`}
+      <div class="set-side">
+        <label class="cat-search"><${Icon} name="search" />
+          <input type="search" placeholder="Chercher un réglage" aria-label="Chercher un réglage" autocomplete="off" autocorrect="off" spellcheck="false" value=${query} onInput=${(e) => setQuery(e.target.value)} />
+          ${query && html`<button class="clear" aria-label="Effacer" onClick=${() => setQuery('')}>✕</button>`}
+        </label>
+        <nav class="set-menu" aria-label="Rubriques des réglages">
+          ${SECTIONS.map(([id, label, icon, about, missing]) => html`
+            <button key=${id} class=${id === section && !results ? 'on' : ''} aria-current=${id === section ? 'page' : undefined} onClick=${() => open(id)}>
+              <${Icon} name=${icon} /><span>${label}<small class=${missing?.(state) ? 'orange' : ''}>${about(state)}</small></span>
+            </button>`)}
+        </nav>
       </div>
+      <div class="set-body" key=${results ? 'search' : page ?? section} ref=${body}>
+        <header>
+          ${page && !results && html`<button class="mode set-back" onClick=${() => open(section)}><b aria-hidden="true">‹</b> <span>${name}</span></button>`}
+          <h1>${results ? 'Résultats' : page ? PAGES[page][1] : name}</h1>
+          <button class="close" aria-label="Fermer les réglages" onClick=${onClose}>✕</button>
+        </header>
+        ${results ? html`<${Results} results=${results} onPick=${pick} />`
+          : !nav && !OFFLINE.includes(page ?? section) ? html`<p class="muted">Connexion au PC…</p>`
+          : html`
+            ${!page && toSetUp(nav) && html`
+              <div class="set-todo"><${Icon} name="nav" />
+                <span>Il te reste une étape : tracer une route d'un appui<small>Deux positions à montrer à StarOS, environ une minute</small></span>
+                <button class="mode on" disabled=${nav.running} onClick=${() => setWizard(true)}>Configurer</button>
+              </div>`}
+            <${Body} connection=${connection} state=${state} onOpen=${openPage} onWizard=${() => setWizard(true)} onStart=${onStart} />`}
+      </div>
+      ${wizard && nav && html`<${SetupWizard} nav=${nav} connection=${connection} onClose=${() => setWizard(false)} />`}
     </section>`;
 }
 
-function NavSettings({ connection, state: { nav, catalog: status, online } }) {
-  const [wizard, setWizard] = useState(false);
-  const [auto, setAuto] = useState(autoNav.get);
-  const [direct, setDirect] = useState(directRoute.get);
-  const usable = nav.driver !== 'unavailable', calibrated = ready(nav), s = nav.settings;
+function Results({ results, onPick }) {
+  if (!results.length) return html`<p class="muted">Aucun réglage ne correspond. Essaie un autre mot, ou ouvre une rubrique.</p>`;
+  const place = ({ section, page }) => `${SECTIONS.find(([id]) => id === section)[1]}${page ? ` › ${PAGES[page][1]}` : ''}`;
+  return html`<section class="set-card"><div class="rows">
+    ${results.map((x) => html`<${Row} key=${`${x.section}/${x.page}/${x.name}`} label=${x.name} hint=${place(x)} onPress=${() => onPick(x)} />`)}
+  </div></section>`;
+}
+
+/** Brings the setting found into view and lights it for a moment. */
+function usePointer(body, found) {
+  useEffect(() => {
+    if (!found) return undefined;
+    let row = null;
+    const wanted = tr(found.name);
+    const timer = setTimeout(() => {
+      const it = document.createTreeWalker(body.current, NodeFilter.SHOW_TEXT);
+      for (let n = it.nextNode(); n && !row; n = it.nextNode()) {
+        if (n.data.trim() === wanted && !n.parentNode.closest('header')) row = n.parentNode.closest('.row-item, .set-switch, .row.setting, .set-field, .keyrow, li, .set-card') ?? n.parentNode;
+      }
+      row ??= body.current.querySelector('.set-card'); // the page itself is what was looked for
+      row?.scrollIntoView({ block: 'center' });
+      row?.classList.add('found');
+    }, 60);
+    const off = setTimeout(() => row?.classList.remove('found'), 2600);
+    return () => { clearTimeout(timer); clearTimeout(off); row?.classList.remove('found'); };
+  }, [found]);
+}
+
+// ---- What each section opens on ----
+
+function ScreenHome({ state, onOpen }) {
   return html`
     <div class="set-grid">
-      <${Card} title="Tracer une route" note="StarOS cherche le lieu dans la Star Map du jeu à ta place : il doit savoir où cliquer.">
-        ${!usable && html`<p class="warning">La macro ne fonctionne que si le relais tourne sur le PC Windows du jeu.</p>`}
+      <${Card} title="Tuiles">
+        <div class="rows"><${Row} label="Tuiles du bas de l'écran" hint="Leur ordre, leur taille, celles à montrer" onPress=${() => onOpen('tiles')} /></div>
+        <p class="muted small">Plus rapide : reste appuyé sur une tuile de la page Vol.</p>
+      <//>
+      <${LanguageCard} />
+      <${CharacterCard} />
+    </div>`;
+}
+
+function FlightHome({ connection, state: { power }, onOpen }) {
+  if (!power?.settings) return html`<p class="muted">En attente du PC…</p>`;
+  const ships = Object.entries(power.settings.ships ?? {});
+  return html`
+    <div class="set-grid">
+      <${Card} wide title="Mes vaisseaux" note="Crans armes / moteurs / boucliers. Touche un vaisseau pour le modifier.">
+        ${ships.length === 0
+          ? html`<p class="muted small">Aucun pour l'instant : StarOS te le demande la première fois que tu pilotes un vaisseau.</p>`
+          : ships.map(([id, ship]) => html`<${ShipRow} key=${id} id=${id} ship=${ship} connection=${connection} />`)}
+      <//>
+      <${Card} wide title="Énergie">
+        <div class="rows">
+          <${Row} label="Réglages fins" hint="Pause entre deux crans, niveau de départ, vaisseau non réglé" onPress=${() => onOpen('tuning')} />
+          <${Row} label="Touches de l'énergie" hint="Celles que StarOS presse sur le PC" onPress=${() => onOpen('used')} />
+        </div>
+      <//>
+    </div>`;
+}
+
+function MapHome({ connection, state: { nav, catalog }, onOpen, onWizard }) {
+  const [auto, setAuto] = useState(autoNav.get);
+  const [direct, setDirect] = useState(directRoute.get);
+  const usable = nav.driver !== 'unavailable', calibrated = ready(nav);
+  const { added = [], linked = [], ignored = [] } = catalog?.places ?? {};
+  return html`
+    ${!usable && html`<p class="warning">La macro ne fonctionne que si StarOS tourne sur le PC Windows du jeu.</p>`}
+    <div class="set-grid">
+      <${Card} title="Tracer une route">
+        <div class="rows">
+          <${Row} label="Positions de la souris" hint="Où StarOS doit cliquer dans la Star Map du jeu" value=${calibrated ? '✓ Configurées' : 'À configurer'} tone=${calibrated ? 'green' : 'orange'}
+                  onPress=${usable && !nav.running ? onWizard : undefined} />
+          <${Switch} label="Tracer la route en touchant un favori" hint="Sur cet iPad seulement. Désactivé, un appui montre seulement le lieu." on=${direct}
+                     onChange=${(v) => { directRoute.set(v); setDirect(v); }} />
+          <${Row} label="Vitesse et autres réglages" hint="Annuler la route, fermer la Star Map" onPress=${() => onOpen('route')} />
+        </div>
+      <//>
+      <${Card} title="Carte">
+        <div class="rows">
+          <${Switch} label="Ouvrir la carte au départ d'un quantum" hint="Sur cet iPad seulement" on=${auto}
+                     onChange=${(v) => { autoNav.set(v); setAuto(v); }} />
+          <${Row} label="Favoris" hint="Leur ordre, leur nom, leur taille" value=${nav.destinations.length} onPress=${() => onOpen('favorites')} />
+          <${Row} label="Lieux découverts" hint="Ceux que tu as ajoutés à la carte" value=${added.length + linked.length + ignored.length} onPress=${() => onOpen('places')} />
+        </div>
+        <p class="muted small">Dans tous les cas, la carte suit le trajet : elle est à jour quand tu ouvres la page Carte.</p>
+      <//>
+    </div>`;
+}
+
+function KeysHome({ connection, state, onOpen }) {
+  const { nav, voice } = state;
+  const { game, offers } = useGameKeys(connection, state);
+  const left = afkLeft(nav.afk);
+  return html`
+    <div class="set-grid">
+      ${voice && html`<${VoiceHome} connection=${connection} voice=${voice} onOpen=${onOpen} />`}
+      <div class="set-stack">
+        <${Card} title="Clavier">
+          <div class="rows">
+            <${Row} label="Touches utilisées par StarOS" hint="Les mêmes que dans le jeu" value=${offers.length ? `${offers.length} à accorder` : game?.found ? '✓ À jour' : null} tone=${offers.length ? 'orange' : 'green'} onPress=${() => onOpen('used')} />
+            <${Row} label="Mes raccourcis" hint="Une touche du jeu en tuile" value=${nav.shortcuts?.length ?? 0} onPress=${() => onOpen('shortcuts')} />
+            <${Row} label="Aide-mémoire" hint="Retrouver une touche du jeu" onPress=${() => onOpen('gamekeys')} />
+          </div>
+        <//>
+        ${nav.afk && html`
+          <${Card} title="Rester connecté">
+            <div class="rows"><${Row} label="Anti-AFK" hint="Se lance aussi depuis la page Activités" value=${!left ? 'Arrêté' : nav.afk.error ? 'En pause' : `encore ${left} min`} tone=${!left ? '' : nav.afk.error ? 'orange' : 'green'} onPress=${() => onOpen('afk')} /></div>
+          <//>`}
+      </div>
+    </div>`;
+}
+
+const LINKED = { 1: ['PC injoignable', 'orange'], 2: ['En attente du jeu', 'orange'], 3: ['En attente du vaisseau', 'orange'], 4: ['✓ Tout est relié', 'green'] };
+
+function HelpHome({ state, onOpen, onStart }) {
+  const made = startDone(state).slice(1).filter(Boolean).length;
+  const { app, status } = state;
+  const [link, tone] = status?.state === 'demo' ? ['Démo', ''] : LINKED[stepOf(state)];
+  return html`
+    <div class="set-grid">
+      <${Card} title="Aide">
+        <div class="rows">
+          <${Row} label="Connexion" hint="iPad, PC et jeu : où ça bloque" value=${link} tone=${tone} onPress=${() => onOpen('link')} />
+          <${Row} label="Première ouverture" hint="Ton vaisseau, ta carte, tes amis" value=${made === 3 ? '✓ Terminée' : `${made} sur 3`} tone=${made === 3 ? 'green' : ''} onPress=${onStart} />
+          <${Row} label="Nouveautés" hint="Ce que les mises à jour apportent" onPress=${() => onOpen('news')} />
+          <${Row} label="Signaler un bug" hint="Prépare un rapport que tu relis avant de l'envoyer" onPress=${() => onOpen('bug')} />
+        </div>
+      <//>
+      <div class="set-stack">
+        <${Card} title="Application">
+          <div class="row setting"><span>Version de StarOS</span><b>${app?.version ?? '—'}</b></div>
+          ${app?.update
+            ? html`<p class="hint">La version ${app.update} est disponible : sur le PC, ouvre StarOS depuis l'icône près de l'horloge puis <b>Mettre à jour</b>.</p>`
+            : html`<p class="muted small">StarOS est à jour.</p>`}
+        <//>
+        <${Card} title="Projet non officiel">
+          <p class="muted small">StarOS est gratuit et n'est pas affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
+          <p class="muted small">La télémétrie reste entre ton PC et tes iPad. Les lieux viennent de la base communautaire UEX, les blueprints du Star Citizen Wiki.</p>
+        <//>
+      </div>
+    </div>`;
+}
+
+// ---- What the rows open ----
+
+const LinkPage = ({ state }) => html`<${Card} wide title="Les trois étapes"><${ConnectSteps} state=${state} /><//>`;
+const NewsPage = () => html`<section class="set-card"><${NewsList} entries=${NEWS} /></section>`;
+const FavoritesPage = ({ connection, state: { nav } }) => html`
+  <p class="set-intro">Dans l'ordre de la rangée en bas de la page Carte. L'étoile d'un lieu, sur la carte, l'ajoute ou le retire. Sur la page, reste appuyé sur un favori pour le déplacer, changer sa taille ou le retirer.</p>
+  <section class="set-card"><${FavoritesSettings} nav=${nav} connection=${connection} /></section>`;
+const PlacesPage = ({ connection, state: { catalog, online } }) => html`
+  <p class="set-intro">Quand un quantum t'amène à un lieu absent de la carte, ou que le jeu nomme autrement, StarOS te propose de la mettre à jour. Le jeu ne donne pas sa position exacte : seul l'astre le plus proche est connu.</p>
+  <section class="set-card"><${PlacesSettings} status=${catalog} connection=${connection} online=${online} /></section>`;
+const ShortcutsPage = ({ connection, state }) => html`
+  <p class="set-intro">N'importe quel raccourci clavier du jeu, en tuile sur la page Vol, à pied, ou les deux. Un appui sur la tuile = un appui sur les touches.</p>
+  <section class="set-card"><${ShortcutList} connection=${connection} state=${state} /></section>`;
+
+function RouteSettings({ connection, state: { nav }, onWizard }) {
+  const usable = nav.driver !== 'unavailable', calibrated = ready(nav), s = nav.settings;
+  return html`
+    <p class="set-intro">StarOS cherche le lieu dans la Star Map du jeu à ta place : il doit savoir où cliquer.</p>
+    <section class="set-card">
+        ${!usable && html`<p class="warning">La macro ne fonctionne que si StarOS tourne sur le PC Windows du jeu.</p>`}
         <div class="row setting">
           <span>Positions de la souris</span>
           <b class=${calibrated ? 'green-text' : 'orange'}>${calibrated ? '✓ Configurées' : 'À configurer'}</b>
@@ -92,7 +276,7 @@ function NavSettings({ connection, state: { nav, catalog: status, online } }) {
           <span>Bouton « annuler la route »</span>
           <b class=${nav.calibrated.cancel ? 'green-text' : 'orange'}>${nav.calibrated.cancel ? '✓ Configuré' : 'À configurer'}</b>
         </div>
-        <button class="mode wide ${calibrated ? '' : 'on'}" disabled=${!usable || nav.running} onClick=${() => setWizard(true)}>
+        <button class="mode wide ${calibrated ? '' : 'on'}" disabled=${!usable || nav.running} onClick=${onWizard}>
           ${!calibrated ? 'Configurer (3 étapes)' : nav.calibrated.cancel ? "Relancer l'assistant" : 'Configurer l’annulation'}
         </button>
         <div class="set-field">
@@ -104,37 +288,24 @@ function NavSettings({ connection, state: { nav, catalog: status, online } }) {
         </div>
         <${Switch} label="Fermer la Star Map du jeu à la fin" on=${s.closeAfter} onChange=${(v) => saveNav(connection, nav, { closeAfter: v })} />
         <p class="muted small">Star Citizen doit être au premier plan sur le PC ; la macro s'arrête si une autre fenêtre prend la main.</p>
-      <//>
-      <${Card} title="Quantum">
-        <${Switch} label="Ouvrir la page Nav au départ d'un quantum" hint="Sur cet iPad seulement" on=${auto}
-                   onChange=${(v) => { autoNav.set(v); setAuto(v); }} />
-        <p class="muted small">Dans tous les cas, la carte suit le trajet : elle est à jour quand tu ouvres la page Nav.</p>
-      <//>
-      <${Card} wide title="Favoris" note="Dans l'ordre de la rangée en bas de la page Nav. L'étoile d'un lieu, sur la carte, l'ajoute ou le retire. Sur la page, reste appuyé sur un favori pour le déplacer, changer sa taille ou le supprimer.">
-        <${Switch} label="Tracer la route en touchant un favori" hint="Sur cet iPad seulement. Désactivé, un appui montre seulement le lieu." on=${direct}
-                   onChange=${(v) => { directRoute.set(v); setDirect(v); }} />
-        <${FavoritesSettings} nav=${nav} connection=${connection} />
-      <//>
-      <${Card} wide title="Lieux découverts" note="Quand un quantum t'amène à un lieu absent de la carte, ou que le jeu nomme autrement, StarOS te propose de la mettre à jour. Le jeu ne donne pas sa position exacte : seul l'astre le plus proche est connu.">
-        <${PlacesSettings} status=${status} connection=${connection} online=${online} />
-      <//>
-    </div>
-    ${wizard && html`<${SetupWizard} nav=${nav} connection=${connection} onClose=${() => setWizard(false)} />`}`;
+    </section>`;
 }
 
 function KeySettings({ connection, state }) {
   const { nav, power } = state;
   const s = nav.settings, p = power?.settings ?? null;
   const setPower = powerSaver(connection, p);
+  const { offers } = useGameKeys(connection, state);
   const setKey = (list, i) => (v) => { const keys = [...p[list]]; keys[i] = v; setPower({ [list]: keys }); };
   return html`
     <p class="set-intro">StarOS presse ces touches sur le PC quand tu touches le bouton correspondant. Elles doivent être les mêmes que dans le jeu (Options › Contrôles). Touche une ligne pour la changer.</p>
     <div class="set-grid">
+      <${KeyOffers} offers=${offers} onUse=${keyUser(connection, state)} />
       <${Card} title="Star Map, vue et hangar">
         <${KeyField} label="Star Map / mobiGlas" value=${s.openKey} onSave=${(v) => saveNav(connection, nav, { openKey: v })} />
         <${KeyField} label="Tracer l'itinéraire" hint="Set Route, dans la Star Map" value=${s.routeKey} onSave=${(v) => saveNav(connection, nav, { routeKey: v })} />
         <${KeyField} label="Réinitialiser la vue" hint="Par défaut F4 + * du pavé numérique" value=${s.viewKey} onSave=${(v) => saveNav(connection, nav, { viewKey: v })} />
-        <${KeyField} label="Appeler le hangar" hint="Demande à atterrir ou à décoller. Par défaut Alt gauche + N" value=${s.hangarKey} onSave=${(v) => saveNav(connection, nav, { hangarKey: v })} />
+        <${KeyField} label="Demander l'accès au hangar" hint="Demande à atterrir ou à décoller. Par défaut Alt gauche + N" value=${s.hangarKey} onSave=${(v) => saveNav(connection, nav, { hangarKey: v })} />
       <//>
       ${p && html`
         <${Card} title="Énergie" note="Sans touche « diminuer », StarOS réinitialise puis remonte.">
@@ -147,20 +318,17 @@ function KeySettings({ connection, state }) {
           </div>
           <${KeyField} label="Réinitialiser" value=${p.resetKey} onSave=${(v) => setPower({ resetKey: v })} />
         <//>`}
-      <${Card} wide title="Mes raccourcis" note="N'importe quel raccourci clavier du jeu, en tuile sur la page Vol, à pied, ou les deux. Un appui sur la tuile = un appui sur les touches.">
-        <${ShortcutList} connection=${connection} state=${state} />
-      <//>
     </div>`;
 }
 
-function GameKeysSettings({ connection, state }) {
-  const use = ({ id, index, keys }) => {
-    if (id in state.nav.settings) return saveNav(connection, state.nav, { [id]: keys });
-    const p = state.power.settings;
-    return powerSaver(connection, p)({ [id]: index == null ? keys : p[id].map((k, i) => (i === index ? keys : k)) });
-  };
-  return html`<${GameKeys} connection=${connection} state=${state} Card=${Card} onUse=${use} />`;
-}
+/** Gives StarOS the key the player chose in the game. */
+const keyUser = (connection, state) => ({ id, index, keys }) => {
+  if (id in state.nav.settings) return saveNav(connection, state.nav, { [id]: keys });
+  const p = state.power.settings;
+  return powerSaver(connection, p)({ [id]: index == null ? keys : p[id].map((k, i) => (i === index ? keys : k)) });
+};
+
+const GameKeysSettings = ({ connection, state }) => html`<${GameKeys} connection=${connection} state=${state} onUse=${keyUser(connection, state)} />`;
 
 const powerSaver = (connection, settings) => (patch) => {
   const { ships, ...rest } = settings; // the ships are saved one by one (powerShip)
@@ -194,7 +362,8 @@ function BugReport({ connection }) {
     connection.showFeedback(document.execCommand('copy') ? 'Rapport copié' : 'Copie impossible : sélectionne le texte', false);
   };
   return html`
-    <${Card} wide title="Signaler un bug" note="StarOS prépare un rapport (versions, état de la connexion, fin du journal), sans passphrase, code d'accès ni nom d'utilisateur. Tu le relis, tu le complètes, et c'est toi qui l'envoies.">
+    <p class="set-intro">StarOS prépare un rapport (versions, état de la connexion, fin du journal), sans passphrase, code d'accès ni nom d'utilisateur. Tu le relis, tu le complètes, et c'est toi qui l'envoies.</p>
+    <section class="set-card">
       ${text == null ? html`<button class="mode on" onClick=${prepare}>Préparer un rapport</button>` : html`
         <textarea class="bug-text" ref=${area} value=${text} spellcheck="false" aria-label="Rapport de bug" onInput=${(e) => setText(e.target.value)}></textarea>
         <div class="bug-actions">
@@ -203,39 +372,19 @@ function BugReport({ connection }) {
           <button class="mode" onClick=${() => setText(null)}>Fermer</button>
         </div>
         <p class="muted small">Sur GitHub (compte gratuit), la page est publique : relis avant d'envoyer. Sans compte, copie le rapport et transmets-le à l'équipe.</p>`}
-    <//>`;
+    </section>`;
 }
 
 /** The language of the app, chosen on each iPad; the page reloads in it. */
-function LanguageSettings() {
+function LanguageCard() {
   return html`
-    <div class="set-grid">
       <${Card} title="Langue de l'application">
         <div class="segmented lang-pick" translate=${false}>
           ${LANGS.map(([code, name]) => html`
             <button class="mode ${code === lang ? 'on' : ''}" lang=${code} onClick=${() => code !== lang && setLang(code)}>${name}</button>`)}
         </div>
         <p class="muted small">Le choix est gardé sur cet appareil. Les noms du jeu (lieux, vaisseaux, objets) restent tels que le jeu les écrit.</p>
-      <//>
-    </div>`;
-}
-
-function About({ connection, state: { app } }) {
-  return html`
-    <div class="set-grid">
-      <${Card} title="Application">
-        <div class="row setting"><span>Version du relais</span><b>${app?.version ?? '—'}</b></div>
-        ${app?.update
-          ? html`<p class="hint">La version ${app.update} est disponible : sur le PC, ouvre StarOS depuis l'icône près de l'horloge puis <b>Mettre à jour</b>.</p>`
-          : html`<p class="muted small">StarOS est à jour.</p>`}
-      <//>
-      <${Card} title="Projet non officiel">
-        <p class="muted small">StarOS est gratuit et n'est pas affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
-        <p class="muted small">La télémétrie reste entre ton PC et tes iPad. Les lieux viennent de la base communautaire UEX, les blueprints du Star Citizen Wiki.</p>
-      <//>
-      <${Card} wide title="Nouveautés"><${NewsList} entries=${NEWS} /><//>
-      <${BugReport} connection=${connection} />
-    </div>`;
+      <//>`;
 }
 
 /**
@@ -263,7 +412,7 @@ function TileSettings({ connection, state: { layout, nav } }) {
   };
   const plan = arrangement(visible); // as on the page, in landscape
   return html`
-    <p class="set-intro">Choisis les tuiles du bas de l'écran et leur ordre.${canAdd && " Sur la page, reste appuyé sur une tuile : elles se mettent à flotter, glisse-les pour les déplacer ou touche-en une pour changer sa taille ou la supprimer."} Le réglage est gardé sur le PC, le même pour tous tes iPad et tous tes vaisseaux.</p>
+    <p class="set-intro">Choisis les tuiles du bas de l'écran et leur ordre.${canAdd && " Sur la page, reste appuyé sur une tuile : elles se mettent à flotter, glisse-les pour les déplacer, touche-en une pour changer sa taille ou la retirer, et ajoute celles qui manquent."} Le réglage est gardé sur le PC, le même pour tous tes iPad et tous tes vaisseaux.</p>
     <div class="segmented set-decks">
       ${DECK_NAMES.map(([id, label]) => html`
         <button class="mode ${deck === id ? 'on' : ''}" aria-pressed=${deck === id} onClick=${() => setDeck(id)}>${label}</button>`)}
@@ -290,23 +439,20 @@ function TileSettings({ connection, state: { layout, nav } }) {
 }
 
 /** What the 3D soldier wears: the game doesn't tell, so this puts it right (key pressed on the PC, respawn…). */
-function CharacterSettings() {
+function CharacterCard() {
   const shown = useGear();
   return html`
-    <div class="set-grid">
       <${Card} wide title="Image du personnage" note="Le jeu ne dit pas à StarOS si ton casque est mis ou ta lampe allumée : le personnage suit les tuiles de l'iPad. Si tu passes par le clavier, remets-le d'accord ici. Rien n'est envoyé au jeu.">
         <${Switch} label="Casque mis" on=${shown.helmet} onChange=${(helmet) => showGear({ helmet })} />
         <${Switch} label="Lampe torche allumée" on=${shown.light} onChange=${(light) => showGear({ light })} />
-      <//>
-    </div>`;
+      <//>`;
 }
 
-/** How the power estimate follows the keys: base level, pause, defaults and each configured ship. */
+/** How the power estimate follows the keys: base level, pause, and what a ship without its own values gets. */
 function PowerTuning({ connection, state: { power } }) {
   const p = power?.settings;
-  if (!p) return html`<p class="muted">En attente du relais…</p>`;
+  if (!p) return html`<p class="muted">En attente du PC…</p>`;
   const save = powerSaver(connection, p);
-  const ships = Object.entries(p.ships ?? {});
   return html`
     <div class="set-grid">
       <${Card} title="Comportement">
@@ -315,15 +461,15 @@ function PowerTuning({ connection, state: { power } }) {
           <${Stepper} label="Niveau de base" value=${p.base} min=${0} max=${10} onChange=${(base) => save({ base })} />
         </div>
         <div class="row setting">
-          <span>Pause entre deux slots<small>${(p.intervalMs / 1000).toLocaleString(LOCALE)} s ; augmente si le jeu en rate</small></span>
+          <span>Pause entre deux crans<small>${(p.intervalMs / 1000).toLocaleString(LOCALE)} s ; augmente si le jeu en rate</small></span>
           <${Stepper} label="Pause (dixièmes de seconde)" value=${Math.round(p.intervalMs / 100)} min=${1} max=${30}
                       onChange=${(v) => save({ intervalMs: v * 100 })} />
         </div>
       <//>
-      <${Card} title="Vaisseau non configuré" note="Valeurs utilisées tant qu'un vaisseau n'a pas les siennes.">
+      <${Card} title="Vaisseau non réglé" note="Valeurs utilisées tant qu'un vaisseau n'a pas les siennes.">
         <div class="row setting">
-          <span>Slots par système</span>
-          <${Stepper} label="Slots par défaut" value=${p.max} min=${1} max=${10} onChange=${(max) => save({ max })} />
+          <span>Crans par système</span>
+          <${Stepper} label="Crans par défaut" value=${p.max} min=${1} max=${10} onChange=${(max) => save({ max })} />
         </div>
         <div class="set-field">
           <span>Quand un système monte</span>
@@ -333,15 +479,10 @@ function PowerTuning({ connection, state: { power } }) {
           </div>
         </div>
       <//>
-      <${Card} wide title="Mes vaisseaux" note="Slots armes / moteurs / boucliers. Touche un vaisseau pour le modifier.">
-        ${ships.length === 0
-          ? html`<p class="muted small">Aucun pour l'instant : la configuration s'ouvre la première fois que tu pilotes un vaisseau.</p>`
-          : ships.map(([id, ship]) => html`<${ShipRow} key=${id} id=${id} ship=${ship} connection=${connection} />`)}
-      <//>
     </div>`;
 }
 
-/** One configured ship: its slots and model, editable, or forgotten (asked again next flight). */
+/** One configured ship: its steps and model, editable, or forgotten (asked again next flight). */
 function ShipRow({ id, ship, connection }) {
   const [open, setOpen] = useState(false);
   const update = (layout) => connection.request('powerShip', { ship: id, name: ship.name, ...layout });
@@ -358,30 +499,38 @@ function ShipRow({ id, ship, connection }) {
     </div>`;
 }
 
-/** Anti-AFK: every 2 minutes the bridge opens and closes the mobiGlas, for the chosen time. */
+/** Anti-AFK: every 2 minutes the bridge opens and closes the mobiGlas, for the chosen time (afk.js). */
 function AfkSettings({ connection, state: { nav } }) {
-  const { afk } = nav;
-  const active = !!afk.until;
-  const left = active ? Math.max(1, Math.ceil((afk.until - Date.now()) / 60000)) : 0;
+  const { afk } = nav, left = afkLeft(afk);
   return html`
-    <div class="set-grid">
-      <${Card} wide title="Rester connecté" note=${`Ouvre et referme la mobiGlas (${nav.settings.openKey}) toutes les 2 min pour ne pas être déconnecté. Star Citizen doit rester au premier plan sur le PC.`}>
-        <div class="row setting">
-          <span>${!active ? 'État' : afk.error ? `En pause : ${afk.error}` : 'Actif'}</span>
-          <b class=${!active ? '' : afk.error ? 'orange' : 'green-text'}>${active ? `encore ${left} min` : 'Arrêté'}</b>
-        </div>
-        <div class="set-field">
-          <span>${active ? 'Changer la durée' : 'Lancer pour'}</span>
-          <div class="segmented">
-            ${AFK_DURATIONS.map(([m, label]) => html`
-              <button class="mode" onClick=${() => connection.request('afkStart', { minutes: m }, `Anti-AFK : ${label}`)}>${label}</button>`)}
-          </div>
-        </div>
-        ${active && html`<button class="mode wide" onClick=${() => connection.request('afkStop', {}, 'Anti-AFK arrêté')}>
-          <${Icon} name="power" /> Arrêter</button>`}
-        <p class="warning small">Automatisme hors des règles de CIG : à utiliser à tes risques.</p>
-      <//>
-    </div>`;
+    <p class="set-intro">${`Ouvre et referme la mobiGlas (${keyLabel(nav.settings.openKey)}) toutes les 2 min pour ne pas être déconnecté. Star Citizen doit rester au premier plan sur le PC.`}</p>
+    <section class="set-card">
+      <div class="row setting">
+        <span>${!left ? 'État' : afk.error ? `En pause : ${afk.error}` : 'Actif'}</span>
+        <b class=${!left ? '' : afk.error ? 'orange' : 'green-text'}>${left ? `encore ${left} min` : 'Arrêté'}</b>
+      </div>
+      <div class="set-field"><span>${left ? 'Changer la durée' : 'Lancer pour'}</span><${AfkButtons} afk=${afk} connection=${connection} /></div>
+      <p class="warning small">Automatisme hors des règles de CIG : à utiliser à tes risques.</p>
+    </section>`;
 }
 
-const BODIES = { display: TileSettings, lang: LanguageSettings, character: CharacterSettings, nav: NavSettings, power: PowerTuning, keys: KeySettings, voice: VoiceSettings, gamekeys: GameKeysSettings, afk: AfkSettings, about: About, group: GroupSettingsPage };
+/** What the rows of the sections open: section, title, content. */
+const PAGES = {
+  tiles: ['screen', "Tuiles du bas de l'écran", TileSettings],
+  tuning: ['flight', 'Réglages fins', PowerTuning],
+  route: ['map', 'Tracer une route', RouteSettings],
+  favorites: ['map', 'Favoris', FavoritesPage],
+  places: ['map', 'Lieux découverts', PlacesPage],
+  trigger: ['keys', 'Avant chaque commande', VoiceTrigger],
+  say: ['keys', 'Ce que tu peux dire', VoiceSay],
+  better: ['keys', 'Voix améliorée', BetterVoice],
+  more: ['keys', 'Réglages fins de la voix', VoiceMore],
+  used: ['keys', 'Touches utilisées par StarOS', KeySettings],
+  shortcuts: ['keys', 'Mes raccourcis', ShortcutsPage],
+  gamekeys: ['keys', 'Aide-mémoire', GameKeysSettings],
+  afk: ['keys', 'Anti-AFK', AfkSettings],
+  link: ['help', 'Connexion', LinkPage],
+  news: ['help', 'Nouveautés', NewsPage],
+  bug: ['help', 'Signaler un bug', BugReport],
+};
+const HOMES = { screen: ScreenHome, flight: FlightHome, map: MapHome, keys: KeysHome, group: GroupSettingsPage, help: HelpHome };

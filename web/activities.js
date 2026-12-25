@@ -1,6 +1,6 @@
-// Activités: the menu that opens Hathor or the executive hangar, their time left in the header, and the page of
-// the hangar: red cards, contested zones with their 3D map, timers and steps (activities-data.js, zones-data.js).
-// Hathor has its own page (hathor.js).
+// Activités: the page that lists them with every timer that runs, the one that ends first in the header, and the page
+// of the executive hangar: red cards, contested zones with their 3D map, timers and steps (activities-data.js,
+// zones-data.js). Hathor and the mining have their own pages (hathor.js, mining.js).
 
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -9,7 +9,7 @@ import htm from 'htm';
 import { Icon } from './icons.js';
 import { GroupChip, GroupRow } from './online.js';
 import { Card } from './settings-parts.js';
-import { Portal } from './nav.js';
+import { AfkButtons, afkLeft } from './afk.js';
 import { STEPS, timer as hathorTimer } from './hathor.js';
 import { EXEC, PARTS, SIGHTS, hangarAt } from './activities-data.js';
 import { ZONES } from './zones-data.js';
@@ -31,6 +31,13 @@ function countdownAt(timer, since) {
   return { open: since < open, left: since < open ? open - since : open + timer.length - since };
 }
 
+/** What a timer waits for, in the list of the page: a title, then what happens at the end. */
+function waits(timer, part, open) {
+  if (timer.kind === 'countdown') return ['Carte rouge', `Prête à ${timer.name.replace('PYAM-', '')}`];
+  if (timer.kind === 'vault') return [part.name, open ? 'Le Vault ferme' : 'Le Vault ouvre'];
+  return [part.name, open ? 'Le hangar ferme' : 'Le hangar ouvre'];
+}
+
 /** The timers that are running: what they wait for and the time left, soonest first. */
 function running(data, now) {
   return PARTS.flatMap((part) => (part.timers ?? []).flatMap((timer) => {
@@ -39,7 +46,8 @@ function running(data, now) {
     const since = Math.max(0, now - started);
     const cycle = timer.kind === 'hangar' ? hangarAt(since) : null;
     const { open, left } = cycle ? { open: cycle.phase === 'open', left: cycle.until } : countdownAt(timer, since);
-    return left > 0 ? [{ id: EXEC.id, part: part.id, label: timer.chip[open ? 1 : 0], left }] : [];
+    const [title, note] = waits(timer, part, open);
+    return left > 0 ? [{ id: EXEC.id, part: part.id, label: timer.chip[open ? 1 : 0], title, note, left }] : [];
   })).sort((a, b) => a.left - b.left);
 }
 
@@ -93,48 +101,71 @@ const tabletCount = (n) => `${n} ${n > 1 ? 'tablettes' : 'tablette'} sur ${TABLE
 /** Whether a part still has something to do. */
 const unfinished = (part, data) => [...tabletsOf(part).map(tablet), ...(part.steps ?? []).map(([id]) => id)].some((id) => !has(data, id));
 
-// MARK: - Header and menu
+// MARK: - Header
 
-/** In the header: the timer that ends first, all activities together. A tap opens its page. */
+/** In the header: the timer that ends first, all activities together; the anti-AFK when nothing else runs. A tap opens its page. */
 export function ActivityTimer({ state, onOpen }) {
   const now = useNow() + (state.hathor?.offset ?? 0);
   const laser = hathorTimer(state.hathor);
   const all = running(state.activities, now);
   if (laser && !laser.done) all.push({ id: 'hathor', label: 'Hathor', left: laser.left, tone: laser.respawnIn <= 0 ? 'green' : '' });
   const first = all.sort((a, b) => a.left - b.left)[0] ?? (laser ? { id: 'hathor', label: 'Hathor', tone: 'orange' } : null);
-  if (!first) return null;
+  const afk = state.nav?.afk;
+  if (!first && !afk?.until) return null;
+  if (!first) return html`<button class="ac-timer ${afk.error ? 'orange' : 'green'}" onClick=${() => onOpen(null)}><span>Anti-AFK</span><b>${`${afkLeft(afk)} min`}</b></button>`;
   return html`
     <button class="ac-timer ${first.id} ${first.part ?? ''} ${first.tone ?? ''}" onClick=${() => onOpen(first.id, first.part)}>
       <span>${first.label}</span><b>${first.left ? clock(first.left) : 'fini'}</b>
     </button>`;
 }
 
-/** The activities, each with where the player stands. */
-export function ActivityMenu({ state, current, onChoose, onGroup, onClose }) {
+// MARK: - The list
+
+const READING = { auto: 'Lecture automatique', on: 'Lecture continue', off: 'Lecture arrêtée' };
+
+/** Every activity with where the player stands, under the timers that run. */
+export function ActivityList({ connection, state, onOpen, onGroup }) {
   const now = useNow() + (state.hathor?.offset ?? 0);
   const laser = hathorTimer(state.hathor);
   const aligned = state.hathor?.state?.steps.filter(Boolean).length ?? 0;
+  const tablets = countOf(state.activities), exec = running(state.activities, now);
+  const afk = state.nav?.afk, minutes = afkLeft(afk);
+  const timers = [
+    ...(laser && !laser.done ? [{ id: 'hathor', title: 'Hathor', ...(laser.respawnIn > 0 ? { note: 'Les cailloux réapparaissent', left: laser.respawnIn } : { note: 'Le site se referme', left: laser.left }) }] : []),
+    ...exec,
+  ].sort((a, b) => a.left - b.left);
   const cards = [
-    { id: 'hathor', name: 'Hathor', icon: 'hathor', short: 'Aligne les plateformes, tire le laser et mine la caverne.',
-      status: !laser ? `${aligned} ${aligned > 1 ? 'étapes' : 'étape'} sur ${STEPS.length}` : laser.done ? 'Site refermé' : 'Site ouvert', left: laser?.left },
-    { ...EXEC, status: tabletCount(countOf(state.activities)), left: running(state.activities, now)[0]?.left },
+    { id: 'hathor', name: 'Hathor', icon: 'hathor', short: 'Aligne les plateformes, tire le laser et mine la caverne.', begun: aligned > 0 || !!laser,
+      status: !laser ? `${aligned} ${aligned > 1 ? 'étapes' : 'étape'} sur ${STEPS.length}` : laser.done ? 'Site refermé' : `Site ouvert encore ${clock(laser.left)}` },
+    { id: EXEC.id, name: EXEC.name, icon: EXEC.icon, short: EXEC.short, begun: !!state.activities?.done.length || exec.length > 0, status: tabletCount(tablets) },
+    { id: 'mining', name: 'Minage', icon: 'mining', short: "Ce que tu scannes, sa valeur et où le vendre. S'ouvre tout seul au poste de minage.", status: READING[state.mining?.mode ?? 'auto'] },
   ];
   return html`
-    <${Portal}>
-      <div class="ac-back" onClick=${onClose}></div>
-      <div class="ac-menu" role="dialog" aria-modal="true" aria-label="Activités">
-        <header><h1>Activités</h1><button class="close" aria-label="Fermer" onClick=${onClose}>✕</button></header>
-        <div class="ac-cards">${cards.map((c) => html`
-          <button key=${c.id} class="ac-card ${c.id}" aria-current=${c.id === current ? 'page' : undefined} onClick=${() => onChoose(c.id)}>
+    <section class="ac-list">
+      <h1>Activités</h1>
+      ${(timers.length > 0 || minutes > 0) && html`
+        <div class="ac-run">
+          ${timers.map((t) => html`
+            <button key=${`${t.id}${t.part ?? ''}${t.note}`} class="ac-tick ${t.id} ${t.part ?? ''}" onClick=${() => onOpen(t.id, t.part)}><span>${t.title}<small>${t.note}</small></span><b>${clock(t.left)}</b></button>`)}
+          ${minutes > 0 && html`<div class="ac-tick afk ${afk.error ? 'orange' : ''}"><span>Anti-AFK<small>${afk.error ? `En pause : ${afk.error}` : "S'arrête tout seul"}</small></span><b>${`${minutes} min`}</b></div>`}
+        </div>`}
+      <div class="ac-cards">
+        ${cards.map((c) => html`
+          <section key=${c.id} class="ac-card ${c.id}" onClick=${() => onOpen(c.id)}>
             <${Icon} name=${c.icon} /><b>${c.name}</b><p>${c.short}</p>
-            <div><span>${c.status}</span>${c.left > 0 ? html`<strong>${clock(c.left)}</strong>` : html`<small>Aucun minuteur</small>`}</div>
-          </button>`)}</div>
-        <${GroupRow} online=${state.online} onOpen=${onGroup} />
+            <div><span>${c.status}</span><button class="mode on">${c.begun ? 'Reprendre' : 'Ouvrir'}</button></div>
+          </section>`)}
+        ${afk && html`
+          <section class="ac-card afk">
+            <${Icon} name="refresh" /><b>Anti-AFK</b><p>Évite la déconnexion. Hors des règles de CIG : à tes risques.</p>
+            <div><${AfkButtons} afk=${afk} connection=${connection} /></div>
+          </section>`}
       </div>
-    <//>`;
+      <${GroupRow} online=${state.online} onOpen=${onGroup} />
+    </section>`;
 }
 
-// MARK: - The page
+// MARK: - The executive hangar's page
 
 /** `part`: the tab to open, as { id }, or null for the first that is not finished. */
 export function ActivityPage({ part: asked, connection, state, onMenu, onGroup, onClose }) {
@@ -160,7 +191,7 @@ export function ActivityPage({ part: asked, connection, state, onMenu, onGroup, 
         <${GroupChip} online=${state.online} onOpen=${onGroup} />
         <button class="close" aria-label="Fermer l'activité" onClick=${onClose}>✕</button>
       </header>
-      ${!data || !part ? html`<p class="muted">Connexion au relais…</p>` : html`
+      ${!data || !part ? html`<p class="muted">Connexion au PC…</p>` : html`
         <nav class="cz-tabs" ref=${tabs}>${PARTS.map((p) => html`
           <button key=${p.id} class=${p === part ? 'on' : ''} aria-current=${p === part ? 'page' : undefined} onClick=${() => setTab(p.id)}>
             <b>${p.name}</b>

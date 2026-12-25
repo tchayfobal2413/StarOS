@@ -1,10 +1,10 @@
-// Mining page: what a scanned rock is, from the signature the bridge reads on the game's screen.
+// The mining, one of the activities: what a scanned rock is, from the signature the bridge reads on the game's screen.
 // The HUD shows one rock's signature × the rocks in the cluster (4 Iron rocks: 4 × 4270 = 17 080), so
 // each value is decoded back to a rock type and a count with the wiki's table (/mining.json, see
 // bridge/src/mining.rs). Where to sell or refine comes from UEX, asked through the bridge.
 
 import { h } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
@@ -168,7 +168,7 @@ function useMarket(connection, mineral) {
     setState({ state: 'loading' });
     marketFor(connection, mineral).then((reply) => {
       if (cancelled) return;
-      if (!reply) setState({ state: 'error', error: 'Relais non connecté' });
+      if (!reply) setState({ state: 'error', error: 'PC non connecté' });
       else if (reply.error) setState({ state: 'error', error: reply.error });
       else setState({ state: 'ready', market: reply.data });
     });
@@ -180,6 +180,18 @@ function useMarket(connection, mineral) {
 // MARK: - Left: the rock being looked at
 
 /** The latest signature read (or the one picked in the list), decoded, with what to do with it. */
+/** Opens the mining when the player takes the mining or scanning seat (only on the change, so they can still leave it). */
+export function useMiningSeat(state, open) {
+  const seat = state.snapshot?.operatorMode ?? null;
+  const last = useRef(seat);
+  useEffect(() => {
+    const was = last.current;
+    last.current = seat;
+    const mines = (s) => s === 'mining' || s === 'scanning';
+    if (mines(seat) && !mines(was) && state.mining?.mode !== 'off') open();
+  }, [seat]);
+}
+
 export function MiningView({ state, connection }) {
   const mining = state.mining;
   const table = useMiningTable(mining?.table?.updatedAt);
@@ -307,7 +319,7 @@ function MarketPanel({ connection, deposit }) {
 }
 
 function ReaderLine({ mining }) {
-  if (!mining) return html`<p class="muted small">En attente du relais…</p>`;
+  if (!mining) return html`<p class="muted small">En attente du PC…</p>`;
   const [label, color] = READER[mining.reader?.state] ?? READER.off;
   return html`
     <p class="mv-reader"><span class="pill ${color}">● ${label}</span>
@@ -316,7 +328,7 @@ function ReaderLine({ mining }) {
 
 // MARK: - Right: reading status, history, reference
 
-export function MiningPage({ connection, mining }) {
+export function MiningPage({ connection, mining, onMenu, onClose }) {
   const table = useMiningTable(mining?.table?.updatedAt);
   const picked = useSelection();
   const readings = mining?.readings ?? [];
@@ -328,6 +340,11 @@ export function MiningPage({ connection, mining }) {
   }, []);
 
   return html`
+    <div class="hx-head">
+      <button class="mode" onClick=${onMenu}>‹ Activités</button>
+      <h2>Minage</h2>
+      <button class="close" aria-label="Fermer le minage" onClick=${onClose}>✕</button>
+    </div>
     <${ReaderPanel} connection=${connection} mining=${mining} />
     <${TestPanel} table=${table} />
     <section class="panel">

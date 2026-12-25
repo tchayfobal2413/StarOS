@@ -61,7 +61,7 @@ export function useTween(value, ms = 600) {
     const t0 = performance.now();
     let frame;
     const step = (t) => {
-      const k = Math.min(1, (t - t0) / ms);
+      const k = Math.min(1, Math.max(0, (t - t0) / ms)); // the frame may have begun before t0
       const v = start + (value - start) * (1 - (1 - k) ** 3);
       from.current = v;
       setShown(v);
@@ -121,10 +121,11 @@ function track() {
     // Leave the progress bar a moment on screen, even for an instant reply.
     const wait = Math.max(0, 350 - (performance.now() - started));
     setTimeout(() => {
-      if (tap.button.isConnected) place();
+      if (!tap.button.isConnected) { frame.remove(); return; } // the tap led to another screen
+      place();
       frame.className = `fx-frame ${ok ? 'ok' : 'fail'}`;
       frame.querySelector('em').textContent = ok ? '✓ OK' : '✕ Refusé';
-      if (!ok && tap.button.isConnected && !reduced()) replay(tap.button, 'fx-shake');
+      if (!ok && !reduced()) replay(tap.button, 'fx-shake');
       setTimeout(() => {
         frame.remove();
         tap.button.classList.remove('fx-shake');

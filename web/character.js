@@ -112,7 +112,7 @@ export function CharacterDeck({ state, connection, onTrigger, onViewReset }) {
              onPress=${() => press(c)} />`]));
   Object.assign(tiles, shortcutTiles(connection, state.nav));
   tiles.view = html`<${Tile} key="view" label="Vue" value="Réinitialiser" enabled=${!!onViewReset} onPress=${onViewReset} />`;
-  return html`<${ArrangedDeck} deck="foot" layout=${state.layout} tiles=${tiles} shortcuts=${state.nav?.shortcuts} connection=${connection} />`;
+  return html`<${ArrangedDeck} deck="foot" layout=${state.layout} tiles=${tiles} nav=${state.nav} connection=${connection} />`;
 }
 
 const LIST_OPEN = 'staros.characterActionsOpen';

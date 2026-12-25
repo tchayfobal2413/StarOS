@@ -528,7 +528,7 @@ fn microphone() -> Result<Microphone, String> {
 
 #[cfg(not(windows))]
 fn microphone() -> Result<Microphone, String> {
-    Err("Le relais doit tourner sur le PC Windows du jeu.".into())
+    Err("StarOS doit tourner sur le PC Windows du jeu.".into())
 }
 
 /// Plays a WAV file without waiting; a newer one cuts the one before. `playing` keeps it alive.

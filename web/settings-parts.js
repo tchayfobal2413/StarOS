@@ -22,3 +22,11 @@ export function Switch({ label, hint, on, disabled = false, onChange }) {
       <span>${label}${hint && html`<small>${hint}</small>`}</span><i></i>
     </button>`;
 }
+
+/** A row that opens something (or says a value, without `onPress`): `value` on the right, in the colour of `tone`. */
+export function Row({ label, hint, value, tone = '', open, onPress }) {
+  const body = html`<span>${label}${hint && html`<small>${hint}</small>`}</span>${value != null && html`<em class=${tone}>${value}</em>`}`;
+  return onPress
+    ? html`<button class="row-item" aria-expanded=${open} onClick=${onPress}>${body}<u aria-hidden="true">${open ? '▾' : '›'}</u></button>`
+    : html`<div class="row-item">${body}</div>`;
+}

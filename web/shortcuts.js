@@ -12,14 +12,14 @@ import { Tile, SHORTCUT_DECKS, arrange, stored } from './tiles.js';
 
 const html = htm.bind(h);
 
-const MAX_SHORTCUTS = 24;
+export const MAX_SHORTCUTS = 24;
 const PRESSES = [[false, 'Court'], [true, 'Long (1 s)']];
 
 /** A tile for each shortcut, by id, to add to a row's own tiles. */
 export function shortcutTiles(connection, nav) {
   return Object.fromEntries((nav?.shortcuts ?? []).map((s) => [s.id, html`
     <${Tile} key=${s.id} label=${keyLabel(s.key)} value=${s.name} enabled=${nav.driver !== 'unavailable'}
-             title=${nav.driver === 'unavailable' ? 'Le relais doit tourner sur le PC du jeu' : undefined}
+             title=${nav.driver === 'unavailable' ? 'StarOS doit tourner sur le PC du jeu' : undefined}
              onPress=${() => connection.request('shortcut', { shortcut: s.id })} />`]));
 }
 
