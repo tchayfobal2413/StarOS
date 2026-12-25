@@ -26,6 +26,9 @@
 //   node tools/asgard/export.mjs arrow      → web/models/arrow.glb (tools/arrow/arrow.js)
 //   node tools/asgard/export.mjs {stalker,warlock} → web/models/avenger-….glb (tools/titan/titan.js, other holds)
 //   node tools/asgard/export.mjs {aquila,taurus,phoenix,phoenix-emerald} → web/models/constellation-….glb (tools/andromeda/andromeda.js)
+//   node tools/asgard/export.mjs marauder → web/models/marauder.glb (tools/marauder/marauder.js)
+//   node tools/asgard/export.mjs ironclad → web/models/ironclad.glb (also ironclad-assault; tools/ironclad/ironclad.js)
+//   node tools/asgard/export.mjs caterpillar → web/models/caterpillar.glb (also caterpillar-pirate, caterpillar-best-in-show; tools/caterpillar/caterpillar.js)
 //   node tools/asgard/export.mjs pitbull → web/models/pitbull.glb (tools/pitbull/pitbull.js)
 //   node tools/asgard/export.mjs herald → web/models/herald.glb (tools/herald/herald.js)
 //   node tools/asgard/export.mjs buccaneer → web/models/buccaneer.glb (tools/buccaneer/buccaneer.js)
@@ -87,6 +90,12 @@ const SHIPS = {
   prospector: { module: '/tools/prospector/prospector.js', build: 'buildProspector', file: 'misc-prospector.glb' },
   freelancer: { module: '/tools/freelancer/freelancer.js', build: 'buildFreelancer', file: 'misc-freelancer.glb' },
   andromeda: { module: '/tools/andromeda/andromeda.js', build: 'buildAndromeda', file: 'constellation-andromeda.glb' },
+  marauder: { module: '/tools/marauder/marauder.js', build: 'buildMarauder', file: 'marauder.glb' },
+  ironclad: { module: '/tools/ironclad/ironclad.js', build: 'buildIronclad', file: 'ironclad.glb' },
+  'ironclad-assault': { module: '/tools/ironclad/ironclad.js', build: 'buildIroncladAssault', file: 'ironclad-assault.glb' },
+  caterpillar: { module: '/tools/caterpillar/caterpillar.js', build: 'buildCaterpillar', file: 'caterpillar.glb' },
+  'caterpillar-pirate': { module: '/tools/caterpillar/caterpillar.js', build: 'buildCaterpillarPirate', file: 'caterpillar-pirate.glb' },
+  'caterpillar-best-in-show': { module: '/tools/caterpillar/caterpillar.js', build: 'buildCaterpillarShow', file: 'caterpillar-best-in-show.glb' },
   pitbull: { module: '/tools/pitbull/pitbull.js', build: 'buildPitbull', file: 'pitbull.glb' },
   herald: { module: '/tools/herald/herald.js', build: 'buildHerald', file: 'herald.glb' },
   buccaneer: { module: '/tools/buccaneer/buccaneer.js', build: 'buildBuccaneer', file: 'buccaneer.glb' },
