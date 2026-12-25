@@ -1,6 +1,6 @@
 // Routes and favorites: « Tracer la route » asks the bridge to plot the route in the game's Star Map (see
 // bridge/src/nav.rs: it replays the player's inputs, as set up in the wizard below). The favorites
-// are kept on the PC, so every device sees the same ones. The Nav page itself is mapview.js.
+// are kept on the PC, so every device sees the same ones. The Carte page itself is mapview.js.
 
 import { h, render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -148,7 +148,7 @@ export function FavoritesBar({ tools, current, chosen, onPick, connection }) {
     </div>`;
 }
 
-/** Settings: the favorites, in the order of the Nav page. Each change is saved at once, on the PC. */
+/** Settings: the favorites, in the order of the Carte page. Each change is saved at once, on the PC. */
 export function FavoritesSettings({ nav, connection }) {
   const list = nav.destinations;
   const [edit, setEdit] = useState(null); // { i, name, query }; i = list.length for a new one
@@ -331,7 +331,7 @@ export function SetupWizard({ nav, connection, onClose }) {
             <div class="instructions">
               <h3>C'est prêt !</h3>
               <p>Un appui sur une destination ouvre la Star Map, cherche le lieu, sélectionne le premier résultat puis appuie sur la touche itinéraire pour tracer la route.</p>
-              <p class="muted small">Touches utilisées : Star Map <kbd>${keyLabel(s.openKey)}</kbd>, itinéraire <kbd>${keyLabel(s.routeKey)}</kbd>. Elles se changent dans les Réglages (engrenage en haut de l'écran).</p>
+              <p class="muted small">Touches utilisées : Star Map <kbd>${keyLabel(s.openKey)}</kbd>, itinéraire <kbd>${keyLabel(s.routeKey)}</kbd> <span>Elles se changent dans Réglages, Touches et voix.</span></p>
               <p class="muted small">Ferme la Star Map dans le jeu avant de tester : la macro l'ouvre elle-même.</p>
             </div>
           </div>

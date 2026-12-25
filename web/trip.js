@@ -13,7 +13,7 @@ const SETTLE_MS = 700;
 const GIVE_UP_MS = 1500;
 
 const AUTO_KEY = 'staros.autoNav';
-/** Whether this device opens the Nav page by itself when a jump starts. */
+/** Whether this device opens the Carte page by itself when a jump starts. */
 export const autoNav = {
   get: () => { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch { return false; } },
   set: (on) => { try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch { /* private browsing */ } },

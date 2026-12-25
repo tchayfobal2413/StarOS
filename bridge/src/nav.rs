@@ -423,7 +423,7 @@ pub fn plan(settings: &MacroSettings, query: &str) -> Result<Vec<Step>, String> 
     let route = chord_step(&settings.route_key)
         .ok_or_else(|| format!("Touche itinéraire inconnue : « {} »", settings.route_key))?;
     let (Some(search), Some(result)) = (settings.points.search, settings.points.result) else {
-        return Err("Configure d'abord la macro (bouton « Configurer » de la page Nav)".into());
+        return Err("Configure d'abord la macro (bouton « Configurer » de la page Carte)".into());
     };
     let slow = settings.slowness.clamp(0.5, 4.0);
     let wait = |ms: f64| Step::Wait((ms * slow).round() as u64);

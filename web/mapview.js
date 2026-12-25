@@ -1,4 +1,4 @@
-// The Nav page: the animated 3D Star Map (starmap.js) over the whole screen, with the search field at
+// The Carte page: the animated 3D Star Map (starmap.js) over the whole screen, with the search field at
 // the top left, and at the bottom the card of the place picked above the favorites.
 
 import { h } from 'preact';

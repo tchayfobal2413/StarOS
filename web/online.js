@@ -94,7 +94,7 @@ export function GroupRow({ online, onOpen }) {
   return html`
     <button class="grp-row" onClick=${onOpen}>
       <${Icon} name="group" />
-      <span>${group ? html`<b>${group.name}</b><small>${group.members.map((m) => m.name).join(', ')}</small>`
+      <span>${group ? html`<b>${group.name}</b><small>${`${group.members.filter((m) => m.online).length} en ligne · étapes et minuteurs communs`}</small>`
         : html`<b>Jouer en groupe</b><small>Cochez les étapes et suivez les minuteurs ensemble</small>`}</span>
       <i>›</i>
     </button>`;

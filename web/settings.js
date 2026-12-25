@@ -106,11 +106,11 @@ function NavSettings({ connection, state: { nav, catalog: status, online } }) {
         <p class="muted small">Star Citizen doit être au premier plan sur le PC ; la macro s'arrête si une autre fenêtre prend la main.</p>
       <//>
       <${Card} title="Quantum">
-        <${Switch} label="Ouvrir la page Nav au départ d'un quantum" hint="Sur cet iPad seulement" on=${auto}
+        <${Switch} label="Ouvrir la carte au départ d'un quantum" hint="Sur cet iPad seulement" on=${auto}
                    onChange=${(v) => { autoNav.set(v); setAuto(v); }} />
-        <p class="muted small">Dans tous les cas, la carte suit le trajet : elle est à jour quand tu ouvres la page Nav.</p>
+        <p class="muted small">Dans tous les cas, la carte suit le trajet : elle est à jour quand tu ouvres la page Carte.</p>
       <//>
-      <${Card} wide title="Favoris" note="Dans l'ordre de la rangée en bas de la page Nav. L'étoile d'un lieu, sur la carte, l'ajoute ou le retire. Sur la page, reste appuyé sur un favori pour le déplacer, changer sa taille ou le supprimer.">
+      <${Card} wide title="Favoris" note="Dans l'ordre de la rangée en bas de la page Carte. L'étoile d'un lieu, sur la carte, l'ajoute ou le retire. Sur la page, reste appuyé sur un favori pour le déplacer, changer sa taille ou le supprimer.">
         <${Switch} label="Tracer la route en touchant un favori" hint="Sur cet iPad seulement. Désactivé, un appui montre seulement le lieu." on=${direct}
                    onChange=${(v) => { directRoute.set(v); setDirect(v); }} />
         <${FavoritesSettings} nav=${nav} connection=${connection} />
