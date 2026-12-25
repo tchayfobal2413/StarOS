@@ -5,6 +5,9 @@
 // Named nodes for the app: "Ramp" (the cargo door under the tail, hinged at its front bottom edge) and
 // "Gear_*" (stored lying forward; +90° about X deploys them).
 // The material "EngineGlow" lights up with engine power.
+//
+// The Stalker and the Warlock share this hull and its paint; their hold differs: six prisoner cells for the
+// first, the rings and the core of an electromagnetic pulse device for the second.
 
 import { panelTexture } from '../asgard/asgard.js';
 import { detailKit, bake, rounded, clamp, curve } from '../asgard/detail.js';
@@ -41,7 +44,11 @@ function quiltTexture(THREE) {
   return t;
 }
 
-export function buildAvengerTitan(THREE) {
+export const buildAvengerTitan = (THREE) => build(THREE, 'titan');
+export const buildAvengerStalker = (THREE) => build(THREE, 'stalker');
+export const buildAvengerWarlock = (THREE) => build(THREE, 'warlock');
+
+function build(THREE, version) {
   const panels = panelTexture(THREE);
   panels.repeat.set(1, 1); // the scale is in the UVs, see bake below
   const mat = (name, color, extra = {}) =>
@@ -67,8 +74,12 @@ export function buildAvengerTitan(THREE) {
     navRed: mat('NavRed', 0xff4028, { emissive: 0xff2a14, emissiveIntensity: 2 }),
   };
 
+  if (version === 'warlock') {
+    M.yellow = mat('Yellow', 0xc79a1e, { metalness: 0.1 });
+    M.pulse = mat('Pulse', 0x9fd4ff, { emissive: 0x3f9cff, emissiveIntensity: 2 });
+  }
   const root = new THREE.Group();
-  root.name = 'AegisAvengerTitan';
+  root.name = `AegisAvenger${version[0].toUpperCase()}${version.slice(1)}`;
   const { soup, shell, skin, loft, prism, slab, box, lathe, cylinder, bar, group } = detailKit(THREE, root);
   const both = (fn) => { fn(1); fn(-1); };
   const side = (s) => (s > 0 ? 'L' : 'R');
@@ -443,12 +454,12 @@ export function buildAvengerTitan(THREE) {
     const end = ring(z0);
     end.forEach((p, j) => push([0, -0.8, z0], p, end[(j + 1) % end.length], [0, 0, -1]));
     soup(tris, M.inside, 'Hold', root, 25);
-    for (const z of [-3.9, -5.5, -7.05]) both((s) => {
+    for (const z of version === 'titan' ? [-3.9, -5.5, -7.05] : [-7.05]) both((s) => {
       const path = [[1.1, FLOOR + 0.02], [1.36, -1.48], [1.36, -0.4], [0.68, 0.25]].map(([x, y]) => [x * s, y, z]);
       for (let i = 1; i < path.length; i++) bar(path[i - 1], path[i], 0.13, 0.16, M.hazard);
       bar([1.22 * s, -1.35, z - 0.12], [1.22 * s, -0.4, z - 0.12], 0.05, 0.05, M.gear);
     });
-    both((s) => {
+    if (version === 'titan') both((s) => {
       for (const z of [-3.2, -4.7, -6.3]) {
         bar([1.12 * s, -1.86, z], [1.39 * s, -1.42, z], 1.0, 0.05, M.blue);
         for (let k = 0; k < 3; k++) bar([(1.13 + k * 0.08) * s, -1.79 + k * 0.13, z - 0.4], [(1.13 + k * 0.08) * s, -1.79 + k * 0.13, z + 0.4], 0.02, 0.03, M.black);
@@ -458,14 +469,37 @@ export function buildAvengerTitan(THREE) {
       box(0.06, 1.2, 0.35, 1.38 * s, -0.95, -2.95, M.blue);
       box(0.05, 0.14, 0.12, 1.34 * s, -0.7, -2.95, M.screen);
     });
-    for (let k = 0; k < 4; k++) box(0.16, 0.03, 0.8, 0, 0.3, -3.3 - k * 1.7, M.lamp);
+    if (version !== 'warlock') for (let k = 0; k < 4; k++) box(0.16, 0.03, 0.8, 0, 0.3, -3.3 - k * 1.7, M.lamp);
     for (const x of [-0.3, 0.3]) for (let k = 0; k < 4; k++) box(0.34, 0.02, 0.85, x, FLOOR + 0.01, -3.3 - k * 1.05, M.gear);
     box(0.8, 1.75, 0.1, 0, -1.08, z0 - 0.05, M.gear, { bevel: 0.05 });
     box(0.55, 0.5, 0.04, 0, -1.4, z0 - 0.12, M.hazard);
     box(0.42, 0.26, 0.05, 0, 0.05, z0 - 0.1, M.screen);
-    for (const [x, z, h] of [[-0.62, -3.4, 0.9], [-0.62, -4.45, 0.6], [0.62, -3.4, 0.6]]) {
+    if (version === 'titan') for (const [x, z, h] of [[-0.62, -3.4, 0.9], [-0.62, -4.45, 0.6], [0.62, -3.4, 0.6]]) {
       box(0.92, h, 0.95, x, FLOOR + h / 2 + 0.02, z, M.cabin, { bevel: 0.06 });
       for (const e of [-0.36, 0.36]) box(0.96, h + 0.03, 0.09, x, FLOOR + h / 2 + 0.02, z + e, M.black);
+    }
+    if (version === 'stalker') both((s) => {
+      // Three cells a side: white doors swollen at the foot, a tall window, the lit lock, a dark end panel.
+      for (let k = 0; k < 3; k++) {
+        const z = -3.35 - k * 1.22, face = 0.6;
+        prism([[1.4, FLOOR + 0.02], [face - 0.08, FLOOR + 0.02], [face - 0.08, -1.62], [face, -1.35], [face + 0.06, -0.1], [1.2, -0.1]].map(([x, y]) => [x * s, y]), z - 0.58, z + 0.58, M.white, { bevel: 0.03 });
+        slab([[z + 0.12, -0.28], [z - 0.2, -0.28], [z - 0.2, -0.85], [z - 0.05, -1.02], [z + 0.12, -0.9]], (face - 0.02) * s, (face + 0.1) * s, M.black, { bevel: 0.02 });
+        box(0.03, 0.5, 0.05, (face + 0.0) * s, -0.55, z - 0.27, M.navRed); box(0.06, 1.7, 0.2, (face - 0.0) * s, -1.0, z - 0.45, M.gear, { bevel: 0.02 });
+        for (let i = 0; i < 6; i++) box(0.02, 0.1, 0.2, (face - 0.035) * s, -0.4 - i * 0.24, z - 0.45, i % 2 ? M.hazard : M.black, { turn: [0.5, 0, 0] });
+        box(0.5, 0.08, 1.1, 1.0 * s, -0.06, z, M.black); box(0.05, 0.05, 0.9, (face + 0.12) * s, -0.02, z, M.lamp);
+      }
+      box(0.72, 1.8, 0.14, 1.02 * s, -1.04, -6.46, M.gear, { bevel: 0.03 }); box(0.5, 0.5, 0.04, 1.02 * s, -0.75, -6.55, M.steel);
+      for (let i = 0; i < 6; i++) box(0.5, 0.04, 0.05, 1.02 * s, -1.25 - i * 0.09, -6.55, M.black); box(0.24, 0.1, 0.04, 1.02 * s, -0.28, -6.55, M.screen);
+    });
+    if (version === 'warlock') {
+      // Pulse device: nested rings from the door to the core, light panels, hazard marks, a gangway.
+      const Y = -0.83, ring2 = (z, r0, r1, d, m, n = 40) => lathe([[r0, -d / 2], [r1, -d / 2], [r1, d / 2], [r0, d / 2], [r0, -d / 2]], 0, Y, z, m, 'z', { segments: n });
+      ring2(-6.7, 0.92, 1.16, 0.3, M.dark); ring2(-6.45, 0.98, 1.14, 0.2, M.steel); ring2(-5.6, 0.86, 1.16, 0.7, M.gear); ring2(-4.7, 0.76, 1.12, 0.8, M.dark); ring2(-4.2, 0.62, 1.05, 0.2, M.hazard); ring2(-3.95, 0.46, 0.98, 0.3, M.gear); ring2(-3.7, 0.4, 0.5, 0.3, M.steel);
+      for (let i = 0; i < 32; i++) { const a = ((i + 0.5) / 32) * Math.PI * 2; if (Math.sin(a) < -0.8) continue; box(0.13, 0.13, 0.03, Math.cos(a) * 1.03, Y + Math.sin(a) * 1.03, -6.87, M.screen, { turn: [0, 0, a] }); }
+      for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; box(0.1, 0.24, 0.5, Math.cos(a) * 0.84, Y + Math.sin(a) * 0.84, -5.6, i % 4 ? M.black : M.red, { turn: [0, 0, a + Math.PI / 2], bevel: 0.02 }); box(0.05, 0.12, 0.03, Math.cos(a) * 0.72, Y + Math.sin(a) * 0.72, -4.32, i % 2 ? M.black : M.yellow, { turn: [0, 0, a + 0.6] }); }
+      for (let i = 0; i < 8; i++) { const a = ((i + 0.5) / 8) * Math.PI * 2; box(0.08, 0.08, 0.05, Math.cos(a) * 0.53, Y + Math.sin(a) * 0.53, -4.12, M.lamp); bar([Math.cos(a) * 0.98, Y + Math.sin(a) * 0.98, -5.2], [Math.cos(a) * 0.8, Y + Math.sin(a) * 0.8, -4.3], 0.05, 0.05, i % 2 ? M.red : M.yellow); }
+      lathe(Array.from({ length: 11 }, (_, i) => { const a = -Math.PI / 2 + (i / 10) * Math.PI; return [Math.cos(a) * 0.38, Math.sin(a) * 0.38]; }), 0, Y, -3.6, M.pulse, 'z', { segments: 28 });
+      box(0.7, 0.06, 3.0, 0, FLOOR + 0.24, -5.6, M.inside, { bevel: 0.02 }); both((s) => { for (let i = 0; i < 5; i++) box(0.05, 0.03, 0.05, 0.31 * s, FLOOR + 0.28, -4.5 - i * 0.6, M.lamp); box(0.05, 0.3, 0.05, 1.3 * s, -0.4, -6.9, M.navRed); });
     }
   }
 
@@ -514,7 +548,7 @@ export function buildAvengerTitan(THREE) {
     moving: ['Ramp', 'Gear_F', 'Gear_R', 'Gear_L'],
     share: { Gear_L: 'Gear_R' },
     keep: (x, y, z) => Math.abs(x) < 1.5 && z < -2.5 && z > -10.1 && y > -2.05 && y < 0.36,
-    noShadow: ['Glass', 'Lamp', 'Screen', 'NavRed', 'Accent'],
+    noShadow: ['Glass', 'Lamp', 'Screen', 'NavRed', 'Accent', 'Pulse'],
     maxEdge: 1.4,
     uv: (material, p, n) => {
       if (material.name === 'Quilt') return [p[2] / 2.7, p[0] / 2.7];

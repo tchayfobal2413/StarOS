@@ -1,0 +1,4 @@
+{
+  "ramp": { "node": "Ramp", "axis": "x", "angle": -47 },
+  "gear": { "nodes": ["Gear_F", "Gear_R", "Gear_L"], "axis": "x", "angle": 90 }
+}

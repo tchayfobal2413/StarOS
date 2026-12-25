@@ -8,6 +8,11 @@
 // folded forward = as stored, turning +X lowers them, with their "_Foot") and "Gear_RB/LB" with their "_Shin" and "_Foot"
 // (rear legs folded in their housings, unfolding about Z). The nacelles do not turn on landing.
 // Materials named "EngineGlow" light up with engine power.
+//
+// The same ship gives the other versions (buildCutlassRed, Blue, Steel). They differ from the Black by
+// their paint and by a few parts: Red (ambulance): radar dome instead of the turret, round docking hatches,
+// flat shoulders; Blue (police): bubble canopy, round hatches, light bars; Steel (dropship): two guns at
+// each side door and a tail turret.
 
 import { detailKit, bake, curve, rounded, smooth, clamp } from '../asgard/detail.js';
 import { panelTexture } from '../asgard/asgard.js';
@@ -33,7 +38,14 @@ const sheetTop = (x, z) => sheet((FRONT - z) * K, Math.abs(x) * K);
 const sheetBody = (y, z) => sheet((FRONT - z) * K, (13.5 + 5.7 - y) * K);
 const sheetOuter = (y, z) => sheet((FRONT - z) * K, (25.2 + 5.6 - y) * K);
 
-function hullSheet(THREE) {
+/** Paint of the other versions. `base`: hull, `accent`: spine, wings and nacelles, `band`: rings around them. */
+const LOOKS = {
+  red: { base: '#535b5f', accent: '#b83a18', band: '#eeeeec', grey: 0x565e62, frame: 0x4c5357, belly: 0x565e62, pale: 0xb9bcbc, stripe: true },
+  blue: { base: '#8d909d', accent: '#1a2c58', band: '#eeeeec', grey: 0x7f828e, frame: 0x26282c, belly: 0x7a7d86, pale: 0xb4b7bd },
+  steel: { base: '#4a4b4f', accent: '#54555a', band: null, grey: 0x434448, frame: 0x34363a, belly: 0x77745a, pale: 0x86888c, metal: 0.6 },
+};
+
+function hullSheet(THREE, look) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SHEET;
   const g = canvas.getContext('2d');
@@ -41,7 +53,9 @@ function hullSheet(THREE) {
   const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
   g.fillStyle = '#fff';
   g.fillRect(0, 0, SHEET, SHEET);
-  const LINE = 'rgba(12,13,15,0.8)', BLACK = '#26272a', DARK = '#68686b', LIGHT = '#fff';
+  const LINE = 'rgba(12,13,15,0.8)';
+  // The dark bands of the Black are only faint tints under the other paints.
+  const [BLACK, DARK, LIGHT] = look ? ['rgba(0,0,0,0.2)', 'rgba(0,0,0,0.12)', 'rgba(255,255,255,0.1)'] : ['#26272a', '#68686b', '#fff'];
   let place;
   const path = (p, close) => { g.beginPath(); p.forEach((q, i) => { const [x, y] = place(...q); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); if (close) g.closePath(); };
   const line = (p, w = 1.5, c = LINE, close = false) => { path(p, close); g.strokeStyle = c; g.lineWidth = w; g.stroke(); };
@@ -58,6 +72,18 @@ function hullSheet(THREE) {
 
   // From above: (z, |x|).
   place = (z, x) => [(FRONT - z) * K, x * K];
+  if (look) {
+    const { base, accent, band } = look;
+    g.fillStyle = accent; g.fillRect(0, 0, SHEET, 13.4 * K);
+    fill([[13.3, 1.5], [3.5, 5.41], [-8, 5.41], [3.7, 2.45], [6.3, 2.05], [11, 1.95]], base); // deck of the hold
+    fill([[-5.4, 5.45], [-9, 5.45], [-15, 5.45], [-15.6, 1.72], [-13.1, 1.72], [-13.1, 5.45]], base);
+    if (band) {
+      for (const [z0, z1] of [[11.05, 10.75], [8.25, 6.6], [-9.9, -11.7]]) fill([[z0, -1], [z1, -1], [z1, 2.02], [z0, 2.02]], band);
+      for (const z of [8.25, 6.6, -9.9, -11.7]) line([[z, 0], [z, 2]], 3, 'rgba(16,18,22,0.85)');
+    }
+    if (look.stripe) { fill([[3.0, 2.42], [-7.9, 5.2], [-7.9, 4.98], [3.0, 2.2]], band); fill([[-11.4, 2.2], [-12.9, 2.2], [-12.9, 5.42], [-11.9, 5.42]], band); }
+    if (look === LOOKS.blue) fill([[-5.9, 1.8], [-8.0, 5.4], [-13.4, 5.4], [-13.4, 1.8]], base);
+  }
   const t = (px, d, y) => { const [x, z] = T(px, d, y); return [z, x]; };
   const strip = (a, b, d0, d1, c, y) => fill([t(a, d0, y), t(b, d0, y), t(b, d1, y), t(a, d1, y)], c);
   tones(16, -18, 0, 6, 120); tones(14, 8, 2, 10, 60);
@@ -76,7 +102,7 @@ function hullSheet(THREE) {
   // Body deck.
   fill([t(540, 60), t(752, 172), t(742, 128), t(570, 62)], DARK);
   fill([t(742, 128), t(752, 178), t(740, 178), t(730, 134)], BLACK);
-  strip(770, 782, 60, 200, '#fff', 1); strip(757, 770, 60, 200, 'rgba(0,0,0,0.12)', 1); strip(803, 826, 60, 200, BLACK, 1);
+  strip(770, 782, 60, 200, LIGHT, 1); strip(757, 770, 60, 200, 'rgba(0,0,0,0.12)', 1); strip(803, 826, 60, 200, BLACK, 1);
   strip(828, 1022, 163, 200, BLACK, 1);
   line([t(826, 163, 1), t(1020, 163, 1), t(1034, 178, 1)]); for (const px of [870, 940, 980]) line([t(px, 100, 1), t(px, 163, 1)]); line([t(828, 130, 1), t(960, 130, 1)]);
   line([t(660, 100, 1), t(752, 60, 1)]); line([t(690, 80), t(700, 130)]);
@@ -86,6 +112,7 @@ function hullSheet(THREE) {
   rivets([t(940, 74, 2.8), t(1084, 138, 2.8), t(1096, 92, 2.8), t(1066, 72, 2.8)], 0.5);
   // Shoulder boxes with their dark roof plates.
   const roof = [[1253, 176], [1415, 176], [1415, 60], [1258, 60], [1243, 78]].map(([a, b]) => t(a, b, 3.8));
+  if (look) fill(roof, look.accent);
   fill(roof, DARK); fill([[1253, 176], [1415, 176], [1415, 152], [1250, 152]].map(([a, b]) => t(a, b, 3.8)), BLACK); line(roof, 3.5, BLACK, true);
   fill([[1415, 176], [1427, 176], [1440, 60], [1418, 60]].map(([a, b]) => t(a, b, 3.8)), 'rgba(0,0,0,0.3)');
   line([t(1250, 118, 3.8), t(1415, 118, 3.8)], 1); line([t(1340, 60, 3.8), t(1340, 176, 3.8)], 1); line([t(1170, 60, 3.8), t(1240, 188, 3.8)], 2.5);
@@ -98,7 +125,7 @@ function hullSheet(THREE) {
   // Nacelles.
   const n = (px, d) => { const [z] = t(px, 0, 4); return [z, POD + d / 37.4]; };
   const pod = (p, c) => fill(p.map((q) => n(...q)), c);
-  pod([[1329, -90], [1365, -90], [1365, 90], [1329, 90]], BLACK);
+  pod([[1329, -90], [1365, -90], [1365, 90], [1329, 90]], look?.band ?? BLACK);
   pod([[1066, -9.5], [1090, -9.5], [1090, -1], [1066, -1]], '#b02622'); pod([[1066, 9.5], [1090, 9.5], [1090, 1], [1066, 1]], '#b02622');
   for (const d of [-22, 22]) line([n(1210, d * 1.25), n(1329, d * 1.8)], 1);
   line([n(1365, 0), n(1434, 0)], 1); line([n(1310, -20), n(1310, 20), n(1329, 20)], 1); line([n(1310, -20), n(1329, -20)], 1);
@@ -110,6 +137,13 @@ function hullSheet(THREE) {
 
   // Body from the side: (z, y).
   place = (z, y) => [(FRONT - z) * K, (13.5 + 5.7 - y) * K];
+  if (look) {
+    const { base, accent, band } = look;
+    g.fillStyle = accent; g.fillRect(0, 13.4 * K, SHEET, 11.6 * K);
+    fill([[13.3, 0.72], [-15.5, 0.72], [-15.5, -5.7], [11.2, -5.7], [11.2, -1.2], [13.3, -1.2]], base);
+    if (band) for (const [z0, z1] of [[8.25, 6.6], [-9.9, -11.7]]) { fill([[z0, 0.9], [z1, 0.9], [z1, 5.7], [z0, 5.7]], band); for (const z of [z0, z1]) line([[z, 0.9], [z, 5.7]], 3, 'rgba(16,18,22,0.85)'); }
+    if (band) fill([[16.95, -2.75], [16.35, -2.75], [16.35, -2.1], [16.95, -2.1]], '#d8d21e');
+  }
   const s = (px, py) => S(px, py, 1.9);
   tones(17, -18, -4, 4.5, 130);
   fill([s(637, 380), s(715, 380), s(715, 478), s(637, 460)], DARK); 
@@ -126,19 +160,28 @@ function hullSheet(THREE) {
   // Wing panels and nacelles from the side.
   place = (z, y) => [(FRONT - z) * K, (25.2 + 5.6 - y) * K];
   const w = (px, py) => S(px, py, 10.3);
+  if (look) {
+    const { base, accent, band } = look;
+    g.fillStyle = accent; g.fillRect(0, 25 * K, SHEET, SHEET);
+    fill([w(326, 480), w(760, 480), w(760, 830), w(326, 830)], base); fill([w(243, 577), w(326, 577), w(326, 600), w(243, 600)], base);
+    if (band) fill([w(640, 500), w(760, 500), w(760, 640), w(572, 690), w(572, 596), w(640, 594)], band);
+  }
   tones(17, 4, -6, 1, 60); tones(-3, -14, -1, 5, 50);
   fill([w(326, 505), w(640, 505), w(640, 632), w(340, 800), w(326, 800)], DARK);
-  fill([w(240, 577), w(326, 577), w(326, 505), w(240, 505)], '#8c8c8e'); fill([w(243, 575), w(325, 575), w(325, 600), w(243, 600)], '#a5a6a8');
-  fill([w(555, 640), w(640, 632), w(640, 590), w(560, 592)], '#8f9092');
+  if (!look) { fill([w(240, 577), w(326, 577), w(326, 505), w(240, 505)], '#8c8c8e'); fill([w(243, 575), w(325, 575), w(325, 600), w(243, 600)], '#a5a6a8');
+  fill([w(555, 640), w(640, 632), w(640, 590), w(560, 592)], '#8f9092'); }
   const wl = (...p) => line(p.map((q) => w(...q)), 2);
   wl([326, 508], [326, 800]); wl([326, 594], [640, 594]); wl([555, 512], [555, 640], [568, 672]); wl([243, 750], [326, 750]); wl([243, 712], [326, 712]); wl([326, 700], [432, 700], [432, 745]); wl([364, 700], [364, 780]); wl([432, 512], [432, 545]); wl([555, 545], [420, 545], [352, 528], [352, 512]); wl([562, 545], [562, 535], [630, 515]); wl([640, 512], [640, 632]); wl([640, 550], [695, 550]); wl([432, 676], [480, 676], [494, 632]); wl([300, 512], [300, 575]);
   for (const x of [330, 551, 562]) rivets([w(x, 515), w(x, 590)], 0.2); rivets([w(330, 600), w(330, 790)], 0.3); rivets([w(246, 603), w(322, 603)], 0.25); rivets([w(436, 516), w(550, 516)], 0.25);
   rect(...w(282, 742), 0.75, 0.22, '#a5a6a8', LINE); dot(w(690, 590), 5, '#222'); dot(w(690, 590), 3, '#aaa'); wl([366, 773], [366, 757], [379, 766], [366, 773]);
   rect(...w(257, 791), 0.36, 0.14, '#234', LINE); for (const dx of [-0.1, 0, 0.1]) { const [z, y] = w(257, 791); dot([z + dx, y], 2, '#3dff9a'); }
   const e = (px, py) => S(px, py, 13);
-  { const za = T(1329, 0, 4)[1], zb = T(1365, 0, 4)[1]; fill([[za, 1.6], [zb, 1.6], [zb, 5.5], [za, 5.5]], BLACK); }
+  { const za = T(1329, 0, 4)[1], zb = T(1365, 0, 4)[1]; fill([[za, 1.6], [zb, 1.6], [zb, 5.5], [za, 5.5]], look?.band ?? BLACK); }
   line([e(1395, 330), e(1395, 390)]); line([e(1240, 440), e(1330, 400), e(1500, 335)], 1); line([e(1255, 408), e(1262, 425)]); rivets([e(1552, 338), e(1630, 330)], 0.3); rivets([e(1495, 318), e(1495, 345)], 0.2);
   line([e(1340, 495), e(1340, 560)]); line([e(1445, 495), e(1445, 552)]); rivets([e(1210, 520), e(1535, 500)], 0.6);
+  if (look) { g.fillStyle = look.base; g.fillRect(0, SHEET - 24, 24, 24); } // this corner is the plain paint of undersides
+  // Worn bare metal.
+  if (look?.metal) for (let i = 0; i < 900; i++) { const x = rnd() * SHEET, y = rnd() * 1960, n = 20 + rnd() * 90; g.fillStyle = `rgba(${rnd() < 0.55 ? '10,10,12' : '190,192,196'},${0.03 + rnd() * 0.07})`; g.fillRect(x, y, n, n * (0.15 + rnd() * 0.6)); }
   // Fine grain and scratches.
   for (let i = 0; i < 500; i++) { const x = rnd() * SHEET, y = rnd() * 1950; g.strokeStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},${0.03 + rnd() * 0.08})`; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 34, y + (rnd() - 0.5) * 16); g.stroke(); }
 
@@ -150,10 +193,28 @@ function hullSheet(THREE) {
 
 // MARK: - The ship
 
-export function buildCutlassBlack(THREE) {
+export const buildCutlassBlack = (THREE) => build(THREE);
+export const buildCutlassRed = (THREE) => build(THREE, 'red');
+export const buildCutlassBlue = (THREE) => build(THREE, 'blue');
+export const buildCutlassSteel = (THREE) => build(THREE, 'steel');
+
+/** White word on nothing, for the flanks and the spine of the Red. */
+function wordSheet(THREE, word) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024; canvas.height = 224;
+  const g = canvas.getContext('2d');
+  g.font = '700 236px "DejaVu Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#f2f2f0';
+  g.fillText(word, 512, 122, 1000);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function build(THREE, version) {
+  const look = LOOKS[version], red = version === 'red', blue = version === 'blue', steel = version === 'steel';
   const panels = panelTexture(THREE);
   panels.repeat.set(1, 1);
-  const marks = hullSheet(THREE);
+  const marks = hullSheet(THREE, look);
   const mat = (name, color, extra = {}) => new THREE.MeshStandardMaterial({ name, color, metalness: 0.3, roughness: 0.55, ...extra });
   const M = {
     hull: mat('Hull', 0x50555a, { map: marks, metalness: 0.25, roughness: 0.5 }),
@@ -179,8 +240,17 @@ export function buildCutlassBlack(THREE) {
     navRed: mat('NavRed', 0xd01818, { emissive: 0xff1010, emissiveIntensity: 0.9 }),
     navGreen: mat('NavGreen', 0x30ff60, { emissive: 0x20ff50, emissiveIntensity: 2 }),
   };
+  if (look) {
+    M.hull.color.set(0xffffff); M.pod.color.set(0xffffff);
+    for (const k of ['grey', 'frame', 'belly', 'pale']) M[k].color.set(look[k]);
+    if (look.metal) for (const k of ['hull', 'pod', 'grey', 'frame', 'belly']) { M[k].metalness = look.metal; M[k].roughness = 0.42; }
+    M.accent = mat('Accent', look.accent, { map: panels, metalness: look.metal ?? 0.2, roughness: 0.48 });
+    M.white = mat('White', 0xe4e4e0, { metalness: 0.05, roughness: 0.45 });
+    if (red) M.word = mat('Word', 0xffffff, { map: wordSheet(THREE, 'RESCUE'), transparent: true, alphaTest: 0.4, metalness: 0, roughness: 0.5 });
+    if (blue) M.police = mat('PoliceBlue', 0x2050ff, { emissive: 0x1a48ff, emissiveIntensity: 1.6 });
+  }
   const root = new THREE.Group();
-  root.name = 'DrakeCutlassBlack';
+  root.name = `DrakeCutlass${version ? version[0].toUpperCase() + version.slice(1) : 'Black'}`;
   const { soup, shell, skin, loft, box, slab, prism, lathe, cylinder, bar, group } = detailKit(THREE, root);
   const both = (fn) => { fn(1); fn(-1); };
   const side = (s) => (s > 0 ? 'R' : 'L');
@@ -273,21 +343,36 @@ export function buildCutlassBlack(THREE) {
   between(centre(R.chin), R.chin, M.grey);
   between(R.chin, R.flank, M.hull); between(R.flank, R.sill, M.hull);
   const tz = (z, f = 18.3) => (z - REAR) / (f - REAR);
-  between(R.sill, R.mid, M.frame, 0, tz(13.7)); between(R.sill, R.mid, M.glass, tz(13.7), 1, { push: -0.03 });
-  between(R.mid, R.roof, M.glass, 0, 1, { push: -0.03 }); between(R.roof, crown, M.glass);
+  // Bubble of the Blue: one blown pane from the nose to the bulkhead, over the sill.
+  const bubble = {
+    x: curve([[18.62, 0.5], [18.42, 0.86], [17.2, 1.38], [16, 1.64], [14, 1.84], [10.95, 1.9]]),
+    sill: curve([[18.62, -1.72], [18.42, -1.66], [17.5, -1.6], [16.8, -1.3], [16, -0.84], [15, -0.1], [14, 0.52], [12.7, 1.04], [10.95, 1.36]]),
+    top: curve([[18.62, -1.6], [18.42, -1.02], [18, -0.3], [17.4, 0.42], [16.5, 1.22], [15.4, 1.95], [14, 2.52], [12.6, 2.78], [10.95, 2.82]]),
+  };
+  const blown = (z, k = 1) => { const x = bubble.x(z) * k, y0 = bubble.sill(z), y1 = bubble.top(z); return Array.from({ length: 21 }, (_, i) => { const a = Math.PI * (i / 20), c = Math.cos(a); return [Math.sign(c) * Math.pow(Math.abs(c), 0.8) * x, y0 + (y1 - y0) * k * Math.pow(Math.sin(a), 0.72), z]; }); };
+  if (blue) {
+    skin([18.62, 18.52, 18.42, 18.2, 17.9, 17.4, 16.8, 16.1, 15.3, 14.4, 13.4, 12.4, 11.7].map((z) => blown(z)), M.glass, { crease: 60 });
+    // Its black hood at the back and the rim all round.
+    skin([11.75, 11.4, 10.95, 10.8].map((z) => blown(Math.max(z, 10.95), 1.02).map(([x, y]) => [x, y, z])), M.black, { crease: 40 });
+    both((s) => rod([18.6, 18.42, 18, 17.4, 16.8, 16, 15, 14, 12.7, 11.4].map((z) => [(bubble.x(z) + 0.02) * s, bubble.sill(z), z]), 0.2, 0.22, M.black, () => new THREE.Vector3(s, 0.2, 0)));
+    rod([0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => { const a = Math.PI * (i / 8); return [Math.cos(a) * 1.88, 1.3 + Math.pow(Math.sin(a), 0.72) * 1.5, 11.72]; }), 0.24, 0.12, M.black, (p) => new THREE.Vector3(p.x, p.y - 1, 0));
+  } else {
+    between(R.sill, R.mid, M.frame, 0, tz(13.7)); between(R.sill, R.mid, M.glass, tz(13.7), 1, { push: -0.03 });
+    between(R.mid, R.roof, M.glass, 0, 1, { push: -0.03 }); between(R.roof, crown, M.glass);
+  }
   // Dark lining seen through the panes.
   for (const [a, b] of [[centre(R.chin), R.chin], [R.chin, R.flank], [R.flank, R.sill]]) between(a, b, M.black, 0, 1, { inward: true, push: -0.06 });
-  between(R.sill, R.mid, M.black, 0, tz(13.7), { inward: true, push: -0.05 });
+  if (!blue) between(R.sill, R.mid, M.black, 0, tz(13.7), { inward: true, push: -0.05 });
   // Frame of the canopy.
   const post = (a, b, w = 0.15, h = 0.12) => bar(a, b, w, h, M.frame);
   both((s) => {
-    for (const [f, w, h, rise] of [[R.roof, 0.24, 0.14, 1], [R.mid, 0.22, 0.12, 0.25], [R.sill, 0.24, 0.12, 0.1]]) {
+    if (!blue) for (const [f, w, h, rise] of [[R.roof, 0.24, 0.14, 1], [R.mid, 0.22, 0.12, 0.25], [R.sill, 0.24, 0.12, 0.1]]) {
       rod(Array.from({ length: N + 1 }, (_, i) => flip([f(i / N)], s)[0]), w, h, M.frame, () => new THREE.Vector3(s, rise, 0));
     }
     const link = (f, g, zf, zg, w = 0.2) => { const a = f(clamp(tz(zf))), b = g(clamp(tz(zg))); post([a[0] * s, a[1], a[2]], [b[0] * s, b[1], b[2]], w, 0.14); };
-    link(R.roof, R.mid, 10.95, 11.5, 0.22); link(R.roof, R.mid, 14.0, 12.9, 0.34); link(R.roof, R.mid, 18.2, 18.2);
+    if (!blue) { link(R.roof, R.mid, 10.95, 11.5, 0.22); link(R.roof, R.mid, 14.0, 12.9, 0.34); link(R.roof, R.mid, 18.2, 18.2); }
     // Cheeks beside the nose panes, and the little side plate with its red lamps.
-    const q = [[0.6, -0.2, 18.28], R.mid(1), R.sill(1), R.flank(1), R.chin(1), [0.56, -2.8, 18.72]].map(([x, y, z]) => [x * s, y, z]);
+    const q = [...(blue ? [[0.6, -1.68, 18.52]] : [[0.6, -0.2, 18.28], R.mid(1)]), R.sill(1), R.flank(1), R.chin(1), [0.56, -2.8, 18.72]].map(([x, y, z]) => [x * s, y, z]);
     const inner = q.map(([x, y, z]) => [x * 0.985, y, z - 0.09]);
     skin([q, inner], M.frame, { crease: 10 });
     box(0.05, 0.62, 0.85, 1.14 * s, -2.28, 17.98, M.frame, { turn: [0, -0.275 * s, 0] });
@@ -296,12 +381,13 @@ export function buildCutlassBlack(THREE) {
   // Nose face, leaning back: solid bands and two panes.
   const face = (y) => 18.28 + (-0.2 - y) * 0.17;
   const band = (y0, y1, material, half = 0.62, push = 0) => skin([[[-half, y0, face(y0) + push], [half, y0, face(y0) + push], [half, y1, face(y1) + push], [-half, y1, face(y1) + push]], [[-half, y0, face(y0) - 0.08], [half, y0, face(y0) - 0.08], [half, y1, face(y1) - 0.08], [-half, y1, face(y1) - 0.08]]], material, { crease: 10 });
-  band(-0.2, -0.72, M.frame); band(-0.72, -1.6, M.glass, 0.56, -0.05); band(-1.6, -1.94, M.frame); band(-1.94, -2.48, M.glass, 0.56, -0.05); band(-2.48, -2.8, M.frame);
-  box(0.34, 0.09, 0.04, 0, -2.64, face(-2.64) + 0.02, M.lamp); box(0.3, 0.3, 0.03, 0.28, -0.46, face(-0.46) + 0.01, M.frame, { turn: [-0.17, 0, 0] });
-  for (const y of [-0.3, -0.64, -1.68, -1.88]) both((s) => box(0.2, 0.04, 0.03, 0.42 * s, y, face(y) + 0.01, M.dark));
+  if (!blue) { band(-0.2, -0.72, M.frame); band(-0.72, -1.6, M.glass, 0.56, -0.05); }
+  band(-1.6, -1.94, M.frame); band(-1.94, -2.48, M.glass, 0.56, -0.05); band(-2.48, -2.8, M.frame);
+  box(0.34, 0.09, 0.04, 0, -2.64, face(-2.64) + 0.02, M.lamp); if (!blue) box(0.3, 0.3, 0.03, 0.28, -0.46, face(-0.46) + 0.01, M.frame, { turn: [-0.17, 0, 0] });
+  for (const y of blue ? [-1.68, -1.88] : [-0.3, -0.64, -1.68, -1.88]) both((s) => box(0.2, 0.04, 0.03, 0.42 * s, y, face(y) + 0.01, M.dark));
   // Roof cross beams.
-  for (const [z, w] of [[17.6, 0.1], [14.05, 0.6], [10.95, 0.25]]) { const [x, y] = R.roof(tz(z, 18.26)), [, y2, z2] = R.roof(tz(z + 0.2, 18.26)); box(x * 2, 0.12, w, 0, y + 0.03, z, M.frame, { turn: [Math.atan2(y - y2, z2 - z) , 0, 0] }); }
-  both((s) => { for (const z of [16.9, 15.8, 14.8, 13, 12]) { const [x, y] = R.roof(tz(z, 18.26)); box(0.16, 0.05, 0.1, (x - 0.12) * s, y + 0.07, z, M.pale); } });
+  if (!blue) for (const [z, w] of [[17.6, 0.1], [14.05, 0.6], [10.95, 0.25]]) { const [x, y] = R.roof(tz(z, 18.26)), [, y2, z2] = R.roof(tz(z + 0.2, 18.26)); box(x * 2, 0.12, w, 0, y + 0.03, z, M.frame, { turn: [Math.atan2(y - y2, z2 - z) , 0, 0] }); }
+  if (!blue) both((s) => { for (const z of [16.9, 15.8, 14.8, 13, 12]) { const [x, y] = R.roof(tz(z, 18.26)); box(0.16, 0.05, 0.1, (x - 0.12) * s, y + 0.07, z, M.pale); } });
 
   // Cockpit: two seats in line, consoles, amber struts, the orange bulkhead.
   box(2.0, 0.1, 6.4, 0, -1.75, 14.4, M.dark);
@@ -325,53 +411,77 @@ export function buildCutlassBlack(THREE) {
   const spine = (sections, material = M.hull) => loft(sections.map(([z, ...a]) => ({ z, p: whole(tube(z, ...a)) })), material, { crease: 32 });
   spine([[10.85, -2.95, 1.4, 1.95, 1.5, 1.0, 2.76], [10.2, -2.95, 1.4, 1.98, 1.6, 1.05, 2.84], [8.4, -2.95, 1.4, 2.0, 1.9, 1.15, 3.02], [6.4, 0.6, 1.3, 2.0, 2.05, 1.25, 3.26], [6.3, 0.6, 1.3, 1.96, 2.05, 1.25, 3.26], [2.2, 0.8, 1.3, 1.9, 2.2, 1.3, 3.3], [1.9, 1.7, 1.3, 1.85, 2.2, 1.2, 3.12], [1.0, 1.7, 1.3, 1.8, 2.3, 1.2, 3.12]]);
   spine([[1.1, 1.7, 1.2, 1.8, 2.4, 1.05, 3.05], [0.72, 1.7, 1.3, 1.8, 2.6, 1.2, 3.74], [-2.6, 1.7, 1.3, 1.78, 2.7, 1.2, 3.8], [-3.3, 1.7, 1.3, 1.78, 2.9, 1.1, 3.98], [-6.6, 1.7, 1.3, 1.74, 3.05, 1.05, 4.34], [-10.6, 1.7, 1.3, 1.7, 3.1, 1.05, 4.38], [-13.0, 1.5, 1.35, 1.75, 3.0, 1.0, 4.25], [-14.8, 1.25, 1.2, 1.75, 2.7, 0.95, 4.1], [-16.2, 1.3, 0.9, 1.5, 2.6, 0.85, 3.95], [-16.9, 1.75, 0.6, 1.15, 2.75, 0.75, 3.82]]);
+  if (steel) {
+    // Tail turret: a ball under the hood and four barrels pointing aft.
+    lathe(Array.from({ length: 11 }, (_, i) => { const a = -Math.PI / 2 + (i / 10) * Math.PI; return [Math.cos(a) * 0.62, Math.sin(a) * 0.62]; }), 0, 2.85, -18.35, M.gun, 'y', { segments: 24 });
+    box(1.9, 0.3, 0.5, 0, 2.85, -18.6, M.dark, { bevel: 0.08 });
+    both((s) => {
+      box(0.34, 0.62, 1.1, 0.86 * s, 2.85, -18.75, M.gun, { bevel: 0.06 }); box(0.12, 0.3, 0.7, 1.08 * s, 2.85, -18.7, M.black);
+      for (const y of [2.66, 3.04]) { cylinder(0.065, 1.5, 0.86 * s, y, -20.0, M.black, 'z', { segments: 10 }); cylinder(0.1, 0.4, 0.86 * s, y, -19.5, M.steel, 'z', { segments: 10 }); cylinder(0.09, 0.22, 0.86 * s, y, -20.7, M.gun, 'z', { segments: 10 }); }
+    });
+  }
   // Hood over the tail, and its pointed tip with a lamp.
   loft([[-14.6, 1.3, 2.6, 4.16], [-16.6, 1.12, 2.75, 3.92], [-17.7, 0.86, 2.95, 3.74], [-18.55, 0.64, 3.12, 3.56]].map(([z, w, b, t]) => ({ z, p: whole([[w * 0.7, b, 0.1], [w, b + 0.3, 0.12], [w * 0.72, t, 0.15]]) })), M.hull, { crease: 30 });
   box(0.5, 0.2, 0.08, 0, 3.32, -18.58, M.lamp); box(0.46, 0.05, 0.4, 0, 3.6, -18.3, M.black); box(0.22, 0.12, 0.3, 0, 3.72, -17.9, M.lamp);
   prism(rounded([[-0.8, 1.55], [0.8, 1.55], [0.95, 2.1], [0.5, 2.65], [-0.5, 2.65], [-0.95, 2.1]], 0.2), -17.15, -16.7, M.dark, { bevel: 0.1 });
   // Collars, hatches and boxes on the spine.
   const collar = (z, w, sh, sy, th, top, material = M.dark, grow = 0.05) => loft([z + w / 2, z - w / 2].map((q) => ({ z: q, p: whole([[sh + grow, sy - 1.0, 0.05], [sh + grow, sy, 0.35], [th + grow * 0.6, top + grow, 0.35]]) })), material, { crease: 32 });
-  collar(-9.2, 0.98, 1.72, 3.07, 1.05, 4.37, M.black, 0.02);
-  collar(7.42, 1.66, 2.0, 1.98, 1.2, 3.15, M.dark, 0.05);
+  if (!look?.band) { collar(-9.2, 0.98, 1.72, 3.07, 1.05, 4.37, M.black, 0.02); collar(7.42, 1.66, 2.0, 1.98, 1.2, 3.15, M.dark, 0.05); }
+  else collar(7.42, 1.66, 2.0, 1.98, 1.2, 3.15, M.white, 0.05);
   both((s) => { thruster(1.72 * s, 2.62, 7.45, 0.17, [0, 0, -0.98 * s]); thruster(1.62 * s, 3.02, -3.6, 0.13, [0, 0, -1.0 * s]); });
   thruster(0, 3.13, 1.35, 0.17); box(1.7, 0.1, 0.9, 0, 3.12, 1.45, M.black);
-  box(0.75, 0.12, 0.42, 0, 4.02, -3.55, M.black); box(0.9, 0.1, 1.0, 0, 4.38, -8.0, M.grey, { bevel: 0.05 });
-  for (const z of [-5.1, -6.2]) both((s) => box(0.16, 0.05, 0.4, 0.8 * s, 4.2 + (z < -6 ? 0.1 : 0), z, M.black));
+  box(0.75, 0.12, 0.42, 0, 4.02, -3.55, M.black); if (!red) box(0.9, 0.1, 1.0, 0, 4.38, -8.0, M.grey, { bevel: 0.05 });
+  if (!red) for (const z of [-5.1, -6.2]) both((s) => box(0.16, 0.05, 0.4, 0.8 * s, 4.2 + (z < -6 ? 0.1 : 0), z, M.black));
   both((s) => { cylinder(0.24, 2.2, 1.6 * s, 3.05, -13.2, M.grey, 'z', { segments: 12, bevel: 0.2 }); box(0.5, 0.06, 0.9, 0.62 * s, 4.22, -13.7, M.dark); bar([1.2 * s, 3.72, -7.2], [1.2 * s, 3.72, -8.6], 0.05, 0.06, M.steel); });
+  if (red) {
+    const y = curve([[-3.3, 3.98], [-6.6, 4.34], [-10.6, 4.38]]), z = [-4.7, -5.6, -6.6, -7.6, -8.6];
+    for (let i = 0; i + 1 < z.length; i++) { const p = (x, k) => [x, y(k) + 0.05, k], q = [p(-0.5, z[i]), p(0.5, z[i]), p(0.5, z[i + 1]), p(-0.5, z[i + 1])]; soup([[q[0], q[1], q[2]], [q[0], q[2], q[3]]], M.word); }
+  }
   // Spine flank vents and hand rails ahead of the turret.
   both((s) => { for (const z of [9.7, 8.9]) box(0.05, 0.12, 0.5, 1.99 * s, 1.1, z, M.black); box(0.06, 0.34, 1.6, 1.86 * s, 2.0, 4.3, M.dark); box(0.08, 0.1, 0.42, 1.2 * s, 2.94, 9.95, M.lamp, { turn: [0, 0, -0.8 * s] }); });
 
-  // MARK: Dorsal turret.
+  // MARK: Dorsal turret, or the radar dome of the Red.
   const TZ = 4.15;
-  lathe([[2.02, 2.55], [2.06, 3.1], [1.96, 3.34], [1.7, 3.36], [0, 3.36]], 0, 0, TZ, M.frame, 'y', { segments: 40 });
-  lathe([[1.62, 3.3], [1.62, 3.46], [1.45, 3.5], [0, 3.5]], 0, 0, TZ, M.black, 'y', { segments: 32 });
-  const turret = group('DorsalTurret', 0, 0, TZ);
-  prism([[-1.15, 3.42], [1.15, 3.42], [1.3, 3.55], [1.3, 3.78], [1.1, 3.9], [-1.1, 3.9], [-1.3, 3.78], [-1.3, 3.55]], -1.75, 2.1, M.gun, { parent: turret });
-  both((s) => {
-    for (const z of [0.4, -0.9]) { box(0.1, 0.12, 1.1, 1.32 * s, 3.74, z, M.steel, { parent: turret }); box(0.08, 0.14, 0.9, 1.34 * s, 3.56, z, M.black, { parent: turret }); }
-    box(0.44, 0.24, 0.1, 0.5 * s, 3.66, 2.12, M.lamp, { parent: turret }); box(0.2, 0.2, 0.12, 1.0 * s, 3.76, 2.1, M.steel, { parent: turret });
-    // Cabin side: skirt, machinery box, gun trunnion.
-    slab([[1.95, 3.9], [2.05, 4.1], [1.0, 4.32], [0.7, 3.9]], 0.5 * s, 0.92 * s, M.gun, { parent: turret, bevel: 0.04 });
-    slab([[-0.2, 3.9], [-0.2, 5.3], [-1.55, 5.3], [-1.95, 4.72], [-1.95, 4.15], [-1.6, 3.9]], 0.42 * s, 1.18 * s, M.gun, { parent: turret, bevel: 0.08 });
-    slab([[-1.3, 4.95], [-1.65, 4.95], [-1.8, 4.7], [-1.35, 4.7]], 1.16 * s, 1.21 * s, M.lamp, { parent: turret, bevel: 0.01 });
-    box(0.05, 0.95, 0.95, 1.2 * s, 4.55, -0.75, M.black, { parent: turret }); box(0.06, 0.14, 0.4, 1.22 * s, 5.1, -0.7, M.steel, { parent: turret });
-    box(0.5, 0.36, 0.05, 0.86 * s, 4.7, -0.16, M.frame, { parent: turret }); box(0.14, 0.5, 0.06, 0.9 * s, 4.7, -0.13, M.steel, { parent: turret });
-    cylinder(0.38, 0.4, 1.36 * s, 4.5, -0.75, M.steel, 'x', { parent: turret, segments: 20 }); cylinder(0.2, 0.7, 1.6 * s, 4.5, -0.75, M.black, 'x', { parent: turret, segments: 12 });
-    gun(1.88 * s, 4.5, -0.6, 3.1, 1.15, turret); gun(1.88 * s, 4.24, -0.6, 2.4, 0.8, turret);
-    box(0.4, 0.3, 0.7, 1.88 * s, 4.45, -1.1, M.black, { parent: turret }); pipe([[1.75 * s, 4.3, -1.2], [1.5 * s, 4.0, -1.3], [1.1 * s, 3.95, -1.2]], 0.07, M.black, { parent: turret, segments: 6 });
-    // Cabin frame.
-    const P = { a: [0.5, 3.95, 2.0], b: [0.46, 5.22, 0.75], c: [0.46, 5.3, -0.2], d: [0.92, 4.28, 1.6], e: [0.92, 4.85, 0.5], f: [0.92, 4.85, -0.2] };
-    const e = (u, v, w = 0.09) => bar([P[u][0] * s, P[u][1], P[u][2]], [P[v][0] * s, P[v][1], P[v][2]], w, w, M.frame, { parent: turret });
-    e('a', 'b', 0.11); e('b', 'c'); e('a', 'd'); e('d', 'e'); e('e', 'f'); e('b', 'e'); e('c', 'f');
-    const pane = (...n) => { const q = n.map((k) => P[k].map((v, i) => (i ? v : v * s))); skin([q, q.map(([x, y, z]) => [x * 0.97, y - 0.01, z - 0.01])], M.glass, { parent: turret, crease: 5 }); };
-    pane('a', 'b', 'e', 'd'); pane('b', 'c', 'f', 'e');
-    slab([[1.6, 4.28], [0.5, 4.85], [-0.2, 4.85], [-0.2, 3.9], [1.2, 3.9]], 0.86 * s, 0.94 * s, M.gun, { parent: turret, bevel: 0.02 });
-  });
-  skin([[[-0.5, 3.95, 2.0], [0.5, 3.95, 2.0], [0.46, 5.22, 0.75], [-0.46, 5.22, 0.75]], [[-0.5, 3.94, 1.95], [0.5, 3.94, 1.95], [0.46, 5.2, 0.7], [-0.46, 5.2, 0.7]]], M.glass, { parent: turret, crease: 5 });
-  skin([[[-0.46, 5.22, 0.75], [0.46, 5.22, 0.75], [0.46, 5.3, -0.2], [-0.46, 5.3, -0.2]], [[-0.46, 5.19, 0.75], [0.46, 5.19, 0.75], [0.46, 5.27, -0.2], [-0.46, 5.27, -0.2]]], M.glass, { parent: turret, crease: 5 });
-  for (const [y, z] of [[5.22, 0.75], [5.3, -0.2], [4.34, 1.62]]) box(0.96, 0.09, 0.09, 0, y, z, M.frame, { parent: turret });
-  box(1.0, 1.35, 1.4, 0, 4.58, -0.95, M.dark, { parent: turret }); box(0.7, 0.16, 0.9, 0, 5.33, -0.85, M.gun, { parent: turret }); box(0.4, 0.06, 0.4, 0, 5.43, -0.8, M.black, { parent: turret });
-  box(0.5, 0.8, 0.16, 0, 4.4, 0.0, M.orange, { parent: turret }); box(0.5, 0.14, 0.5, 0, 4.0, 0.3, M.black, { parent: turret }); box(0.5, 0.2, 0.05, 0, 4.35, 1.2, M.screen, { parent: turret });
+  if (red) {
+    lathe([[1.5, 2.6], [1.5, 3.2], [1.15, 3.35], [1.1, 3.72], [0, 3.72]], 0, 0, TZ, M.black, 'y', { segments: 36 });
+    lathe([[0.9, 3.6], [1.78, 3.66], [1.92, 3.78], [1.92, 3.92], [1.78, 4.02], [1.42, 4.08]], 0, 0, TZ, M.accent, 'y', { segments: 48 });
+    lathe([[1.44, 4.06], [1.4, 4.1], [1.0, 4.14], [0.96, 4.1]], 0, 0, TZ, M.grey, 'y', { segments: 48 });
+    lathe([[0.98, 4.1], [0.94, 4.17], [0.5, 4.22], [0.48, 4.18]], 0, 0, TZ, M.accent, 'y', { segments: 40 });
+    lathe([[0.5, 4.18], [0.46, 4.26], [0.2, 4.28], [0.16, 4.34], [0, 4.35]], 0, 0, TZ, M.gun, 'y', { segments: 28 });
+    lathe([[1.915, 3.8], [1.94, 3.82], [1.94, 3.88], [1.915, 3.9]], 0, 0, TZ, M.navRed, 'y', { segments: 48 });
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; box(0.05, 0.03, 0.24, Math.sin(a) * 1.2, 4.12, TZ + Math.cos(a) * 1.2, M.black, { turn: [0, a, 0] }); }
+    cylinder(0.05, 0.9, -0.7, 4.55, TZ - 0.5, M.steel, 'y', { segments: 8 }); lathe([[0.14, 0], [0.14, 0.08], [0.05, 0.16], [0, 0.16]], -0.7, 4.98, TZ - 0.5, M.pale, 'y', { segments: 14 });
+  } else {
+    lathe([[2.02, 2.55], [2.06, 3.1], [1.96, 3.34], [1.7, 3.36], [0, 3.36]], 0, 0, TZ, M.frame, 'y', { segments: 40 });
+    lathe([[1.62, 3.3], [1.62, 3.46], [1.45, 3.5], [0, 3.5]], 0, 0, TZ, M.black, 'y', { segments: 32 });
+    const turret = group('DorsalTurret', 0, 0, TZ);
+    prism([[-1.15, 3.42], [1.15, 3.42], [1.3, 3.55], [1.3, 3.78], [1.1, 3.9], [-1.1, 3.9], [-1.3, 3.78], [-1.3, 3.55]], -1.75, 2.1, M.gun, { parent: turret });
+    both((s) => {
+      for (const z of [0.4, -0.9]) { box(0.1, 0.12, 1.1, 1.32 * s, 3.74, z, M.steel, { parent: turret }); box(0.08, 0.14, 0.9, 1.34 * s, 3.56, z, M.black, { parent: turret }); }
+      box(0.44, 0.24, 0.1, 0.5 * s, 3.66, 2.12, M.lamp, { parent: turret }); box(0.2, 0.2, 0.12, 1.0 * s, 3.76, 2.1, M.steel, { parent: turret });
+      // Cabin side: skirt, machinery box, gun trunnion.
+      slab([[1.95, 3.9], [2.05, 4.1], [1.0, 4.32], [0.7, 3.9]], 0.5 * s, 0.92 * s, M.gun, { parent: turret, bevel: 0.04 });
+      slab([[-0.2, 3.9], [-0.2, 5.3], [-1.55, 5.3], [-1.95, 4.72], [-1.95, 4.15], [-1.6, 3.9]], 0.42 * s, 1.18 * s, M.gun, { parent: turret, bevel: 0.08 });
+      slab([[-1.3, 4.95], [-1.65, 4.95], [-1.8, 4.7], [-1.35, 4.7]], 1.16 * s, 1.21 * s, M.lamp, { parent: turret, bevel: 0.01 });
+      box(0.05, 0.95, 0.95, 1.2 * s, 4.55, -0.75, M.black, { parent: turret }); box(0.06, 0.14, 0.4, 1.22 * s, 5.1, -0.7, M.steel, { parent: turret });
+      box(0.5, 0.36, 0.05, 0.86 * s, 4.7, -0.16, M.frame, { parent: turret }); box(0.14, 0.5, 0.06, 0.9 * s, 4.7, -0.13, M.steel, { parent: turret });
+      cylinder(0.38, 0.4, 1.36 * s, 4.5, -0.75, M.steel, 'x', { parent: turret, segments: 20 }); cylinder(0.2, 0.7, 1.6 * s, 4.5, -0.75, M.black, 'x', { parent: turret, segments: 12 });
+      gun(1.88 * s, 4.5, -0.6, 3.1, 1.15, turret); gun(1.88 * s, 4.24, -0.6, 2.4, 0.8, turret);
+      box(0.4, 0.3, 0.7, 1.88 * s, 4.45, -1.1, M.black, { parent: turret }); pipe([[1.75 * s, 4.3, -1.2], [1.5 * s, 4.0, -1.3], [1.1 * s, 3.95, -1.2]], 0.07, M.black, { parent: turret, segments: 6 });
+      // Cabin frame.
+      const P = { a: [0.5, 3.95, 2.0], b: [0.46, 5.22, 0.75], c: [0.46, 5.3, -0.2], d: [0.92, 4.28, 1.6], e: [0.92, 4.85, 0.5], f: [0.92, 4.85, -0.2] };
+      const e = (u, v, w = 0.09) => bar([P[u][0] * s, P[u][1], P[u][2]], [P[v][0] * s, P[v][1], P[v][2]], w, w, M.frame, { parent: turret });
+      e('a', 'b', 0.11); e('b', 'c'); e('a', 'd'); e('d', 'e'); e('e', 'f'); e('b', 'e'); e('c', 'f');
+      const pane = (...n) => { const q = n.map((k) => P[k].map((v, i) => (i ? v : v * s))); skin([q, q.map(([x, y, z]) => [x * 0.97, y - 0.01, z - 0.01])], M.glass, { parent: turret, crease: 5 }); };
+      pane('a', 'b', 'e', 'd'); pane('b', 'c', 'f', 'e');
+      slab([[1.6, 4.28], [0.5, 4.85], [-0.2, 4.85], [-0.2, 3.9], [1.2, 3.9]], 0.86 * s, 0.94 * s, M.gun, { parent: turret, bevel: 0.02 });
+    });
+    skin([[[-0.5, 3.95, 2.0], [0.5, 3.95, 2.0], [0.46, 5.22, 0.75], [-0.46, 5.22, 0.75]], [[-0.5, 3.94, 1.95], [0.5, 3.94, 1.95], [0.46, 5.2, 0.7], [-0.46, 5.2, 0.7]]], M.glass, { parent: turret, crease: 5 });
+    skin([[[-0.46, 5.22, 0.75], [0.46, 5.22, 0.75], [0.46, 5.3, -0.2], [-0.46, 5.3, -0.2]], [[-0.46, 5.19, 0.75], [0.46, 5.19, 0.75], [0.46, 5.27, -0.2], [-0.46, 5.27, -0.2]]], M.glass, { parent: turret, crease: 5 });
+    for (const [y, z] of [[5.22, 0.75], [5.3, -0.2], [4.34, 1.62]]) box(0.96, 0.09, 0.09, 0, y, z, M.frame, { parent: turret });
+    box(1.0, 1.35, 1.4, 0, 4.58, -0.95, M.dark, { parent: turret }); box(0.7, 0.16, 0.9, 0, 5.33, -0.85, M.gun, { parent: turret }); box(0.4, 0.06, 0.4, 0, 5.43, -0.8, M.black, { parent: turret });
+    box(0.5, 0.8, 0.16, 0, 4.4, 0.0, M.orange, { parent: turret }); box(0.5, 0.14, 0.5, 0, 4.0, 0.3, M.black, { parent: turret }); box(0.5, 0.2, 0.05, 0, 4.35, 1.2, M.screen, { parent: turret });
+  }
 
   // MARK: Body: the wide hold, its deck sloping from the spine to the flanks.
   const reach = curve([[13.3, 1.5], [3.5, 5.35], [-4.0, 5.35], [-6.4, 4.95], [-11.0, 4.9]]);
@@ -420,6 +530,24 @@ export function buildCutlassBlack(THREE) {
   both((s) => {
     const X = 5.35;
     const plate = (a, b, c, d, t, material, o = {}) => slab([S(a, c, X), S(b, c, X), S(b, d, X), S(a, d, X)], (X - 0.02) * s, (X + t) * s, material, { bevel: 0.03, ...o });
+    if (red || blue) {
+      // Round docking hatch: collar, pale door with its spokes, clamps, broken white ring painted around.
+      const [hz, hy] = S(955, 606, X), dock = group('', X * s, hy, hz); dock.rotation.y = (Math.PI / 2) * s; // its Z looks outward
+      const D = { parent: dock };
+      lathe([[1.92, -0.3], [1.92, 0.1], [1.84, 0.16], [1.84, 0.34], [1.72, 0.46], [1.56, 0.46], [1.5, 0.3], [0, 0.3]], 0, 0, 0, M.gun, 'z', { ...D, segments: 48 });
+      lathe([[1.48, 0.28], [1.44, 0.36], [0.4, 0.44], [0.36, 0.4], [0, 0.4]], 0, 0, 0, M.pale, 'z', { ...D, segments: 40 });
+      for (let i = 0; i < 3; i++) { const a = -Math.PI / 2 + (i - 1) * 2.1; bar([Math.cos(a) * 0.2, Math.sin(a) * 0.2, 0.43], [Math.cos(a) * 1.44, Math.sin(a) * 1.44, 0.36], 0.09, 0.06, M.black, D); }
+      for (const a of [0.45, 0.95, 2.2, 2.7]) bar([Math.cos(a) * 0.6, Math.sin(a) * 0.6, 0.43], [Math.cos(a) * 1.1, Math.sin(a) * 1.1, 0.4], 0.07, 0.05, M.dark, D);
+      lathe([[0.3, 0.4], [0.28, 0.5], [0.12, 0.54], [0, 0.54]], 0, 0, 0, M.steel, 'z', { ...D, segments: 20 }); box(0.4, 0.24, 0.05, 0.3, 0.85, 0.41, M.dark, D); box(0.5, 0.06, 0.1, 0, -1.05, 0.42, M.black, D);
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + Math.PI / 6; box(0.34, 0.2, 0.3, Math.cos(a) * 1.8, Math.sin(a) * 1.8, 0.26, M.dark, { ...D, turn: [0, 0, a + Math.PI / 2], bevel: 0.03 }); box(0.14, 0.05, 0.04, Math.cos(a) * 1.8, Math.sin(a) * 1.8, 0.42, M.screen, { ...D, turn: [0, 0, a + Math.PI / 2] }); }
+      for (let i = 0; i < 9; i++) {
+        const a = 0.15 + i * 0.36, e = a + 0.2, at = (r, k) => [Math.cos(k) * r, Math.min(hy * -1 + 0.08, Math.sin(k) * r), 0.03];
+        const q = [at(1.98, a), at(2.3, a), at(2.3, e), at(1.98, e)]; if (Math.sin(a) * 2.3 > 1.6 - 0.02) continue;
+        soup([[q[0], q[1], q[2]], [q[0], q[2], q[3]]], M.white, { parent: dock });
+      }
+      plate(1040, 1086, 560, 660, 0.05, M.grey); plate(1096, 1118, 545, 650, 0.08, M.dark);
+      plate(848, 1096, 672, 678, 0.17, M.black, { bevel: 0.01 });
+    } else {
     plate(852, 969, 532, 668, 0.16, M.grey); plate(974, 1092, 532, 668, 0.16, M.grey);
     plate(945, 1000, 514, 526, 0.2, M.dark); plate(968, 975, 534, 668, 0.05, M.black);
     for (let i = 0; i < 6; i++) plate(968.6, 974.4, 540 + i * 21, 549 + i * 21, 0.22, i % 2 ? M.steel : M.black, { bevel: 0.01 });
@@ -432,6 +560,19 @@ export function buildCutlassBlack(THREE) {
     plate(954, 990, 578, 614, 0.26, M.pale); for (const y of [583, 592, 601]) plate(957, 965, y, y + 6, 0.29, M.black, { bevel: 0.01 }); plate(976, 987, 584, 588, 0.29, M.red, { bevel: 0.01 });
     plate(987, 999, 528, 574, 0.2, M.dark); plate(1098, 1130, 532, 664, 0.1, M.grey); plate(1101, 1106, 545, 650, 0.13, M.black, { bevel: 0.01 });
     plate(855, 1090, 669, 671.5, 0.2, M.amber, { bevel: 0.01 }); plate(848, 1096, 672, 678, 0.17, M.black, { bevel: 0.01 });
+    }
+    if (steel) for (const px of [862, 1082]) {
+      // Door gun on its swinging arm, lowered at rest.
+      const [z, y] = S(px, 606, X), g = group('', (X + 0.2) * s, y, z);
+      cylinder(0.07, 2.5, 0.12 * s, 0, 0, M.steel, 'y', { parent: g, segments: 8 }); for (const d of [-1.1, 1.1]) box(0.3, 0.12, 0.24, 0.05 * s, d, 0, M.gun, { parent: g });
+      bar([0.12 * s, 0.1, 0], [0.62 * s, 0.16, 0], 0.12, 0.12, M.gun, { parent: g }); cylinder(0.16, 0.26, 0.66 * s, 0.16, 0, M.black, 'y', { parent: g, segments: 14 });
+      const aim = group('', 0.72 * s, 0.34, 0, g); aim.rotation.set(0.62, (Math.PI / 2) * s, 0, 'YXZ'); gun(0, 0, 0, 1.9, 0.85, aim); box(0.3, 0.34, 0.5, -0.26, -0.02, -0.1, M.dark, { parent: aim, bevel: 0.04 }); box(0.5, 0.4, 0.05, 0, 0.12, 0.34, M.gun, { parent: aim });
+      box(0.3, 0.05, 0.05, 0, 0.02, -0.5, M.black, { parent: aim });
+    }
+    if (red) {
+      const y0 = -2.05, h = 1.2, z0 = -1.35, z1 = -6.2; // the word runs along the skin, which narrows aft of z = −4
+      const n = 6; for (let i = 0; i < n; i++) { const a = z0 + ((z1 - z0) * i) / n, b = z0 + ((z1 - z0) * (i + 1)) / n, p = (z, y) => [(reach(z) + 0.19) * s, y, z], q = [p(a, y0), p(b, y0), p(b, y0 + h), p(a, y0 + h)]; const tri = [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]; soup(s > 0 ? tri : tri.map(([k, l, m]) => [k, m, l]), M.word); }
+    }
     // Rear gun pod on the forward deck.
     const [gx, gz] = [3.35, 7.9]; const y = deck(gx, gz);
     box(1.1, 0.06, 1.9, gx * s, y + 0.03, gz - 0.2, M.dark, { turn: [0, 0.38 * s, -0.34 * s] });
@@ -459,7 +600,11 @@ export function buildCutlassBlack(THREE) {
     for (let i = 0; i < 9; i++) { const z = 2 - i * 1.15; box(0.05, 0.08, 0.5, (edgeX(z) + 0.09) * s, edgeY(z) - 0.14, z, M.black, { turn: [0, -0.25 * s, 0] }); }
     bar([(edgeX(3) - 0.5) * s, 1.5, 2.8], [(edgeX(-7) - 0.7) * s, 2.15, -7], 0.5, 0.5, M.dark);
     for (let i = 0; i < 6; i++) { const z = 1.2 - i * 1.3; box(0.05, 0.05, 0.42, (edgeX(z) - 0.2) * s, edgeY(z) - 0.5, z, M.lamp, { turn: [0, -0.25 * s, 0] }); }
-    // Shoulder box: lid, floor, back and posts around the open slanted mouth.
+    // Shoulder box: lid, floor, back and posts around the open slanted mouth. The Red has only a low fin there.
+    if (red) {
+      slab([[-9.2, 2.7], [-9.9, 3.5], [-13.0, 3.6], [-13.3, 2.7]], 3.3 * s, 3.46 * s, M.accent, { bevel: 0.04 }); slab([[-9.6, 2.74], [-10.2, 3.25], [-12.8, 3.3], [-12.9, 2.74]], 3.5 * s, 3.62 * s, M.dark, { bevel: 0.03 });
+      box(1.3, 0.1, 2.6, 4.4 * s, wedge(4.4, -11) - 0.0, -11.2, M.dark, { bevel: 0.04 }); for (let i = 0; i < 7; i++) box(1.1, 0.05, 0.12, 4.4 * s, wedge(4.4, -11) + 0.06, -10.2 - i * 0.33, M.black);
+    } else {
     const mouth = [[1.55, -5.75], [5.32, -7.95]];
     const q = flip([[...mouth[0], 0.05], [...mouth[1], 0.05], [5.36, -12.7, 0.25], [4.9, -13.2, 0.2], [1.5, -13.7, 0.05]], s);
     const lidY = (x, z) => 3.98 - Math.abs(x) * 0.1 - smooth(-11.5, -13.8, z) * 0.35 - smooth(-8.4, -5.6, z) * 0.12;
@@ -478,6 +623,8 @@ export function buildCutlassBlack(THREE) {
     const r = [[1253, 178], [1417, 178], [1417, 58], [1258, 58], [1241, 78]].map(([a, d]) => T(a, d, 3.8));
     r.forEach((a, i) => { const b = r[(i + 1) % r.length]; bar([a[0] * s, lidY(a[0], a[1]) + 0.02, a[1]], [b[0] * s, lidY(b[0], b[1]) + 0.02, b[1]], 0.1, 0.07, M.dark); });
     box(0.05, 0.22, 4.4, 5.38 * s, 3.2, -10.3, M.dark);
+    }
+    if (blue) for (let i = 0; i < 3; i++) { const z = -3.6 - i * 1.15; box(0.09, 0.14, 1.0, (edgeX(z) + 0.1) * s, edgeY(z) + 0.02, z, s > 0 ? M.police : M.navRed, { turn: [0, -0.25 * s, 0] }); }
 
     // Pylon plate: upright, eight sided, with bright rims.
     const oct = [[-3.7, 0.7], [-4.6, 1.9], [-6.2, 3.35], [-13.0, 3.35], [-14.1, 2.6], [-14.1, 1.1], [-12.9, 0.0], [-4.4, 0.0]];
@@ -504,7 +651,7 @@ export function buildCutlassBlack(THREE) {
     for (let i = 0; i < 20; i++) { const a = (i / 20) * Math.PI * 2; box(0.24, 0.1, 0.16, 8.74 * s, 1.95 + Math.sin(a) * 1.38, -9.0 + Math.cos(a) * 1.38, M.black, { turn: [-a, 0, 0] }); }
     // Rear "caution" boxes with rails.
     const cx = 4.2 * s;
-    box(2.3, 2.3, 2.7, cx, 1.35, -13.9, M.grey, { bevel: 0.12 }); box(2.42, 0.14, 2.2, cx, 2.55, -14.2, M.dark); box(1.5, 0.08, 1.4, cx, 2.64, -14.6, M.black);
+    box(2.3, 2.3, 2.7, cx, 1.35, -13.9, blue ? M.accent : M.grey, { bevel: 0.12 }); box(2.42, 0.14, 2.2, cx, 2.55, -14.2, red ? M.white : blue ? M.accent : M.dark); box(1.5, 0.08, 1.4, cx, 2.64, -14.6, M.black);
     box(1.62, 1.6, 0.4, cx, 0.85, -15.2, M.dark, { bevel: 0.1 }); box(1.05, 0.62, 0.05, cx, 0.95, -15.42, M.grey, { bevel: 0.04 }); box(0.5, 0.1, 0.02, cx, 0.95, -15.45, M.amber); box(0.8, 0.05, 0.05, cx, 1.36, -15.44, M.black);
     for (const d of [-1.05, 1.05]) { box(0.1, 0.72, 0.1, cx + d, 0.7, -15.4, M.steel); box(0.16, 0.14, 3.0, cx + d * 1.12, 1.95, -14.0, M.steel); }
     box(2.4, 0.24, 0.16, cx, 2.2, -15.28, M.frame, { bevel: 0.04 }); for (const d of [-1.03, 1.03]) box(0.26, 1.5, 0.16, cx + d, 1.4, -15.27, M.frame, { bevel: 0.04 });
@@ -541,7 +688,7 @@ export function buildCutlassBlack(THREE) {
     const under = (px, d) => { const [x, z] = [d / 36.8 / 0.99, (957.5 - px) / 36.8]; return [x * s, z]; };
     const lay = (x) => Math.abs(x);
     const low = (x, z) => { const X = lay(x), a = lead(X) - 2.6, b = trail(X); const y0 = botY(X), y1 = topY(X) - 0.62; return z > a ? y0 : y0 + (y1 - y0) * clamp((a - z) / (a - b)); };
-    shell([[505, 300], [600, 300], [640, 120], [610, 105], [478, 105]].map((p) => under(...p)), (x, z) => low(x, z) + 0.1, (x, z) => low(x, z) - 0.09, M.grey, { cell: 1.3, round: 0 });
+    shell([[505, 300], [600, 300], [640, 120], [610, 105], [478, 105]].map((p) => under(...p)), (x, z) => low(x, z) + 0.1, (x, z) => low(x, z) - 0.09, look ? M.accent : M.grey, { cell: 1.3, round: 0 });
     const [gx, gz] = under(522, 178), gy = low(gx, gz);
     cylinder(0.44, 0.12, gx, gy - 0.05, gz, M.steel, 'y', { segments: 24 }); cylinder(0.3, 0.3, gx, gy - 0.16, gz, M.black, 'y', { segments: 14 }); box(0.3, 0.4, 0.5, gx, gy - 0.4, gz, M.gun); gun(gx, gy - 0.55, gz + 0.2, 2.6, 1);
     { const [x, z] = under(552, 242); thruster(x, low(x, z) - 0.05, z, 0.16, [Math.PI, 0, 0]); const [x2, z2] = under(566, 185); box(0.62, 0.06, 0.66, x2, low(x2, z2) - 0.04, z2, M.black, { turn: [0.1, 0.12 * s, 0] }); }
@@ -583,7 +730,7 @@ export function buildCutlassBlack(THREE) {
     // Arm: two hinged links ending in a wheel, with struts, all inboard of the panel.
     const a = (px, py) => S(px, py, 9.3), at = (px, py, x) => { const [z, y] = a(px, py); return [x * s, y, z]; };
     slab([a(212, 704), a(243, 692), a(300, 690), a(300, 740), a(243, 744), a(200, 738), a(150, 768), a(128, 760), a(140, 742)], 9.32 * s, 9.62 * s, M.dark, { bevel: 0.05, radius: 0.12 });
-    slab([a(178, 716), a(205, 702), a(212, 716), a(148, 764), a(126, 768)], 9.18 * s, 9.72 * s, M.hull, { bevel: 0.06 });
+    slab([a(178, 716), a(205, 702), a(212, 716), a(148, 764), a(126, 768)], 9.18 * s, 9.72 * s, look ? M.accent : M.hull, { bevel: 0.06 });
     slab([a(192, 772), a(243, 756), a(300, 760), a(300, 778), a(243, 778), a(192, 794)], 9.36 * s, 9.6 * s, M.gun, { bevel: 0.05 });
     bar(at(137, 790, 9.46), at(192, 787, 9.46), 0.16, 0.16, M.pale); bar(at(150, 760, 9.46), at(236, 716, 9.46), 0.2, 0.14, M.gun);
     const wheel = (px, py, r, x, w, m1 = M.black) => {
@@ -651,7 +798,7 @@ export function buildCutlassBlack(THREE) {
       for (const [a, b, c, d] of [[1185, 522, 1302, 398], [1200, 528, 1330, 396]]) { const [z0, y0] = S(a, b, 12.8), [z1, y1] = S(c, d, 12.8); bar([X + 1.76 * e, y0, z0], [X + 1.76 * e, y1, z1], 0.1, 0.2, M.frame); }
       slab([S(1280, 470, 12), S(1330, 418, 12), S(1385, 410, 12), S(1385, 424, 12), S(1340, 430, 12), S(1310, 464, 12), S(1380, 464, 12), S(1380, 478, 12), S(1280, 482, 12)], X + 1.7 * e, X + 1.84 * e, M.frame, { bevel: 0.03 });
       slab([S(1183, 553, 13), S(1205, 520, 13), S(1234, 494, 13), S(1540, 492, 13), S(1541, 543, 13), S(1335, 582, 13), S(1200, 562, 13)], X + 1.45 * e, X + 2.12 * e, M.pod, { bevel: 0.14 });
-      slab([S(1190, 556, 13), S(1216, 540, 13), S(1300, 556, 13), S(1541, 532, 13), S(1541, 546, 13), S(1335, 586, 13), S(1200, 566, 13)], X + 1.5 * e, X + 2.16 * e, M.grey, { bevel: 0.1 });
+      slab([S(1190, 556, 13), S(1216, 540, 13), S(1300, 556, 13), S(1541, 532, 13), S(1541, 546, 13), S(1335, 586, 13), S(1200, 566, 13)], X + 1.5 * e, X + 2.16 * e, look?.band ? M.accent : M.grey, { bevel: 0.1 });
       box(0.05, 0.14, 0.62, X + 2.16 * e, -0.2, S(1400, 0, 13)[0], M.black); for (const d of [-0.1, 0, 0.1]) box(0.04, 0.05, 0.06, X + 2.19 * e, -0.2, S(1401, 0, 13)[0] + d, M.navRed);
       // Machinery: boxes, tanks, bent pipes.
       const m = (px, py, d) => { const [z, y] = S(px, py, 12.8); return [X + d * e, y, z]; };
@@ -836,9 +983,13 @@ export function buildCutlassBlack(THREE) {
     moving: ['Ramp', ...['RF', 'LF', 'RF_Foot', 'LF_Foot', 'RB', 'LB', 'RB_Shin', 'LB_Shin', 'RB_Foot', 'LB_Foot'].map((k) => `Gear_${k}`)],
     share: { Gear_LF: 'Gear_RF', Gear_LF_Foot: 'Gear_RF_Foot', Gear_LB: 'Gear_RB', Gear_LB_Shin: 'Gear_RB_Shin', Gear_LB_Foot: 'Gear_RB_Foot' },
     keep: (x, y, z) => Math.abs(x) < 4.5 && z < 4.8 && z > -11.4 && y < 1.45 && y > -3.3, // the hold
-    noShadow: ['Glass', 'Lamp', 'Screen', 'NavRed', 'NavGreen', 'RampSkin'],
+    noShadow: ['Glass', 'Lamp', 'Screen', 'NavRed', 'NavGreen', 'RampSkin', 'Word', 'PoliceBlue'],
     maxEdge: 2.2,
     uv: (material, p, n) => {
+      if (material.name === 'Word') {
+        if (Math.abs(p[0]) > 3) { const u = (-1.35 - p[2]) / 4.85; return [p[0] > 0 ? u : 1 - u, (p[1] + 2.05) / 1.2]; }
+        return [(-4.7 - p[2]) / 3.9, 0.5 - p[0] / 1.0];
+      }
       if (material.name !== 'Hull' && material.name !== 'PodWhite') return flat(p, n);
       const l = Math.hypot(...n) || 1, up = n[1] / l;
       if (up > 0.55 && material.name === 'PodWhite' && p[1] < 1.3) return [0.002, 0.002]; // jaws, under the shell

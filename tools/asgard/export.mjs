@@ -13,6 +13,7 @@
 //   node tools/asgard/export.mjs c8r        → web/models/c8r-pisces.glb (tools/pisces/pisces.js, rescue livery)
 //   node tools/asgard/export.mjs clipper    → web/models/drake-clipper.glb (tools/clipper/clipper.js)
 //   node tools/asgard/export.mjs cutlass    → web/models/drake-cutlass-black.glb (tools/cutlass/cutlass.js)
+//   node tools/asgard/export.mjs cutlass-{red,blue,steel} → web/models/drake-cutlass-….glb (tools/cutlass/cutlass.js, other versions)
 //   node tools/asgard/export.mjs titan      → web/models/avenger-titan.glb (tools/titan/titan.js)
 //   node tools/asgard/export.mjs gladius    → web/models/aegis-gladius.glb (tools/gladius/gladius.js)
 //   node tools/asgard/export.mjs prospector → web/models/misc-prospector.glb (tools/prospector/prospector.js)
@@ -23,6 +24,7 @@
 //   node tools/asgard/export.mjs sabre      → web/models/sabre.glb (tools/sabre/sabre.js)
 //   node tools/asgard/export.mjs vanguard   → web/models/vanguard.glb (tools/vanguard/vanguard.js)
 //   node tools/asgard/export.mjs arrow      → web/models/arrow.glb (tools/arrow/arrow.js)
+//   node tools/asgard/export.mjs {stalker,warlock} → web/models/avenger-….glb (tools/titan/titan.js, other holds)
 //   node tools/asgard/export.mjs nomad      → web/models/nomad.glb (tools/nomad/nomad.js)
 //   node tools/asgard/export.mjs mustang    → web/models/mustang.glb (tools/mustang/mustang.js)
 //   node tools/asgard/export.mjs mustang-{vindicator,beta,gamma,delta,omega} → web/models/mustang-….glb (tools/mustang/mustang.js, other versions)
@@ -61,7 +63,12 @@ const SHIPS = {
   c8r: { module: '/tools/pisces/pisces.js', build: 'buildC8RPisces', file: 'c8r-pisces.glb' },
   clipper: { module: '/tools/clipper/clipper.js', build: 'buildClipper', file: 'drake-clipper.glb' },
   cutlass: { module: '/tools/cutlass/cutlass.js', build: 'buildCutlassBlack', file: 'drake-cutlass-black.glb' },
+  'cutlass-red': { module: '/tools/cutlass/cutlass.js', build: 'buildCutlassRed', file: 'drake-cutlass-red.glb' },
+  'cutlass-blue': { module: '/tools/cutlass/cutlass.js', build: 'buildCutlassBlue', file: 'drake-cutlass-blue.glb' },
+  'cutlass-steel': { module: '/tools/cutlass/cutlass.js', build: 'buildCutlassSteel', file: 'drake-cutlass-steel.glb' },
   titan: { module: '/tools/titan/titan.js', build: 'buildAvengerTitan', file: 'avenger-titan.glb' },
+  stalker: { module: '/tools/titan/titan.js', build: 'buildAvengerStalker', file: 'avenger-stalker.glb' },
+  warlock: { module: '/tools/titan/titan.js', build: 'buildAvengerWarlock', file: 'avenger-warlock.glb' },
   gladius: { module: '/tools/gladius/gladius.js', build: 'buildGladius', file: 'aegis-gladius.glb' },
   prospector: { module: '/tools/prospector/prospector.js', build: 'buildProspector', file: 'misc-prospector.glb' },
   freelancer: { module: '/tools/freelancer/freelancer.js', build: 'buildFreelancer', file: 'misc-freelancer.glb' },
