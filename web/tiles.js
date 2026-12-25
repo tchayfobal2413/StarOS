@@ -12,11 +12,11 @@ const html = htm.bind(h);
 /**
  * A large action tile: a small label above (what it is, or its state), the action below.
  * `on` lights it (system running, door open…); `primary` fills it in the mode colour, for the
- * main action of the moment.
+ * main action of the moment; `care` marks one that must not be tapped by mistake.
  */
-export function Tile({ label, value, on = false, primary = false, enabled = true, title, onPress }) {
+export function Tile({ label, value, on = false, primary = false, care = false, enabled = true, title, onPress }) {
   return html`
-    <button class="tile ${on ? 'on' : ''} ${primary ? 'primary' : ''}" disabled=${!enabled} title=${title} onClick=${onPress}>
+    <button class="tile ${on ? 'on' : ''} ${primary ? 'primary' : ''} ${care ? 'care' : ''}" disabled=${!enabled} title=${title} onClick=${onPress}>
       <span>${on && html`<i></i>`}${label}</span><b>${value}</b>
     </button>`;
 }
@@ -27,25 +27,27 @@ export function Tile({ label, value, on = false, primary = false, enabled = true
  */
 export const DECK_TILES = {
   ship: [
-    ['master', 'Alimentation'], ['weapons', 'Énergie armes'], ['shields', 'Énergie boucliers'],
-    ['thrusters', 'Énergie moteurs'], ['mode', 'Mode SCM / NAV'], ['view', 'Réinitialiser la vue'],
-    ['doors', 'Portes'], ['locks', 'Verrouillage des portes'], ['gear', "Train d'atterrissage"],
-    ['hangar', 'Appeler le hangar'],
-    ['vtol', 'VTOL'], ['lights', 'Lumières'],
+    ['gear', "Train d'atterrissage"], ['hangar', 'Tour de contrôle'], ['doors', 'Portes'], ['lights', 'Lumières'],
+    ['vtol', 'VTOL'], ['locks', 'Verrouillage des portes'], ['view', 'Réinitialiser la vue'], ['master', 'Alimentation'],
+    ['weapons', 'Énergie armes'], ['thrusters', 'Énergie moteurs'], ['shields', 'Énergie boucliers'], ['mode', 'Mode SCM / NAV'],
   ],
   foot: [
     ['mobiglas', 'mobiGlas'], ['helmet', 'Casque'], ['visor', 'Essuyer visière'],
     ['flashlight', 'Lampe torche'], ['inventory', 'Inventaire'], ['view', 'Réinitialiser la vue'],
   ],
-  power: [['weapons', 'Preset Attaque'], ['thrusters', 'Preset Fuite'], ['shields', 'Preset Défense'], ['even', 'Preset Équilibré']],
+  power: [['weapons', 'Attaque'], ['thrusters', 'Fuite'], ['shields', 'Défense'], ['even', 'Équilibré']],
 };
+/** Off the page until the player adds them: the page shows them elsewhere. A row already arranged keeps what it had. */
+const EXTRA = { ship: ['weapons', 'thrusters', 'shields', 'mode'] };
+/** Where the tiles stood before that: a row arranged then still gets the ones it doesn't know in this order. */
+const BEFORE = ['master', 'weapons', 'shields', 'thrusters', 'mode', 'view', 'doors', 'locks', 'gear', 'hangar', 'vtol', 'lights'];
 /** The rows that can also show the player's own shortcuts (shortcuts.js). */
 export const SHORTCUT_DECKS = [['ship', 'Vol'], ['foot', 'À pied']];
-export const DECK_NAMES = [['ship', 'Vol'], ['foot', 'À pied'], ['power', 'Énergie · presets']];
+export const DECK_NAMES = [['ship', 'Vol'], ['foot', 'À pied'], ['power', 'Énergie']];
 
 /**
  * A row's tiles in the player's order, `{id, name, shown, size}`: the saved ones it still knows, then
- * the others (tiles added since) at the end, shown. The player's `shortcuts` follow, hidden until
+ * the others (tiles added since) at the end, shown; without a saved row, the default one. The player's `shortcuts` follow, hidden until
  * they choose where to show them; they carry their `keys`.
  */
 export function arrange(deck, layout, shortcuts = []) {
@@ -53,10 +55,13 @@ export function arrange(deck, layout, shortcuts = []) {
   const keys = new Map(own.map((s) => [s.id, s.key]));
   const known = new Map([...DECK_TILES[deck], ...own.map((s) => [s.id, s.name])]);
   const saved = (layout?.[deck] ?? []).filter((t) => known.has(t.id));
+  const extra = layout?.[deck]?.length ? [] : EXTRA[deck] ?? [];
   const ids = new Set(saved.map((t) => t.id));
+  const others = [...known].filter(([id]) => !ids.has(id));
+  if (deck === 'ship' && !extra.length) others.sort(([a, , i = BEFORE.indexOf(a)], [b, , j = BEFORE.indexOf(b)]) => (i < 0 || j < 0 ? (i < 0) - (j < 0) : i - j)); // the shortcuts last
   return [
     ...saved.map((t) => ({ id: t.id, name: known.get(t.id), shown: t.shown !== false, size: t.size, keys: keys.get(t.id) })),
-    ...[...known].filter(([id]) => !ids.has(id)).map(([id, name]) => ({ id, name, shown: !keys.has(id), keys: keys.get(id) })),
+    ...others.map(([id, name]) => ({ id, name, shown: !keys.has(id) && !extra.includes(id), keys: keys.get(id) })),
   ];
 }
 
@@ -140,13 +145,14 @@ export function arrangement(list, max = 6) {
   const plan = place(list, max);
   if (plan) {
     return {
-      kind: 'sized', style: `--grid: ${plan.cols}`, rows: plan.rows,
+      kind: `sized ${plan.cols > 4 ? '' : 'roomy'}`, style: `--grid: ${plan.cols}`, rows: plan.rows,
       tile: (i) => { const x = plan.cells[i]; return `grid-area: ${x.r + 1} / ${x.c + 1} / span ${x.h} / span ${x.w}`; },
     };
   }
   // At most 6 a row (or `max`), spread evenly over the rows; the tiles of a shorter last row grow to fill it.
   const rows = Math.ceil(list.length / Math.max(6, max));
-  return { kind: '', style: `--cols: ${Math.ceil(list.length / rows)}`, rows: Math.ceil(list.length / max), tile: (i) => `order: ${i}` };
+  const cols = Math.ceil(list.length / rows);
+  return { kind: cols > 4 ? '' : 'roomy', style: `--cols: ${cols}`, rows: Math.ceil(list.length / max), tile: (i) => `order: ${i}` };
 }
 
 const NARROW = matchMedia('(max-width: 900px)'); // as in style.css
@@ -188,14 +194,13 @@ export function TileRow({ edit, shown, render, kind = '', max = [6, 4], lines = 
     </div>`;
 }
 
-/** Right column of a screen: a heading in the mode colour, then rows. */
-export function Context({ title, children }) {
+/** Right column of a screen: a heading in the mode colour, then rows (`big`: read at a glance in flight). */
+export function Context({ title, big = false, children }) {
   return html`
-    <aside class="context">
+    <aside class="context ${big ? 'big' : ''}">
       <div class="panels">
         ${title && html`<h2 class="context-title">${title}</h2>`}
         ${children}
-        <p class="legal">Projet non officiel, non affilié à Cloud Imperium Games. Star Citizen est une marque de Cloud Imperium Games.</p>
       </div>
     </aside>`;
 }

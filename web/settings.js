@@ -134,7 +134,7 @@ function KeySettings({ connection, state }) {
         <${KeyField} label="Star Map / mobiGlas" value=${s.openKey} onSave=${(v) => saveNav(connection, nav, { openKey: v })} />
         <${KeyField} label="Tracer l'itinéraire" hint="Set Route, dans la Star Map" value=${s.routeKey} onSave=${(v) => saveNav(connection, nav, { routeKey: v })} />
         <${KeyField} label="Réinitialiser la vue" hint="Par défaut F4 + * du pavé numérique" value=${s.viewKey} onSave=${(v) => saveNav(connection, nav, { viewKey: v })} />
-        <${KeyField} label="Appeler le hangar" hint="Demande à atterrir ou à décoller. Par défaut Alt gauche + N" value=${s.hangarKey} onSave=${(v) => saveNav(connection, nav, { hangarKey: v })} />
+        <${KeyField} label="Demander l'accès au hangar" hint="Demande à atterrir ou à décoller. Par défaut Alt gauche + N" value=${s.hangarKey} onSave=${(v) => saveNav(connection, nav, { hangarKey: v })} />
       <//>
       ${p && html`
         <${Card} title="Énergie" note="Sans touche « diminuer », StarOS réinitialise puis remonte.">
@@ -315,15 +315,15 @@ function PowerTuning({ connection, state: { power } }) {
           <${Stepper} label="Niveau de base" value=${p.base} min=${0} max=${10} onChange=${(base) => save({ base })} />
         </div>
         <div class="row setting">
-          <span>Pause entre deux slots<small>${(p.intervalMs / 1000).toLocaleString(LOCALE)} s ; augmente si le jeu en rate</small></span>
+          <span>Pause entre deux crans<small>${(p.intervalMs / 1000).toLocaleString(LOCALE)} s ; augmente si le jeu en rate</small></span>
           <${Stepper} label="Pause (dixièmes de seconde)" value=${Math.round(p.intervalMs / 100)} min=${1} max=${30}
                       onChange=${(v) => save({ intervalMs: v * 100 })} />
         </div>
       <//>
       <${Card} title="Vaisseau non configuré" note="Valeurs utilisées tant qu'un vaisseau n'a pas les siennes.">
         <div class="row setting">
-          <span>Slots par système</span>
-          <${Stepper} label="Slots par défaut" value=${p.max} min=${1} max=${10} onChange=${(max) => save({ max })} />
+          <span>Crans par système</span>
+          <${Stepper} label="Crans par défaut" value=${p.max} min=${1} max=${10} onChange=${(max) => save({ max })} />
         </div>
         <div class="set-field">
           <span>Quand un système monte</span>
@@ -333,7 +333,7 @@ function PowerTuning({ connection, state: { power } }) {
           </div>
         </div>
       <//>
-      <${Card} wide title="Mes vaisseaux" note="Slots armes / moteurs / boucliers. Touche un vaisseau pour le modifier.">
+      <${Card} wide title="Mes vaisseaux" note="Crans armes / moteurs / boucliers. Touche un vaisseau pour le modifier.">
         ${ships.length === 0
           ? html`<p class="muted small">Aucun pour l'instant : la configuration s'ouvre la première fois que tu pilotes un vaisseau.</p>`
           : ships.map(([id, ship]) => html`<${ShipRow} key=${id} id=${id} ship=${ship} connection=${connection} />`)}
@@ -341,7 +341,7 @@ function PowerTuning({ connection, state: { power } }) {
     </div>`;
 }
 
-/** One configured ship: its slots and model, editable, or forgotten (asked again next flight). */
+/** One configured ship: its steps and model, editable, or forgotten (asked again next flight). */
 function ShipRow({ id, ship, connection }) {
   const [open, setOpen] = useState(false);
   const update = (layout) => connection.request('powerShip', { ship: id, name: ship.name, ...layout });

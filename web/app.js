@@ -23,7 +23,7 @@ import { autoNav, useTripTracking } from './trip.js';
 import { HathorGuide } from './hathor-wiki.js';
 import { HathorView, HathorPanel, HathorAlert, useHathorAlert, useHathorPreload } from './hathor.js';
 import { ActivityList, ActivityPage, ActivityTimer } from './activities.js';
-import { PowerView, PowerContext, PowerDeck, PowerShipSetup } from './power.js';
+import { POWER_SYSTEMS, PowerView, PowerContext, PowerDeck, PowerShipSetup, PresetButtons } from './power.js';
 import { News, useNews } from './news.js';
 import { GroupNews, Welcome, pending, useWelcome } from './online.js';
 import { SettingsPage, openSection } from './settings.js';
@@ -126,7 +126,7 @@ function App() {
         <${MiningPage} connection=${connection} mining=${state.mining} onMenu=${() => openActivity(null)} onClose=${back} />
       <//>`
     : person ? html`<${CharacterContext} key="foot" state=${state} onTrigger=${trigger} />`
-    : page === 'power' ? html`<${PowerContext} key="power" connection=${connection} power=${state.power} nav=${state.nav} />`
+    : page === 'power' ? html`<${PowerContext} key="power" connection=${connection} power=${state.power} nav=${state.nav} onSettings=${() => { openSection('power'); openPage('settings'); }} />`
     : html`<${ShipContext} key="ship" state=${state} vehicle=${vehicle} onPower=${() => openPage('power')} />`;
   return html`
     <div class="app">
@@ -240,28 +240,29 @@ function TabBar({ state, page, onPage, vehicle, actions, onFoot }) {
 
 const ESSENTIAL = { scm: 'En combat · L\u2019essentiel', navigation: 'En voyage · L\u2019essentiel' };
 const SYSTEM_COLORS = ['var(--weapons)', 'var(--cyan)', 'var(--green)'];
-const SYSTEM_NAMES = ['armes', 'moteurs', 'boucliers'];
 
 /** Tone of a 0–1 gauge: green when full, orange then red as it drops. */
 const level = (v) => (v == null ? '' : v >= 0.6 ? 'ok' : v >= 0.3 ? 'warn' : 'bad');
 
-/** Right column of the Vol page: the few numbers that matter, the energy split (tap for the Énergie tab). */
+/** Right column of the Vol page: the few numbers that matter, then the energy, set in one tap (tap its title for the whole page). */
 function ShipContext({ state, vehicle: v, onPower }) {
-  const power = state.power;
+  const { power, nav } = state;
   if (!v) {
     return html`<${Context} title="Vaisseau"><p class="muted">${state.snapshot ? 'Installe-toi aux commandes de ton vaisseau.' : 'En attente du jeu…'}</p><//>`;
   }
   return html`
-    <${Context} title=${ESSENTIAL[v.masterMode] ?? 'Vaisseau · L\u2019essentiel'}>
+    <${Context} title=${ESSENTIAL[v.masterMode] ?? 'Vaisseau · L\u2019essentiel'} big>
       <${Line} label="Boucliers" tone=${level(v.shields?.level)}><${Percent} value=${v.shields?.level} /><//>
       <${Line} label="Coque" tone=${level(v.health)}><${Percent} value=${v.health} /><//>
-      ${power && SYSTEM_NAMES.map((name, i) => html`
-        <${Line} label=${`Énergie ${name}`} onPress=${onPower}>
-          <${Segments} level=${power.levels[i]} max=${power.max[i]} color=${SYSTEM_COLORS[i]} />
-        <//>`)}
-      ${power && !power.synced && html`<${Line} label="Répartition" tone="warn" onPress=${onPower}>À synchroniser ›<//>`}
       <${Line} label="Hydrogène" tone=${level(v.hydrogenFuel)}><${Percent} value=${v.hydrogenFuel} /><//>
       <${Line} label="Quantum" tone=${level(v.quantumFuel)}><${Percent} value=${v.quantumFuel} /><//>
+      ${power && html`
+        <section class="nrj">
+          <button class="nrj-top" onClick=${onPower}><h2 class="context-title">Énergie</h2><b class=${power.synced ? '' : 'warn'}>${power.synced ? 'Régler ›' : 'À synchroniser ›'}</b></button>
+          ${POWER_SYSTEMS.map(([id, label], i) => html`
+            <div key=${id} class="nrj-row"><span>${label}</span><${Segments} level=${power.levels[i]} max=${power.max[i]} color=${SYSTEM_COLORS[i]} /></div>`)}
+          <${PresetButtons} connection=${connection} power=${power} nav=${nav} />
+        </section>`}
     <//>`;
 }
 
@@ -297,8 +298,8 @@ function ShipDeck({ vehicle: v, actions, layout, nav, onViewReset }) {
   }));
   const tiles = {
     ...shortcutTiles(connection, nav),
-    master: html`<${Tile} key="master" label="Alimentation" value=${master ? 'Tout éteindre' : 'Allumer'} on=${!!master}
-      primary=${master === false && !!masterAction} enabled=${!!masterAction} onPress=${() => connection.trigger(masterAction)} />`,
+    master: html`<${Tile} key="master" label="Alimentation" value=${master ? 'Tout éteindre' : 'Allumer'} 
+      care=${!!master} primary=${master === false && !!masterAction} enabled=${!!masterAction} onPress=${() => connection.trigger(masterAction)} />`,
     ...groups,
     mode: html`<${Tile} key="mode" label="Mode" value=${v?.masterMode === 'scm' ? 'Passer en NAV' : 'Passer en SCM'}
       enabled=${!!modeTarget && actions.has(modeTarget)} onPress=${() => connection.trigger(modeTarget)} />`,
@@ -309,7 +310,7 @@ function ShipDeck({ vehicle: v, actions, layout, nav, onViewReset }) {
       enabled=${!!v?.doors && A.canUse(A.DOOR_LOCKS, actions)} onPress=${two(A.DOOR_LOCKS, locked)} />`,
     gear: html`<${Tile} key="gear" label=${gearOut ? 'Train sorti' : 'Train rentré'} value=${gearOut ? 'Rentrer le train' : 'Sortir le train'} on=${!!gearOut}
       enabled=${!!v && A.canUse(A.GEAR, actions)} onPress=${two(A.GEAR, gearOut)} />`,
-    hangar: html`<${Tile} key="hangar" label="Hangar" value="Appeler" title="Demander à atterrir ou à décoller" enabled=${!!nav && nav.driver !== 'unavailable'}
+    hangar: html`<${Tile} key="hangar" label="Tour de contrôle" value=${"Demander l'accès"} title="Demander à atterrir ou à décoller" enabled=${!!nav && nav.driver !== 'unavailable'}
       onPress=${() => connection.request('hangarCall', {}, 'Demande envoyée à la tour')} />`,
     vtol: html`<${Tile} key="vtol" label=${v ? VTOL_LABELS[v.vtol] ?? 'VTOL' : 'VTOL'}
       value=${v && !hasVtol ? 'Non équipé' : vtolOn ? 'Désactiver' : 'Activer'} on=${!!vtolOn}
