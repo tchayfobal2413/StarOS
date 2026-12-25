@@ -138,13 +138,25 @@ export class Pose {
     this.orient(end, q ? before.slerp(q, weight) : before);
   }
 
-  /** Puts a palm on a point. `along`: direction of the fingers, `palm`: what the palm faces, `curl`: 0 flat … 1 closed. */
-  hand(s, point, along, palm, pole, weight, curl = 0.3) {
+  /**
+   * The same, but the limb swings from its joints instead of its end going straight to the target: for a hand that
+   * comes close to the shoulder, where a straight way makes the elbow jump.
+   */
+  swing(limb, target, pole, weight, q) {
+    if (weight < 0.002) return;
+    const bones = limb.map((n) => this.bones[n]), from = bones.map((o) => o.quaternion.clone());
+    this.reach(limb, target, pole, 1, q);
+    bones.forEach((o, i) => o.quaternion.slerpQuaternions(from[i], o.quaternion.clone(), weight));
+    bones[0].updateMatrixWorld(true);
+  }
+
+  /** Puts a palm on a point. `along`: direction of the fingers, `palm`: what the palm faces, `curl`: 0 flat … 1 closed, `move`: reach or swing. */
+  hand(s, point, along, palm, pole, weight, curl = 0.3, move = 'reach') {
     if (weight < 0.002) return;
     along = along.clone().normalize();
     palm = palm.clone().addScaledVector(along, -palm.dot(along)).normalize();
     const wrist = point.clone().addScaledVector(along, -0.09).addScaledVector(palm, -0.035);
-    this.reach([`${s}_UpperArm`, `${s}_Forearm`, `${s}_Hand`], wrist, pole, weight, this.basis(along, palm).multiply(this.hands[s].back));
+    this[move]([`${s}_UpperArm`, `${s}_Forearm`, `${s}_Hand`], wrist, pole, weight, this.basis(along, palm).multiply(this.hands[s].back));
     // Fingers: opened flat, then closed toward the palm.
     const k = along.clone().cross(palm);
     for (let f = 1; f < 5; f++) for (const j of ['', '1', '2']) {
@@ -310,9 +322,10 @@ export class Pose {
       const palm = inHelmet(1, 0, 0).lerp(inHelmet(1, 0, -0.35), hold);
       this.hand('R', p, along, palm, dir(-1, -0.9, 0.35 - hold * 1.5), grip, 0.2);
     }
+    // The hands come close to the shoulders on the seal: elbows kept to the front, or the arms fold behind the back.
     // Dangers around: both hands on the seal of the helmet; at the throat; a palm against the rays; a hand for a fan.
-    this.hand('L', onHelmet(0.13, -0.09, 0.03), inHelmet(-0.1, 0.8, 0.55), inHelmet(-1, 0, 0), dir(1, -1.3, -0.9), act.seal * freeL * freeR, 0.2);
-    this.hand('R', onHelmet(-0.13, -0.09, 0.03), inHelmet(0.1, 0.8, 0.55), inHelmet(1, 0, 0), dir(-1, -1.3, -0.9), act.seal * freeL * freeR, 0.2);
+    this.hand('L', onHelmet(0.13, -0.09, 0.07), inHelmet(-0.1, 0.8, 0.35), inHelmet(-1, 0, 0), dir(0.8, -0.8, 0.9), act.seal * freeL * freeR, 0.2, 'swing');
+    this.hand('R', onHelmet(-0.13, -0.09, 0.07), inHelmet(0.1, 0.8, 0.35), inHelmet(1, 0, 0), dir(-0.8, -0.8, 0.9), act.seal * freeL * freeR, 0.2, 'swing');
     this.hand('L', this.on('Head', 0.02, this.bare ? 1.625 : 1.555, this.bare ? 0.15 : 0.2), dir(-0.85, 0.55, 0), dir(-0.1, 0, -1), dir(1, -0.8, 0.2), act.choke * freeL, 0.45);
     this.hand('L', this.on('Spine2', 0.1, 1.7, 0.42), dir(-0.35, 1, 0), dir(0.25, 0.05, 1), dir(1, -0.8, 0.1), act.shield * freeL, 0.08);
     const breeze = Math.sin(since * 10) * 0.4, fan = act.fan * ease(1.7, 2.3, since) * freeL;

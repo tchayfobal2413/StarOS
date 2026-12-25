@@ -13,6 +13,13 @@ const html = htm.bind(h);
 /** Newest first. `items`: icon (icons.js), title, one or two sentences. */
 export const NEWS = [
   {
+    id: 4,
+    date: '2026-12-25',
+    items: [
+      ['helmet', 'Ton personnage vérifie bien son casque', "Quand l'air est irrespirable, ses bras ne passent plus dans son dos : les deux mains viennent tenir le bas du casque."],
+    ],
+  },
+  {
     id: 3,
     date: '2026-12-25',
     items: [
