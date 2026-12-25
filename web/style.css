@@ -317,6 +317,7 @@ button:disabled { opacity: 0.4; cursor: default; }
   50% { text-shadow: -3px 0 var(--scm), 3px 0 var(--nav); transform: translateX(-2px); }
   to { transform: none; }
 }
+.hero-note { margin: 0; max-width: 300px; font-size: 13px; line-height: 1.45; color: var(--muted); }
 .hero-sub { display: flex; flex-wrap: wrap; gap: 8px 32px; margin-top: 4px; }
 .hero-sub div { display: flex; flex-direction: column; gap: 4px; }
 .hero-sub span { font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); }

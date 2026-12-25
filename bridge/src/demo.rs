@@ -82,6 +82,7 @@ impl Demo {
             vehicle: Vehicle {
                 name: "Anvil Asgard".into(),
                 class_name: "ANVL_Asgard".into(),
+                from_seat: false,
                 manufacturer: "Anvil Aerospace".into(),
                 health: Some(0.92),
                 shields: Some(Shields { level: 0.85, faces: vec![0.9, 0.7, 0.85, 0.95] }),
@@ -124,7 +125,7 @@ impl Demo {
                     stability: on(true, true),
                     core: on(true, true),
                 }),
-                hydrogen_fuel: 0.78,
+                hydrogen_fuel: Some(0.78),
                 quantum_fuel: Some(0.64),
                 quantum: Some(Quantum { state: QuantumState::Idle, ..Default::default() }),
             },
@@ -279,7 +280,7 @@ impl Demo {
         let g = 1.0 + 0.6 * (t / 2.0).sin().abs();
         i.g_force = Some(g);
         i.g_peak = Some(i.g_peak.unwrap_or(1.0).max(g));
-        v.hydrogen_fuel = (v.hydrogen_fuel - 0.00002).max(0.0);
+        v.hydrogen_fuel = v.hydrogen_fuel.map(|h| (h - 0.00002).max(0.0));
         self.pilot.location = if traveling { vec!["Stanton".into()] } else { self.place.clone() };
         self.pilot.armistice_zone = false;
     }

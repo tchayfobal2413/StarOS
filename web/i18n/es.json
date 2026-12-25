@@ -201,6 +201,7 @@
  "Non équipé": "No equipado",
  "Désactiver": "Apagar",
  "Activer": "Encender",
+ "Lumières": "Luces",
  "Lumières allumées": "Luces encendidas",
  "Lumières éteintes": "Luces apagadas",
  "Éteindre": "Apagar",
@@ -230,6 +231,8 @@
  ": forme stylisée affichée.": ": se muestra una silueta estilizada.",
  "SCM · Combat": "SCM · Combate",
  "NAV · Navigation": "NAV · Navegación",
+ "Aux commandes": "A los mandos",
+ "Le jeu n'envoie ni la vitesse ni l'état de ce véhicule.": "El juego no envía ni la velocidad ni el estado de este vehículo.",
  "Mode inconnu": "Modo desconocido",
  "Altitude": "Altitud",
  "Vertical": "Vertical",
@@ -1122,6 +1125,10 @@
  "Ferme la Star Map dans le jeu avant de tester : la macro l'ouvre elle-même.": "Cierra la Star Map en el juego antes de probar: la macro la abre ella misma.",
  "Recommencer": "Empezar de nuevo",
  "Configurer la navigation": "Configurar la navegación",
+ "L'Ursa s'affiche quand tu conduis": "El Ursa aparece cuando conduces",
+ "Pour certains véhicules, le jeu n'envoie rien à StarOS : il les reconnaît maintenant à leur siège et affiche leur modèle 3D. La vitesse et l'état restent inconnus.": "Con algunos vehículos el juego no envía nada a StarOS: ahora los reconoce por su asiento y muestra su modelo 3D. La velocidad y el estado siguen sin conocerse.",
+ "Ton personnage vérifie bien son casque": "Tu personaje revisa bien su casco",
+ "Quand l'air est irrespirable, ses bras ne passent plus dans son dos : les deux mains viennent tenir le bas du casque.": "Cuando el aire es irrespirable, sus brazos ya no pasan por detrás de la espalda: las dos manos sujetan la base del casco.",
  "Cinq blindés Anvil en 3D": "Cinco blindados Anvil en 3D",
  "Les Ballista (standard, Dunestalker et Snowblind), le Centurion et le Spartan : les huit roues tournent quand tu roules, la porte arrière du Spartan s'abaisse en rampe.": "Los Ballista (estándar, Dunestalker y Snowblind), el Centurion y el Spartan: las ocho ruedas giran al conducir y la puerta trasera del Spartan baja como rampa.",
  "Le Minage s'ouvre au bon moment": "Minería se abre en el momento justo",
@@ -1667,7 +1674,6 @@
  "shape {0}": "shape {0}",
  "Train d'atterrissage": "Tren de aterrizaje",
  "Portes": "Puertas",
- "Lumières": "Luces",
  "Verrouillage des portes": "Cierres de puertas",
  "Énergie armes": "Energía de armas",
  "Énergie moteurs": "Energía de motores",
@@ -2050,5 +2056,6 @@
  "Crans Armes": "Niveles de armas",
  "Crans Moteurs": "Niveles de motores",
  "Crans Boucliers": "Niveles de escudos",
- "Appeler": "Llamar"
+ "Appeler": "Llamar",
+ "Allumer ou éteindre": "Encender o apagar"
 }

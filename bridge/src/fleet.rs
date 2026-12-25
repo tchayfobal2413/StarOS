@@ -86,6 +86,8 @@ struct Vehicle {
     hydrogen_fuel: Option<f64>,
     quantum_fuel: Option<f64>,
     landed: Option<bool>,
+    /// Nothing is known of its state then.
+    #[serde(default)] from_seat: bool,
 }
 
 struct State {
@@ -186,7 +188,7 @@ impl Store {
                 manufacturer: v.manufacturer.trim().to_owned(),
                 seen: Some(Seen {
                     at: now_ms(), place: location, corrected: false,
-                    health: v.health, hydrogen: v.hydrogen_fuel, quantum: v.quantum_fuel, landed: v.landed,
+                    health: v.health, hydrogen: v.hydrogen_fuel, quantum: v.quantum_fuel, landed: v.landed.filter(|_| !v.from_seat),
                 }),
                 ..Ship::default()
             })

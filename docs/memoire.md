@@ -60,13 +60,14 @@ Dernière mise à jour : 25/12/2026.
 - [ ] Route directe depuis les tuiles du bas : essayée en mode démo seulement au moment de la livraison.
 - [ ] Minage (#15) : Léo voulait l'essayer avant de le fusionner. Le code **est déjà dans `PROD`** ; aucun essai en jeu n'a été retrouvé.
 - [ ] Ouverture automatique du Minage (#156, 25/12) : seulement assis, dans un vaisseau ou véhicule de minage (Prospector, MOLE, Golem, ROC) et si le mode dure 1,5 s. Publié le 25/12. Le mode « scan » existe dans les tourelles et sièges copilote de tous les vaisseaux. À confirmer en jeu.
+- [ ] Véhicule absent des données du jeu (#158, 25/12) : assis au volant d'un Ursa, le jeu n'envoie aucun véhicule. StarOS le déduit du nom du siège (`RSI_URSA_ROVER_SCITEM_SEAT_PILOT_…`) après 1,5 s ; vitesse et état restent inconnus. Publié le 25/12. À confirmer en jeu, et à vérifier avec les autres véhicules terrestres.
 - [ ] Fenêtre du PC traduite : vue dans un navigateur, pas sous Windows.
 - [ ] Voix améliorée (#125, #126) : essayée avec des voix de synthèse et du bruit, jamais avec un vrai micro ni sous Windows.
 
 **À faire ou à décider**
 - [ ] Modèles 3D par constructeur (choix d'Alexis, 25/12) : Crusader (#49 à #53), Drake (#54, #55, #57 à #61) et Esperia (#63 à #67) terminés sur `feature/alexis`, publiés le 25/12. Reste chez Drake : Dragonfly et MULE. Constructeur suivant dans la liste des issues : Gatac (#68 à #71).
 - [ ] Véhicules terrestres en 3D (demande d'Alexis, 25/12) : Tumbril terminé sur `feature/alexis` (Cyclone #135, Nova #136, Storm #137), puis les RSI Ursa (#139 : Rover, Fortuna, Medivac), publiés le 25/12 (0.2.75). Famille Anvil (#138 : trois Ballista, Centurion, Spartan) publiée le 25/12. Suite : #140 à #152.
-- [ ] Alertes du personnage (#153, Alexis, 25/12) : jouées par le personnage 3D à la place des encarts. Publié le 25/12 (0.2.75) ; à essayer en jeu (froid, chaleur, vide).
+- [ ] Alertes du personnage (#153, Alexis, 25/12) : jouées par le personnage 3D à la place des encarts. Publié le 25/12 (0.2.75) ; à essayer en jeu (froid, chaleur, vide). Bras qui passaient dans le dos sur l'air irrespirable (#157) : corrigé, publié le 25/12.
 - [x] iPad (25/12), publié (0.2.76) : bande vide en bas de l'écran (#155), confirmé sur un vrai iPad, et message à la place d'un écran noir au démarrage (#154).
 - [ ] Structure de l'app (#132) : développée et publiée le 25/12 (navigation, Vol, connexion, tuiles, réglages, première ouverture). À essayer sur un vrai iPad et avec le jeu. La mention « projet non officiel » n'est plus sur chaque page : elle est sur l'écran de connexion, à la première ouverture et dans *Réglages › Aide et à propos* (choix proposé, pas encore confirmé).
 - [ ] Traduction automatique : le secret GitHub `ANTHROPIC_API_KEY` (API payante) n'est pas renseigné. Sans lui, le build liste les textes manquants sans les traduire : il faut demander à Claude de les écrire. À jour au 24/12 (0 manquant).

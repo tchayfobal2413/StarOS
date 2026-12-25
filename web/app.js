@@ -85,6 +85,7 @@ function App() {
   const waiting = useWaiting(state);
   const vehicle = state.snapshot?.vehicle ?? null;
   // The game sends the vehicle only while the player sits at its controls: out of it, show the character.
+  // `fromSeat`: the game left it out and the bridge read it from the seat's name; nothing else is known about it.
   const onFoot = !vehicle && !!state.snapshot?.pilot;
   if (onFoot) leaveShip();
   // A jump starts: the map follows it (trip.js); this device may also open the map by itself.
@@ -243,7 +244,7 @@ function TabBar({ state, page, onPage, vehicle, actions, onFoot }) {
         })}
         <span class="tab-marker"></span>
       </nav>
-      ${vehicle && html`<${ModeSwitch} vehicle=${vehicle} actions=${actions} />`}
+      ${vehicle && !vehicle.fromSeat && html`<${ModeSwitch} vehicle=${vehicle} actions=${actions} />`}
     </footer>`;
 }
 
@@ -318,13 +319,15 @@ function ShipDeck({ vehicle: v, actions, layout, nav, onViewReset }) {
     locks: html`<${Tile} key="locks" label=${locked ? 'Verrouillées' : 'Déverrouillées'} value=${locked ? 'Déverrouiller' : 'Verrouiller'} on=${!!locked}
       enabled=${!!v?.doors && A.canUse(A.DOOR_LOCKS, actions)} onPress=${two(A.DOOR_LOCKS, locked)} />`,
     gear: html`<${Tile} key="gear" label=${gearOut ? 'Train sorti' : 'Train rentré'} value=${gearOut ? 'Rentrer le train' : 'Sortir le train'} on=${!!gearOut}
-      enabled=${!!v && A.canUse(A.GEAR, actions)} onPress=${two(A.GEAR, gearOut)} />`,
+      enabled=${!!v && !v.fromSeat && A.canUse(A.GEAR, actions)} onPress=${two(A.GEAR, gearOut)} />`,
     hangar: html`<${Tile} key="hangar" label="Tour de contrôle" value=${"Demander l'accès"} title="Demander à atterrir ou à décoller" enabled=${!!nav && nav.driver !== 'unavailable'}
       onPress=${() => connection.request('hangarCall', {}, 'Demande envoyée à la tour')} />`,
     vtol: html`<${Tile} key="vtol" label=${v ? VTOL_LABELS[v.vtol] ?? 'VTOL' : 'VTOL'}
       value=${v && !hasVtol ? 'Non équipé' : vtolOn ? 'Désactiver' : 'Activer'} on=${!!vtolOn}
       enabled=${hasVtol && A.canUse(vtol, actions)} onPress=${two(vtol, vtolOn)} />`,
-    lights: html`<${Tile} key="lights" label=${lights ? 'Lumières allumées' : 'Lumières éteintes'} value=${lights ? 'Éteindre' : 'Allumer'} on=${!!lights}
+    // Their state unknown, only the game's switch goes both ways.
+    lights: v?.fromSeat ? html`<${Tile} key="lights" label="Lumières" value="Allumer ou éteindre"
+      enabled=${actions.has(A.LIGHTS.toggle)} onPress=${() => connection.trigger(A.LIGHTS.toggle)} />` : html`<${Tile} key="lights" label=${lights ? 'Lumières allumées' : 'Lumières éteintes'} value=${lights ? 'Éteindre' : 'Allumer'} on=${!!lights}
       enabled=${!!v && A.canUse(A.LIGHTS, actions)} onPress=${two(A.LIGHTS, lights)} />`,
   };
   return html`<${ArrangedDeck} deck="ship" layout=${layout} tiles=${tiles} nav=${nav} connection=${connection} />`;
@@ -449,6 +452,13 @@ function split(text) {
 function FlightHero({ vehicle: v }) {
   const i = v.instruments;
   const [value, unit] = split(F.speed(useTween(Math.abs(i.speed ?? 0), 500)));
+  if (v.fromSeat) {
+    return html`
+      <div class="hero-hud">
+        <div class="tone-tag rv"><i></i>Aux commandes</div>
+        <p class="hero-note rv">Le jeu n'envoie ni la vitesse ni l'état de ce véhicule.</p>
+      </div>`;
+  }
   const q = v.quantum;
   return html`
     <div class="hero-hud">

@@ -13,6 +13,14 @@ const html = htm.bind(h);
 /** Newest first. `items`: icon (icons.js), title, one or two sentences. */
 export const NEWS = [
   {
+    id: 4,
+    date: '2026-12-25',
+    items: [
+      ['ship', "L'Ursa s'affiche quand tu conduis", "Pour certains véhicules, le jeu n'envoie rien à StarOS : il les reconnaît maintenant à leur siège et affiche leur modèle 3D. La vitesse et l'état restent inconnus."],
+      ['helmet', 'Ton personnage vérifie bien son casque', "Quand l'air est irrespirable, ses bras ne passent plus dans son dos : les deux mains viennent tenir le bas du casque."],
+    ],
+  },
+  {
     id: 3,
     date: '2026-12-25',
     items: [
