@@ -26,6 +26,10 @@
 //   node tools/asgard/export.mjs arrow      → web/models/arrow.glb (tools/arrow/arrow.js)
 //   node tools/asgard/export.mjs {stalker,warlock} → web/models/avenger-….glb (tools/titan/titan.js, other holds)
 //   node tools/asgard/export.mjs {aquila,taurus,phoenix,phoenix-emerald} → web/models/constellation-….glb (tools/andromeda/andromeda.js)
+//   node tools/asgard/export.mjs pitbull → web/models/pitbull.glb (tools/pitbull/pitbull.js)
+//   node tools/asgard/export.mjs herald → web/models/herald.glb (tools/herald/herald.js)
+//   node tools/asgard/export.mjs buccaneer → web/models/buccaneer.glb (tools/buccaneer/buccaneer.js)
+//   node tools/asgard/export.mjs golem → web/models/golem.glb (also golem-ox; tools/golem/golem.js)
 //   node tools/asgard/export.mjs hercules-a2 → web/models/hercules-a2.glb (also hercules-c2, hercules-m2; tools/hercules/hercules.js)
 //   node tools/asgard/export.mjs mercury → web/models/mercury.glb (tools/mercury/mercury.js)
 //   node tools/asgard/export.mjs spirit-a1 | spirit-c1 → the same names in web/models (tools/spirit/spirit.js)
@@ -83,6 +87,11 @@ const SHIPS = {
   prospector: { module: '/tools/prospector/prospector.js', build: 'buildProspector', file: 'misc-prospector.glb' },
   freelancer: { module: '/tools/freelancer/freelancer.js', build: 'buildFreelancer', file: 'misc-freelancer.glb' },
   andromeda: { module: '/tools/andromeda/andromeda.js', build: 'buildAndromeda', file: 'constellation-andromeda.glb' },
+  pitbull: { module: '/tools/pitbull/pitbull.js', build: 'buildPitbull', file: 'pitbull.glb' },
+  herald: { module: '/tools/herald/herald.js', build: 'buildHerald', file: 'herald.glb' },
+  buccaneer: { module: '/tools/buccaneer/buccaneer.js', build: 'buildBuccaneer', file: 'buccaneer.glb' },
+  golem: { module: '/tools/golem/golem.js', build: 'buildGolem', file: 'golem.glb' },
+  'golem-ox': { module: '/tools/golem/golem.js', build: 'buildGolemOx', file: 'golem-ox.glb' },
   'hercules-a2': { module: '/tools/hercules/hercules.js', build: 'buildHerculesA2', file: 'hercules-a2.glb' },
   'hercules-c2': { module: '/tools/hercules/hercules.js', build: 'buildHerculesC2', file: 'hercules-c2.glb' },
   'hercules-m2': { module: '/tools/hercules/hercules.js', build: 'buildHerculesM2', file: 'hercules-m2.glb' },
