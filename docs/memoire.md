@@ -60,6 +60,7 @@ Dernière mise à jour : 25/12/2026.
 - [ ] Route directe depuis les tuiles du bas : essayée en mode démo seulement au moment de la livraison.
 - [ ] Minage (#15) : Léo voulait l'essayer avant de le fusionner. Le code **est déjà dans `PROD`** ; aucun essai en jeu n'a été retrouvé.
 - [ ] Ouverture automatique du Minage (#156, 25/12) : seulement assis, dans un vaisseau ou véhicule de minage (Prospector, MOLE, Golem, ROC) et si le mode dure 1,5 s. Publié le 25/12. Le mode « scan » existe dans les tourelles et sièges copilote de tous les vaisseaux. À confirmer en jeu.
+- [ ] Véhicule absent des données du jeu (#158, 25/12) : assis au volant d'un Ursa, le jeu n'envoie aucun véhicule. StarOS le déduit du nom du siège (`RSI_URSA_ROVER_SCITEM_SEAT_PILOT_…`) après 1,5 s ; vitesse et état restent inconnus. Sur `feature/alexis`, pas encore publié. À confirmer en jeu, et à vérifier avec les autres véhicules terrestres.
 - [ ] Fenêtre du PC traduite : vue dans un navigateur, pas sous Windows.
 - [ ] Voix améliorée (#125, #126) : essayée avec des voix de synthèse et du bruit, jamais avec un vrai micro ni sous Windows.
 

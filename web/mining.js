@@ -192,9 +192,10 @@ const SETTLE = 1500;
  * a mining one. The game names the ship only at its controls; elsewhere aboard, the last one named counts.
  */
 export function useMiningSeat(state, open) {
-  const { operatorMode, vehicle, locomotion } = state.snapshot ?? {};
+  const { operatorMode, vehicle, locomotion, seatName } = state.snapshot ?? {};
   const ship = useRef(null); // does the last ship named mine? null: none named yet
   if (vehicle) ship.current = minerOf(vehicle);
+  else if (seatName && minerOf({ name: seatName })) ship.current = true; // a mining turret: the seat names the ship too
   const seated = locomotion !== 'onFoot' && locomotion !== 'eva';
   const mines = seated && (operatorMode === 'mining' ? ship.current !== false : operatorMode === 'scanning' && ship.current === true);
   const last = useRef(mines);
