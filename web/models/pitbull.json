@@ -1,0 +1,7 @@
+{
+  "look": [0.5, 0.2, 0.85],
+  "ramp": [],
+  "gear": [
+    { "nodes": ["Gear_F", "Gear_R", "Gear_L"], "axis": "x", "angle": 90 }
+  ]
+}

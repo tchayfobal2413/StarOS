@@ -58,7 +58,7 @@ export function SquadPage({ connection, state, picking, onPick, onSettings }) {
       ${pilots.length > 0 && html`<${Formation} pilots=${pilots} members=${members} mine=${mine} me=${me} onPick=${() => onPick(true)} />`}
       <header class="sq-head">
         <div><small>Escadre</small><h1>${group.name}</h1>
-          <p>${online.connected ? html`<b>${lit} en ligne</b>` : html`<b class="orange">Liaison coupée</b>`} · ${members.length} ${members.length > 1 ? 'joueurs' : 'joueur'}</p></div>
+          <p>${online.connected ? html`<b>${lit} en ligne</b>` : html`<b class="orange">Liaison coupée</b>`} · ${members.length > 1 ? `${members.length} joueurs` : '1 joueur'}</p></div>
         <button class="mode" onClick=${onSettings}><span class="wide-only">Réglages du groupe</span><span class="tall-only">Réglages</span>${asks > 0 && html`<em>${asks}</em>`}</button>
       </header>
       ${!pilots.length && html`<div class="sq-empty"><${Icon} name="ship" /><p>Personne n'affiche encore de vaisseau. Choisis le tien pour former l'escadre.</p></div>`}
@@ -76,7 +76,7 @@ export function SquadPage({ connection, state, picking, onPick, onSettings }) {
 
 /** No group yet: how to get one. */
 function Alone({ online, onSettings }) {
-  const [title, text, button] = !online ? ['Connexion au relais…']
+  const [title, text, button] = !online ? ['Connexion au PC…']
     : !online.usable ? ['Serveur StarOS coupé', "L'escadre passe par le serveur StarOS. Tu peux le rallumer dans les réglages.", 'Ouvrir les réglages']
     : !online.me ? (online.profile ? [online.error ?? 'Connexion au serveur StarOS…', null, 'Ouvrir les réglages']
       : ['Forme ton escadre', 'Choisis un pseudo, ajoute tes amis et créez un groupe : vos vaisseaux voleront ici en formation.', 'Créer mon profil'])

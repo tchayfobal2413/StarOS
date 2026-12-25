@@ -28,9 +28,16 @@ toml = "0.8"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 sys-locale = "0.3"
+# The better voice (src/speech.rs): its library is downloaded on demand, checked, unpacked, then loaded.
+bzip2 = "0.6"
+libloading = "0.9"
+sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
 
 # Windows desktop app: tray icon, status window (WebView2), start with Windows.
 [target.'cfg(windows)'.dependencies]
+# The microphone, for src/speech.rs.
+cpal = "0.18"
 tao = "0.38"
 wry = "0.58"
 tray-icon = "0.28"
@@ -41,6 +48,7 @@ ureq = { version = "3", default-features = false, features = ["json", "native-tl
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
     "Win32_System_Console",
     "Win32_UI_Shell",
     "Win32_UI_Input_KeyboardAndMouse",

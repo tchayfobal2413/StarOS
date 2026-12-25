@@ -6,15 +6,19 @@ Ce qui s'est dit et décidé dans les conversations avec Claude, pour ne pas rep
 - Le dépôt est **public** : pas d'infos personnelles, pas de clé ni de mot de passe ici.
 - Le détail des fonctions est dans le [README](../README.md), l'historique dans `git log`.
 
-Dernière mise à jour : 24/12/2026.
+Dernière mise à jour : 25/12/2026.
 
 ## Décisions en vigueur
 
 | Date | Décision |
 |---|---|
+| 25/12 | Structure de l'app (choix d'Alexis sur maquettes) : barre du bas à 7 entrées avec icônes, page **Carte** (NAV ne désigne plus que le mode de vol), minage et anti-AFK dans **Activités**, 8 tuiles par défaut sur Vol, toujours modifiables. Une disposition déjà personnalisée ne bouge pas. |
+| 24/12 | Une **issue par tâche**, ouverte au début et complétée à la fin (demande d'Alexis). |
+| 24/12 | Chaque passage sur `PROD` ajoute une entrée en haut de `web/news.js` : c'est la fenêtre « Nouveautés » de l'iPad. |
+| 24/12 | Voix améliorée : moteur local téléchargé à la demande (sherpa-onnx, Parakeet, Supertonic). Celle de Windows reste en secours. |
 | 24/12 | `PROD` sert de branche de test tant qu'on n'est que 2 utilisateurs (voir [CLAUDE.md](../CLAUDE.md)). |
 | 24/12 | Commande vocale : c'est le micro du **PC** qui écoute, reconnaissance locale de Windows, déclenchée par « OK » ou une touche. Désactivée par défaut. |
-| 24/12 | Nav : toucher une **tuile du bas** trace la route directement. Un lieu touché sur la carte ou dans la recherche demande toujours *Tracer la route*. Réglable dans *Réglages › Navigation › Favoris*. |
+| 24/12 | Nav : toucher une **tuile du bas** trace la route directement. Un lieu touché sur la carte ou dans la recherche demande toujours *Tracer la route*. Réglable dans *Réglages › Carte et routes*. |
 | 24/12 | Guilde et Discord ouverts à **tous les joueurs**, avec ou sans StarOS. |
 | 24/12 | Place d'échange : d'abord 100 % Discord (#123), dans l'app seulement si elle est utilisée (#124). aUEC uniquement, jamais d'argent réel. |
 | 24/12 | Langues : français, anglais, allemand, espagnol, chinois. Tout nouveau texte s'écrit en français et doit être traduit à chaque push sur `PROD`. |
@@ -50,14 +54,17 @@ Dernière mise à jour : 24/12/2026.
 ## En attente
 
 **À essayer en jeu**
+- [ ] Nouvelle structure : essayée en démo seulement ; la connexion par étapes et l'ouverture du minage au poste sont à voir avec le vrai jeu.
 - [ ] Tuile *Hangar · Appeler* et « OK, appelle le hangar » (Alt gauche + N) : essayées en démo seulement.
 - [ ] Commande vocale : jamais essayée avec un vrai micro ni sous Windows. Point le plus incertain : les noms de lieux anglais prononcés à la française.
 - [ ] Route directe depuis les tuiles du bas : essayée en mode démo seulement au moment de la livraison.
 - [ ] Minage (#15) : Léo voulait l'essayer avant de le fusionner. Le code **est déjà dans `PROD`** ; aucun essai en jeu n'a été retrouvé.
 - [ ] Fenêtre du PC traduite : vue dans un navigateur, pas sous Windows.
+- [ ] Voix améliorée (#125, #126) : essayée avec des voix de synthèse et du bruit, jamais avec un vrai micro ni sous Windows.
 
 **À faire ou à décider**
-- [ ] Voix de réponse de la commande vocale : Léo trouve celle de Windows mauvaise (24/12). Échantillons de voix libres envoyés (Kokoro, Siwis, Jessica, Pierre), choix attendu.
+- [ ] Modèles 3D par constructeur (choix d'Alexis, 25/12) : Crusader (#49 à #53), Drake (#54, #55, #57 à #61) et Esperia (#63 à #67) terminés sur `feature/alexis`, publiés le 25/12. Reste chez Drake : Dragonfly et MULE. Constructeur suivant dans la liste des issues : Gatac (#68 à #71).
+- [ ] Structure de l'app (#132) : développée et publiée le 25/12 (navigation, Vol, connexion, tuiles, réglages, première ouverture). À essayer sur un vrai iPad et avec le jeu. La mention « projet non officiel » n'est plus sur chaque page : elle est sur l'écran de connexion, à la première ouverture et dans *Réglages › Aide et à propos* (choix proposé, pas encore confirmé).
 - [ ] Traduction automatique : le secret GitHub `ANTHROPIC_API_KEY` (API payante) n'est pas renseigné. Sans lui, le build liste les textes manquants sans les traduire : il faut demander à Claude de les écrire. À jour au 24/12 (0 manquant).
 - [ ] Discord : le plan (`docs/discord-guilde.md`) et le prompt de création (`docs/prompt-discord.md`) sont sur la branche `claude/funny-allen-3i4apq`, pas sur `PROD`. Il manque la date de la première sortie.
 - [ ] Énergie complète comme GameGlass (toutes les colonnes, vrai nombre de crans par vaisseau) : attendait le fichier `.xml` de GameGlass et une capture de l'écran d'énergie du F7. À comparer d'abord avec ce qu'Alexis a fait depuis.

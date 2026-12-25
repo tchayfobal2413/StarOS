@@ -6,6 +6,10 @@
 // Named nodes for the app: "Canopy" (hinged at the nose: +X lifts its rear), "Step" (boarding step under the
 // port sill), "CargoArm" > "CargoRack" (two opposite turns lower the rack level), "CargoHatch",
 // "Wing_R/L" (fold up once landed), "Gear_F/R/L" and "GearDoor_*". The "EngineGlow" material follows engine power.
+//
+// The same airframe gives the other versions (buildMustang*): Alpha Vindicator (white and orange), Beta (closed
+// belly with its cabin module), Gamma and Omega (engine under the tail, a gun under each wing, no chin guns),
+// Delta (chin guns, a gun and a rocket pod under each wing). Sponsors' logos and race numbers are left out.
 
 import { detailKit, bake, curve, rounded, clamp } from '../asgard/detail.js';
 import { panelTexture } from '../asgard/asgard.js';
@@ -41,8 +45,20 @@ const PLAIN = [2036 / SHEET, 1 - 2036 / SHEET];
 
 const GREY = '#8b8c89', LIGHT = '#a1a29e', MID = '#787976', DARK = '#5c5e5d', COAL = '#2b2d2f', BONE = '#b9b3a4', RED = '#8e2322';
 
+/** Colours of the versions; EDGE is the front edge of the wings, fins and intakes, RED the tips. */
+const ALPHA = { GREY, LIGHT, MID, DARK, COAL, EDGE: COAL, BONE, RED, paint: 0x50514f, cap: 0x3b3c37, hull: 0xb6b6b6 };
+const LIVERY = {
+  alpha: ALPHA,
+  vindicator: { ...ALPHA, GREY: '#c2c3c1', LIGHT: '#d0d1ce', MID: '#a4a6a5', DARK: '#707374', EDGE: '#2b2d2f', RED: '#d2801c', paint: 0x3c3e40, cap: 0x313335, hull: 0xd4d4d4, band: '#d2801c', tail: '#424446', wing: '#3b3d3f', chin: '#3f4143' },
+  beta: { ...ALPHA, GREY: '#526a7a', LIGHT: '#5d7687', MID: '#465b69', DARK: '#2f3b44', EDGE: '#25292c', RED: '#d2801c', paint: 0x3a4a55, cap: 0x2f3438, hull: 0xb6b6b6, band: '#d2801c', tail: '#d2801c', wing: '#2b2f31', pod: 0x1f2225 },
+  gamma: { ...ALPHA, GREY: '#5a666b', LIGHT: '#667377', MID: '#4c565b', DARK: '#333c40', EDGE: '#1f56b0', RED: '#3b4448', paint: 0x3b454a, cap: 0x1b4187, hull: 0xb6b6b6, tail: '#26292c', wing: '#1b3468', pod: 0x1c1f22 },
+  delta: { ...ALPHA, GREY: '#5c7040', LIGHT: '#667b48', MID: '#4e6037', DARK: '#3d4d2e', EDGE: '#6f8352', RED: '#c8932c', paint: 0x40502c, cap: 0x4f6138, hull: 0xb0b0b0, tail: '#37532d', wing: '#37532d', pod: 0x47592f },
+  omega: { ...ALPHA, GREY: '#b81c1e', LIGHT: '#c22022', MID: '#9c1719', DARK: '#4c1c1e', EDGE: '#2e3032', RED: '#3a3c3e', paint: 0x2c2e30, cap: 0x26282a, hull: 0xbcbcbc, tail: '#3a3c3e', wing: '#3a3c3e', lip: '#3a3c3e', pod: 0x17191b },
+};
+
 /** Lines drawn on the sheet, kept to be cut in relief too: {view, on, width, p: [[x, y or z…]]} in metres. */
-function hullSheet(THREE, relief) {
+function hullSheet(THREE, relief, livery) {
+  const { GREY, LIGHT, MID, DARK, COAL, EDGE, BONE, RED, band, tail, wing, chin, lip } = livery;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SHEET;
   const g = canvas.getContext('2d');
@@ -90,6 +106,15 @@ function hullSheet(THREE, relief) {
   };
   const clip = (row, h, draw) => { g.save(); g.beginPath(); g.rect(0, row, SHEET, h); g.clip(); draw(); g.restore(); };
 
+  /** Broad colour areas of a version, over the panels (their gaps are also cut in relief): [z, x or y] in metres. */
+  const area = (view, color, ...p) => {
+    if (!color) return;
+    on = null;
+    map = (z, a) => [along(z), view === 'side' ? ROW.side + (2.75 - a) * KY : ROW[view] + a * KX];
+    fill(color, ...p); line('rgba(24,25,26,0.6)', 1.2, ...p, p[0]);
+  };
+  const wingArea = (view) => area(view, wing, [2.57, 7.2], [2.1, 6.8], [1.95, 6.4], [1.6, 6.35], [1.4, 5.5], [0.75, 5.2], [0.4, 4.8], [-1.2, 4.5], [-2.4, 4.0], [-4.2, 4.0], [-4.2, 8.6], [2.9, 8.6], [2.1, 7.75]);
+
   // Seen from above.
   clip(0, 706, () => {
     wear(120, 0, 706);
@@ -108,7 +133,7 @@ function hullSheet(THREE, relief) {
     seam([700, 226], [845, 203], [920, 135], [1000, 133], [1075, 116]); seam([285, 0], [285, 120], [0, 132]); seam([460, 155], [540, 152]);
     // Engine bodies.
     on = 'nac'; map = T(2, 350, 520, 2.368);
-    fill(LIGHT, [1010, 390], [1500, 290], [1710, 498], [1075, 512]); fill(COAL, [930, 382], [1012, 366], [1075, 520], [1000, 520]);
+    fill(LIGHT, [1010, 390], [1500, 290], [1710, 498], [1075, 512]); fill(EDGE, [930, 382], [1012, 366], [1075, 520], [1000, 520]);
     seam([1024, 397], [1110, 383], [1146, 402], [1312, 376]); seam([1270, 322], [1425, 508]); seam([1330, 322], [1475, 496]);
     seam([1366, 370], [1402, 362], [1420, 334], [1690, 297], [1720, 328], [1745, 290], [1765, 288], [1800, 322]);
     dash([1120, 446], [1142, 410]); dash([1665, 410], [1708, 346]); loop([1465, 345], [1505, 336], [1510, 358], [1470, 370]);
@@ -125,13 +150,13 @@ function hullSheet(THREE, relief) {
     // Tail fins.
     on = 'fin'; map = T(1.8, 1050, 520, 3.214);
     fill(LIGHT, [750, 730], [800, 712], [1122, 698], [1535, 1302], [1440, 1300], [990, 850], [835, 810]);
-    fill(COAL, [835, 812], [990, 850], [1445, 1320], [1400, 1322]); fill(RED, [1396, 1320], [1540, 1320], [1575, 1356], [1420, 1356]);
+    fill(EDGE, [835, 812], [990, 850], [1445, 1320], [1400, 1322]); fill(RED, [1396, 1320], [1540, 1320], [1575, 1356], [1420, 1356]);
     seam([992, 850], [1446, 1320]); seam([970, 787], [1155, 768]); seam([1130, 918], [1305, 1118], [1385, 1114]); seam([1090, 920], [1240, 908]); dash([915, 752], [948, 772]);
     // Wings.
     on = 'wing'; map = T(-1.1, 660, 740, 3.83);
     fill(LIGHT, [610, 100], [1760, 130], [1680, 235], [610, 155]); seam([690, 135], [1350, 185], [1410, 128]); for (const x of [1090, 1145, 1322, 1375]) seam([x, 108], [x, 180]);
     seam([610, 150], [1660, 228]); loop([1535, 145], [1635, 148], [1635, 182], [1535, 180]);
-    fill(COAL, [575, 150], [665, 155], [545, 362], [340, 700], [240, 760], [160, 856], [40, 900]);
+    fill(EDGE, [575, 150], [665, 155], [545, 362], [340, 700], [240, 760], [160, 856], [40, 900]);
     fill(RED, [40, 920], [100, 850], [160, 857], [153, 878], [165, 915], [275, 975], [355, 1020], [435, 1045], [435, 1090], [350, 1080]);
     seam([160, 857], [153, 878], [165, 915], [275, 975], [355, 1020], [435, 1045]);
     fill(MID, [935, 400], [1000, 315], [1290, 262], [1600, 285], [1255, 295], [860, 655], [795, 765], [785, 660], [925, 440]);
@@ -142,6 +167,9 @@ function hullSheet(THREE, relief) {
     dash([335, 948], [349, 980]); dash([352, 922], [368, 957]); dash([688, 188], [712, 235]); dash([1020, 330], [1068, 378]);
     for (const [a, b] of [[604, 354], [664, 361], [602, 416], [663, 424], [980, 291], [1302, 276], [408, 823], [400, 932], [806, 665]]) fill('#a3524c', [a - 5, b - 4], [a + 5, b], [a - 5, b + 4]);
     seam([635, 1070], [705, 1040], [1360, 1140], [1590, 1165]); fill('#1b1c1d', [435, 1040], [600, 1050], [600, 1085], [435, 1075]);
+    area('top', tail, [-3.7, 1.0], [-3.7, 1.35], [-4.9, 2.1], [-5.3, 2.25], [-5.9, 3.3], [-6.9, 3.3], [-7.05, 1.0]);
+    area('top', band, [1.9, 3.2], [0.2, 3.32], [-2.8, 3.3], [-5.9, 3.12], [-7.2, 3.1], [-7.2, 3.28], [-5.7, 3.36], [-4.6, 3.9], [1.9, 3.9]);
+    wingArea('top');
   });
 
   // Seen from below.
@@ -178,13 +206,16 @@ function hullSheet(THREE, relief) {
     fill('#8b8262', [1550, 175], [1745, 178], [1650, 392], [1445, 400]); line(BONE, 5, [1550, 172], [1748, 180], [1650, 390], [1440, 400]); for (const y of [218, 252, 282, 315, 350]) dash([1530 + (350 - y) * 0.4, y], [1580 + (350 - y) * 0.4, y]);
     // Wings.
     on = 'wing'; map = (X, Y) => { const [x, z] = under(X, Y, -1.1); return [along(z), ROW.below + x * KX]; };
-    fill(COAL, [845, 340], [890, 325], [770, 150], [742, 120], [700, 100]); fill(RED, [700, 112], [735, 126], [742, 118], [790, 76], [812, 66], [812, 40], [700, 90]);
+    fill(EDGE, [845, 340], [890, 325], [770, 150], [742, 120], [700, 100]); fill(RED, [700, 112], [735, 126], [742, 118], [790, 76], [812, 66], [812, 40], [700, 90]);
     fill(MID, [935, 245], [1010, 300], [1140, 335], [1050, 275], [905, 115], [890, 160], [930, 210]);
     seam([845, 312], [1145, 318]); seam([742, 118], [775, 150], [880, 318]); seam([905, 170], [935, 185], [1010, 270], [1030, 278]); seam([880, 110], [1100, 285], [960, 300]); seam([930, 185], [890, 215], [935, 270]);
     loop([800, 118], [806, 122], [816, 118], [824, 86], [814, 82]); loop([820, 140], [826, 143], [836, 139], [842, 108], [834, 104]); fill('#1b1c1d', [810, 56], [850, 56], [850, 74], [810, 74]);
     // Tail fins.
     on = 'fin'; map = (X, Y) => { const [x, z] = under(X, Y, 1.9); return [along(z), ROW.below + x * KX]; };
-    fill(COAL, [1300, 335], [1345, 305], [1470, 183], [1480, 183], [1370, 300]); fill(RED, [1465, 185], [1525, 185], [1525, 165], [1465, 165]); seam([1345, 305], [1480, 185]); seam([1370, 300], [1425, 308]);
+    fill(EDGE, [1300, 335], [1345, 305], [1470, 183], [1480, 183], [1370, 300]); fill(RED, [1465, 185], [1525, 185], [1525, 165], [1465, 165]); seam([1345, 305], [1480, 185]); seam([1370, 300], [1425, 308]);
+    wingArea('below');
+    area('below', chin, [9.3, 0], [9.3, 0.4], [6.5, 0.64], [4.8, 0.74], [2.6, 0.98], [0.6, 0.8], [0.1, 0.5], [0.1, 0]);
+    area('below', band, [2.1, 1.9], [2.1, 3.6], [1.1, 3.6], [1.1, 1.9]);
   });
 
   // Seen from port.
@@ -209,7 +240,7 @@ function hullSheet(THREE, relief) {
     seam([520, 540], [650, 500], [735, 400]); seam([520, 435], [600, 445], [740, 400]); seam([0, 700], [50, 725], [460, 610], [700, 545]); fill(MID, [440, 590], [860, 490], [910, 485], [780, 540], [420, 640]);
     // Engine body.
     on = 'nac'; map = P(3.1, 190, 330, 2.195);
-    fill(COAL, [1150, 205], [1298, 175], [1430, 430], [1240, 445]); fill(LIGHT, [1300, 178], [1800, 80], [1800, 260], [1610, 200], [1460, 215], [1340, 240]);
+    fill(EDGE, [1150, 205], [1298, 175], [1430, 430], [1240, 445]); fill(LIGHT, [1300, 178], [1800, 80], [1800, 260], [1610, 200], [1460, 215], [1340, 240]);
     fill(DARK, [1340, 240], [1465, 218], [1610, 200], [1800, 262], [1800, 330], [1740, 335], [1640, 435], [1430, 425]);
     seam([1300, 178], [1430, 428]); seam([1340, 240], [1460, 217], [1410, 272], [1360, 285]); seam([1460, 217], [1608, 198], [1800, 260]); seam([1410, 387], [1615, 380], [1640, 352], [1740, 334]);
     line('#d8d9d4', 2, [1262, 277], [1350, 302], [1302, 354]); dash([1610, 155], [1636, 176]); dash([1606, 362], [1614, 370]); fill('#16181a', [1645, 438], [1740, 345], [1800, 340], [1800, 440]);
@@ -225,6 +256,10 @@ function hullSheet(THREE, relief) {
     fill(BONE, [1440, 140], [1490, 200], [1530, 270], [1760, 250], [1760, 130], [1500, 125]); seam([1440, 138], [1530, 270]); seam([1450, 152], [1760, 158]); seam([1680, 128], [1695, 158]); loop([1550, 192], [1600, 190], [1607, 200], [1600, 206], [1553, 206]);
     fill('#d43a26', [1575, 123], [1607, 123], [1607, 130], [1575, 130]);
     for (const [a, b] of [[298, 100], [785, 119], [403, 243], [788, 252], [875, 331]]) fill('#a3524c', [a - 4, b - 4], [a + 5, b], [a - 4, b + 4]);
+    area('side', tail, [-4.9, 2.4], [-4.9, 1.8], [-6.2, 1.5], [-9.4, 1.55], [-9.4, 2.4]);
+    area('side', band, [2.05, 1.25], [1.4, 1.36], [-0.2, 1.08], [-0.95, 1.42], [-5.1, 1.55], [-6.2, 1.5], [-9.1, 1.35], [-9.1, 0.95], [-4.8, 0.6], [-2.9, 0.6], [0.1, 0.58], [0.9, 0.12], [1.6, 0.28]);
+    area('side', lip, [2.6, 2.4], [0.9, 1.75], [0.35, 1.1], [0.9, 0.2], [2.2, -0.3], [2.9, 0]);
+    area('side', chin, [9.6, -1.35], [6.9, -1.42], [5.0, -1.78], [3.2, -1.86], [3.2, -2.4], [9.6, -2.4]);
   });
   g.fillStyle = GREY;
   g.fillRect(2020, 2020, 28, 28);
@@ -242,16 +277,24 @@ function hullSheet(THREE, relief) {
 const STOW = { main: 112, nose: 92 };
 const RAD = Math.PI / 180;
 
-export function buildMustang(THREE) {
+export const buildMustangVindicator = (THREE) => buildMustang(THREE, 'vindicator');
+export const buildMustangBeta = (THREE) => buildMustang(THREE, 'beta');
+export const buildMustangGamma = (THREE) => buildMustang(THREE, 'gamma');
+export const buildMustangDelta = (THREE) => buildMustang(THREE, 'delta');
+export const buildMustangOmega = (THREE) => buildMustang(THREE, 'omega');
+
+export function buildMustang(THREE, version = 'alpha') {
+  const livery = LIVERY[version];
+  const racer = version === 'gamma' || version === 'omega', delta = version === 'delta', cargo = !livery.pod;
   const panels = panelTexture(THREE);
   panels.repeat.set(1, 1);
   const mat = (name, color, extra = {}) =>
     new THREE.MeshStandardMaterial({ name, color, metalness: 0.25, roughness: 0.55, ...extra });
   const relief = [];
   const M = {
-    hull: mat('Hull', 0xb6b6b6, { map: hullSheet(THREE, relief), metalness: 0.2, roughness: 0.52 }),
-    paint: mat('Paint', 0x50514f, { map: panels, metalness: 0.2, roughness: 0.52 }),
-    cap: mat('Cap', 0x3b3c37, { map: panels, metalness: 0.3, roughness: 0.5 }),
+    hull: mat('Hull', livery.hull, { map: hullSheet(THREE, relief, livery), metalness: 0.2, roughness: 0.52 }),
+    paint: mat('Paint', livery.paint, { map: panels, metalness: 0.2, roughness: 0.52 }),
+    cap: mat('Cap', livery.cap, { map: panels, metalness: 0.3, roughness: 0.5 }),
     dark: mat('Dark', 0x26282a, { map: panels, metalness: 0.35, roughness: 0.55 }),
     gap: mat('Gap', 0x17181a, { metalness: 0.2, roughness: 0.8 }),
     black: mat('Black', 0x0f1012, { metalness: 0.4, roughness: 0.6 }),
@@ -272,8 +315,10 @@ export function buildMustang(THREE) {
     navRed: mat('NavRed', 0xff3030, { emissive: 0xff2020, emissiveIntensity: 2 }),
     navGreen: mat('NavGreen', 0x30ff60, { emissive: 0x20ff50, emissiveIntensity: 2 }),
   };
+  M.scoop = version === 'alpha' ? M.paint : mat('Scoop', new THREE.Color(livery.MID).multiplyScalar(0.7), { metalness: 0.2, roughness: 0.52 });
+  if (livery.pod) M.pod = mat('Pod', livery.pod, { map: panels, metalness: 0.35, roughness: 0.42 });
   const root = new THREE.Group();
-  root.name = 'Mustang';
+  root.name = version === 'alpha' ? 'Mustang' : `Mustang_${version}`;
   const { soup, shell, skin, box, slab, prism, lathe, cylinder, bar, group } = detailKit(THREE, root);
   /** Builds the port side, then the same mirrored to starboard. */
   const both = (build, parent = root) => {
@@ -365,7 +410,7 @@ export function buildMustang(THREE) {
   };
   for (const z of [6.55, 6.2, 5.8, 5.4, 5, 4.6, 4.35, 4.15, 3.95]) body(z, { open: true });
   for (const z of [3.94, 3.4, 3.05, 2.4, 1.5, 0.5, BAY[0] + 0.004]) body(z);
-  for (const z of [BAY[0], -1, -2.2, -3.5, -4.6, -5.5, BAY[1]]) body(z, { bay: true });
+  for (const z of [BAY[0], -1, -2.2, -3.5, -4.6, -5.5, BAY[1]]) body(z, { bay: cargo });
   for (const z of [BAY[1] - 0.004, -6.5, -7.1]) body(z);
   push(-7.42, [[0, 0.77], [0.26, 0.77], [0.4, 0.68], [0.52, 0.6], [0.6, 0.52], [0.6, 0.44], [0.56, 0.38], [0.46, 0.33], [0.4, 0.33], [0.2, 0.33], [0, 0.33]]);
   skinOf.body.push(skin(rings, M.hull, { crease: 26 }));
@@ -588,7 +633,7 @@ export function buildMustang(THREE) {
     for (const z of [-5.9, -8.1]) box(0.05, 0.06, 0.24, ...on(z, 0.4, 0.02), z < -8 ? M.lamp : M.orange, p); bar(on(-5.4, 0.3, 0.03), on(-8.6, 0.3, 0.03), 0.03, 0.03, M.steel, p);
     // Scoop on the outer face.
     const face = (z, t, out = 0) => { const q = nac(z), a = q[2], b = q[3]; const d = [b[1] - a[1], a[0] - b[0]], l = Math.hypot(...d); return [a[0] + (b[0] - a[0]) * t - (d[0] / l) * out, a[1] + (b[1] - a[1]) * t - (d[1] / l) * out, z]; };
-    ribbon([face(-1.0, 0.36, 0.01), face(-2.6, 0.2, 0.07)], [face(-1.15, 0.62, 0.01), face(-3.3, 0.66, 0.07)], M.paint, [9, 3, 0], p);
+    ribbon([face(-1.0, 0.36, 0.01), face(-2.6, 0.2, 0.07)], [face(-1.15, 0.62, 0.01), face(-3.3, 0.66, 0.07)], M.scoop, [9, 3, 0], p);
     ribbon([face(-2.6, 0.2, 0.07), face(-2.75, 0.22, 0.005)], [face(-3.3, 0.66, 0.07), face(-3.45, 0.66, 0.005)], M.black, [6, 3, -9], p);
     bar(face(-1.05, 0.36, 0.035), face(-2.62, 0.2, 0.085), 0.05, 0.05, M.white, p); bar(face(-1.15, 0.62, 0.035), face(-3.3, 0.66, 0.085), 0.05, 0.05, M.white, p);
     // Inner face: exchanger window near the front, grille aft.
@@ -694,6 +739,21 @@ export function buildMustang(THREE) {
       m.rotation.z = -0.63;
       slab([[0.75, 0], [0.45, -0.12], [-0.55, -0.12], [-0.85, 0]], -0.09, 0.09, M.dark, { parent: m, bevel: 0.02 });
       box(0.11, 0.09, 0.78, 0, -0.16, -0.05, M.white, { parent: m }); for (const z2 of [-0.42, 0.32]) cylinder(0.045, 0.13, 0, -0.16, z2, M.steel, 'x', { parent: m, segments: 8 }); box(0.12, 0.05, 0.2, 0, -0.17, -0.05, M.bone, { parent: m });
+      const inner = u === 915, q = { parent: m };
+      if (inner && racer) { // slim gun, pale barrel
+        prism([[-0.09, -0.42], [0.09, -0.42], [0.12, -0.34], [0.1, -0.22], [-0.1, -0.22], [-0.12, -0.34]], -0.75, 0.55, M.steel, { ...q, bevel: 0.03 }); box(0.14, 0.12, 0.4, 0, -0.32, -0.85, M.cap, { ...q, bevel: 0.03 });
+        lathe([[0.075, 0], [0.07, 0.3], [0.04, 0.36], [0.035, 1.15], [0.05, 1.18], [0.05, 1.32], [0.02, 1.32]], 0, -0.32, 0.55, M.white, 'z', { ...q, segments: 12 });
+      }
+      if (inner && delta) { // rotary gun
+        prism([[-0.13, -0.5], [0.13, -0.5], [0.16, -0.38], [0.12, -0.22], [-0.12, -0.22], [-0.16, -0.38]], -0.95, 0.35, M.dark, { ...q, bevel: 0.03 }); cylinder(0.14, 0.22, 0, -0.37, 0.45, M.black, 'z', { ...q, segments: 14 });
+        for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; cylinder(0.026, 1.2, Math.cos(a) * 0.075, -0.37 + Math.sin(a) * 0.075, 1.1, M.dark, 'z', { ...q, segments: 7 }); }
+        for (const z2 of [0.95, 1.6]) cylinder(0.115, 0.05, 0, -0.37, z2, M.steel, 'z', { ...q, segments: 14 }); box(0.05, 0.05, 0.3, 0.15, -0.36, -0.3, M.orange, q);
+      }
+      if (!inner && delta) { // rocket pod: seven tubes in a drum
+        lathe([[0.16, -0.62], [0.22, -0.5], [0.22, 0.42], [0.2, 0.46], [0, 0.46]], 0, -0.43, 0, M.steel, 'z', { ...q, segments: 18 }); for (const z2 of [-0.4, 0.3]) cylinder(0.232, 0.05, 0, -0.43, z2, M.dark, 'z', { ...q, segments: 18 });
+        for (let i = 0; i < 7; i++) { const a = (i * Math.PI) / 3, k = i < 6 ? 0.135 : 0; cylinder(0.052, 0.03, Math.cos(a) * k, -0.43 + Math.sin(a) * k, 0.462, M.black, 'z', { ...q, segments: 10 }); }
+        lathe([[0.15, 0], [0.06, 0.3], [0, 0.32]].map(([a, b]) => [a, -b]).reverse(), 0, -0.43, -0.62, M.dark, 'z', { ...q, segments: 14 });
+      }
     }
     // Hinge knuckles.
     for (const z of [1.55, 0.35, -0.85, -2.0]) cylinder(0.075, 0.42, 4.0, 0.04, z, M.steel, 'z', { parent: o, segments: 10 });
@@ -731,8 +791,9 @@ export function buildMustang(THREE) {
     for (const [o] of wingAxes) soup(strips.wing, M.gap, undefined, o, 30);
   }
 
-  // MARK: Chin guns
-  {
+  // MARK: Chin guns; a plain cover on the racers
+  if (racer) prism([[0.3, -1.8], [0.22, -1.98], [-0.22, -1.98], [-0.3, -1.8]], 8.0, 8.9, M.paint, { bevel: 0.04 });
+  else {
     lathe([[0.3, 0.12], [0.34, 0.0], [0.34, -0.16], [0.26, -0.22]], 0, -1.86, 8.42, M.steel, 'y', { segments: 20 });
     prism([[0.34, -2.14], [0.4, -2.24], [0.36, -2.36], [0.24, -2.42], [-0.24, -2.42], [-0.36, -2.36], [-0.4, -2.24], [-0.34, -2.14], [-0.24, -2.04], [0.24, -2.04]], 8.05, 8.8, M.dark, { bevel: 0.05 });
     box(0.26, 0.1, 0.05, 0, -2.2, 8.82, M.lamp); box(0.36, 0.04, 0.08, 0, -2.11, 8.82, M.white); box(0.4, 0.03, 0.4, 0, -2.43, 8.45, M.white); box(0.2, 0.04, 0.26, 0, -2.44, 8.45, M.dark);
@@ -753,43 +814,79 @@ export function buildMustang(THREE) {
     });
   }
 
-  // MARK: Cargo rack under the tail
-  // The rack is drawn at rest along the sloping belly. Two equal and opposite arms lower it straight down.
-  const ARM = { length: 0.85, start: 52 };
-  const a0 = ARM.start * RAD;
-  const arm = group('CargoArm', 0, 0, -3.15), rack = group('CargoRack', 0, Math.sin(a0) * ARM.length, Math.cos(a0) * ARM.length, arm);
-  arm.position.y = -0.95 - Math.sin(a0) * ARM.length; arm.position.z = -3.15 - Math.cos(a0) * ARM.length;
-  const SLOPE = Math.atan2(1.63, 5.35);
-  {
-    // Local axes of the rack: level once lowered, so it is built level and tilted at rest.
-    const p = { parent: rack };
-    for (const x of [-0.72, 0, 0.72]) box(x ? 0.1 : 0.05, 0.14, 4.7, x, 0, 0, M.dark, p);
-    for (let i = 0; i < 5; i++) box(1.5, 0.12, 0.13, 0, 0.0, -2.28 + i * 1.14, M.paint, p);
-    for (let c = 0; c < 4; c++) {
-      const z = -1.71 + c * 1.14;
-      for (const x of [-0.35, 0.35]) {
-        for (let i = 0; i < 4; i++) box(0.58, 0.05, 0.05, x, -0.03, z + 0.08 + i * 0.1, M.steel, p);
-        box(0.6, 0.06, 0.4, x, 0.0, z - 0.25, M.dark, p); box(0.3, 0.05, 0.05, x, -0.04, z - 0.25, M.steel, p);
-      }
+  if (!cargo) {
+    // MARK: Closed belly: a smooth module in place of the rack, with the racers' engine or a hatch at its end
+    const mid = (z) => keelY(z), out = (z) => keelX(z);
+    const panel = [[-0.5, 0.94, 0.02], [-0.75, 0.93, 0.09], [-2.0, 0.92, 0.2], [-3.6, 0.92, 0.24], [-4.9, 0.9, 0.2], [-6.3, 0.86, 0.12], [-6.75, 0.82, 0.02]];
+    skin(panel.map(([z, k, d]) => whole([[0, mid(z) + 0.12], [out(z) * k, mid(z) + 0.12], [out(z) * k, mid(z) - 0.02 - d * 0.35], [out(z) * k * 0.66, mid(z) - 0.03 - d], [0, mid(z) - 0.03 - d]].map(([x, y]) => [x, y, z]))), M.pod, { crease: 18 });
+    const flat = (z) => mid(z) - 0.03 - curve([[-6.75, 0.02], [-6.3, 0.12], [-4.9, 0.2], [-3.6, 0.24], [-2, 0.2], [-0.75, 0.09]])(z);
+    const plate = (pts, h, m) => shell(pts, (x, z) => flat(z) + 0.04, (x, z) => flat(z) - h, m, { cell: 0.6, round: 0.015, crease: 25 });
+    plate([[-0.42, -0.95], [0.42, -0.95], [0.3, -1.75], [-0.3, -1.75]], 0.035, M.paint); for (let i = 0; i < 4; i++) bar([-0.28 + i * 0.02, flat(-1.1 - i * 0.16) - 0.045, -1.1 - i * 0.16], [0.28 - i * 0.02, flat(-1.1 - i * 0.16) - 0.045, -1.1 - i * 0.16], 0.04, 0.03, M.dark);
+    both((g) => {
+      bar([0.72, flat(-1.0) + 0.0, -1.0], [0.34, flat(-3.3) - 0.01, -3.3], 0.05, 0.05, M.dark, { parent: g }); bar([0.34, flat(-3.3) - 0.01, -3.3], [0.5, flat(-5.0) - 0.01, -5.0], 0.05, 0.05, M.dark, { parent: g });
+      for (const z of [-1.5, -2.6, -4.2]) box(0.1, 0.03, 0.26, 0.6 - (z < -3 ? 0.14 : 0), flat(z) + 0.0, z, M.steel, { parent: g, turn: [-0.27, 0, 0] });
+      box(0.22, 0.04, 0.05, 0.86, flat(-0.72) + 0.05, -0.72, M.lamp, { parent: g });
+    });
+    box(0.3, 0.05, 0.12, 0, flat(-2.3) - 0.01, -2.3, M.steel, { turn: [-0.27, 0, 0] });
+    if (racer) {
+      // Engine under the tail: a squared housing with a pale frame around two small nozzles.
+      slab([[-7.5, 0.5], [-7.62, 0.34], [-7.5, -0.1], [-7.2, -0.22], [-5.6, -0.72], [-5.35, -0.6], [-5.35, -0.2], [-7.0, 0.35]], -0.5, 0.5, M.dark, { bevel: 0.05 });
+      both((g) => { slab([[-7.4, 0.3], [-7.44, -0.05], [-7.1, -0.16], [-5.9, -0.54], [-5.9, -0.3]], 0.5, 0.6, M.paint, { parent: g, bevel: 0.03 }); for (let i = 0; i < 6; i++) box(0.03, 0.2, 0.09, 0.61, -0.33 + i * 0.055, -6.1 - i * 0.18, M.black, { parent: g }); });
+      const back = group('', 0, 0.12, -7.56); back.rotation.x = -0.3; // −Z looks aft, a little down
+      const q = { parent: back };
+      box(0.92, 0.42, 0.1, 0, 0, 0, M.black, { ...q, bevel: 0.03 });
+      for (const x of [-0.45, 0.45]) box(0.05, 0.4, 0.06, x, 0, -0.06, M.white, q); for (const y of [-0.2, 0.2]) box(0.7, 0.045, 0.06, 0, y, -0.06, version === 'gamma' ? M.cap : M.white, q);
+      for (const x of [-0.22, 0.22]) { cylinder(0.155, 0.1, x, 0, -0.07, M.steel, 'z', { ...q, segments: 20 }); cylinder(0.125, 0.06, x, 0, -0.1, M.black, 'z', { ...q, segments: 20 }); cylinder(0.09, 0.05, x, 0, -0.115, M.glow, 'z', { ...q, segments: 18 }); }
+      for (let i = 0; i < 6; i++) box(0.09, 0.03, 0.1, -0.3 + i * 0.12, -0.27, 0.05, M.steel, q);
+      for (let i = 0; i < 5; i++) box(0.7, 0.03, 0.06, 0, -0.43 + i * 0.05 - 0.29, -5.75 - i * -0.0 - i * 0.16, M.steel, { turn: [-0.3, 0, 0] });
+    } else {
+      // Cabin hatch at the tail, grated, in the hull's colour.
+      plate([[-0.5, -4.55], [0.5, -4.55], [0.62, -4.85], [0.55, -6.55], [-0.55, -6.55], [-0.62, -4.85]], 0.06, M.paint);
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 9; c++) { const z = -5.95 - r * 0.13; box(0.05, 0.02, 0.05, -0.36 + c * 0.09, flat(z) - 0.065, z, M.black, { turn: [-0.27, 0, 0] }); }
+      for (const z of [-4.75, -6.45]) bar([-0.45, flat(z) - 0.06, z], [0.45, flat(z) - 0.06, z], 0.05, 0.04, M.dark);
+      both((g) => { bar([0.7, flat(-4.8) + 0.03, -4.8], [0.6, flat(-6.5) + 0.03, -6.5], 0.06, 0.1, M.dark, { parent: g }); box(0.06, 0.05, 0.3, 0.44, flat(-5.2) - 0.06, -5.2, M.steel, { parent: g, turn: [-0.27, 0, 0] }); });
     }
-    for (const x of [-0.66, 0.66]) for (const z of [-2.1, 2.1]) box(0.14, 0.05, 0.08, x, -0.09, z, M.lamp, p);
-    // Clamps gripping the sides.
-    for (const x of [-0.82, 0.82]) for (const z of [-1.3, 0.9]) { box(0.1, 0.26, 0.24, x, 0.1, z, M.olive, p); box(0.06, 0.4, 0.1, x * 1.02, 0.26, z, M.dark, p); }
+    both((g) => box(0.18, 0.03, 0.05, 0.2, 0.36, -7.47, M.navRed, { parent: g }));
   }
-  // Bay fittings: rails, ceiling ribs, lights.
-  both((g) => {
-    bar([0.9, -1.35, -0.7], [0.72, 0.1, -5.7], 0.05, 0.12, M.steel, { parent: g }); bar([0.9, -0.9, -0.7], [0.74, 0.3, -5.6], 0.06, 0.06, M.olive, { parent: g });
-    for (const z of [-1.4, -2.9, -4.4]) box(0.08, 0.5, 0.18, bayX(z) - 0.06, (roofY(z) + keelY(z)) / 2, z, M.bone, { parent: g, turn: [-0.27, 0, 0] });
-  });
-  ribbon([-0.5, -3, -5.8].map((z) => [-bayX(z) + 0.01, roofY(z) - 0.012, z]), [-0.5, -3, -5.8].map((z) => [bayX(z) - 0.01, roofY(z) - 0.012, z]), M.black, [0, -5, -3]);
-  for (let i = 0; i < 7; i++) { const z = -0.9 - i * 0.75; box(1.6, 0.07, 0.1, 0, roofY(z) - 0.04, z, M.dark, { turn: [-0.21, 0, 0] }); }
-  // Tail hatch closing the bay, hinged at the stern.
-  const hatch = group('CargoHatch', 0, 0.24, -7.12);
-  {
-    const p = { parent: hatch }, k = 0.27;
-    slab([[0.02, 0], [0.05, -0.05], [1.22, -0.05 - 1.2 * k], [1.24, -1.2 * k + 0.06]], -0.56, 0.56, M.dark, { ...p, bevel: 0.02 });
-    both((g) => { slab([[0.3, -0.13], [0.5, -0.2], [1.15, -0.375], [1.2, -0.38], [1.2, -0.36]], 0.44, 0.58, M.bone, { parent: g, bevel: 0.01 }); bar([0.12, -0.17, 0.4], [0.3, -0.25, 0.7], 0.03, 0.02, M.white, { parent: g }); box(0.18, 0.03, 0.05, 0.2, -0.09, 0.1, M.navRed, { parent: g, turn: [0.27, 0, 0] }); }, hatch);
-    for (const z of [0.55, 0.75, 0.95]) box(0.5, 0.02, 0.05, 0, -0.06 - z * k, z, M.black, { ...p, turn: [0.27, 0, 0] });
+  // MARK: Cargo rack under the tail
+  let arm, rack;
+  if (cargo) {
+    // The rack is drawn at rest along the sloping belly. Two equal and opposite arms lower it straight down.
+    const ARM = { length: 0.85, start: 52 };
+    const a0 = ARM.start * RAD;
+    arm = group('CargoArm', 0, 0, -3.15); rack = group('CargoRack', 0, Math.sin(a0) * ARM.length, Math.cos(a0) * ARM.length, arm);
+    arm.position.y = -0.95 - Math.sin(a0) * ARM.length; arm.position.z = -3.15 - Math.cos(a0) * ARM.length;
+    {
+      // Local axes of the rack: level once lowered, so it is built level and tilted at rest.
+      const p = { parent: rack };
+      for (const x of [-0.72, 0, 0.72]) box(x ? 0.1 : 0.05, 0.14, 4.7, x, 0, 0, M.dark, p);
+      for (let i = 0; i < 5; i++) box(1.5, 0.12, 0.13, 0, 0.0, -2.28 + i * 1.14, M.paint, p);
+      for (let c = 0; c < 4; c++) {
+        const z = -1.71 + c * 1.14;
+        for (const x of [-0.35, 0.35]) {
+          for (let i = 0; i < 4; i++) box(0.58, 0.05, 0.05, x, -0.03, z + 0.08 + i * 0.1, M.steel, p);
+          box(0.6, 0.06, 0.4, x, 0.0, z - 0.25, M.dark, p); box(0.3, 0.05, 0.05, x, -0.04, z - 0.25, M.steel, p);
+        }
+      }
+      for (const x of [-0.66, 0.66]) for (const z of [-2.1, 2.1]) box(0.14, 0.05, 0.08, x, -0.09, z, M.lamp, p);
+      // Clamps gripping the sides.
+      for (const x of [-0.82, 0.82]) for (const z of [-1.3, 0.9]) { box(0.1, 0.26, 0.24, x, 0.1, z, M.olive, p); box(0.06, 0.4, 0.1, x * 1.02, 0.26, z, M.dark, p); }
+    }
+    // Bay fittings: rails, ceiling ribs, lights.
+    both((g) => {
+      bar([0.9, -1.35, -0.7], [0.72, 0.1, -5.7], 0.05, 0.12, M.steel, { parent: g }); bar([0.9, -0.9, -0.7], [0.74, 0.3, -5.6], 0.06, 0.06, M.olive, { parent: g });
+      for (const z of [-1.4, -2.9, -4.4]) box(0.08, 0.5, 0.18, bayX(z) - 0.06, (roofY(z) + keelY(z)) / 2, z, M.bone, { parent: g, turn: [-0.27, 0, 0] });
+    });
+    ribbon([-0.5, -3, -5.8].map((z) => [-bayX(z) + 0.01, roofY(z) - 0.012, z]), [-0.5, -3, -5.8].map((z) => [bayX(z) - 0.01, roofY(z) - 0.012, z]), M.black, [0, -5, -3]);
+    for (let i = 0; i < 7; i++) { const z = -0.9 - i * 0.75; box(1.6, 0.07, 0.1, 0, roofY(z) - 0.04, z, M.dark, { turn: [-0.21, 0, 0] }); }
+    // Tail hatch closing the bay, hinged at the stern.
+    const hatch = group('CargoHatch', 0, 0.24, -7.12);
+    {
+      const p = { parent: hatch }, k = 0.27;
+      slab([[0.02, 0], [0.05, -0.05], [1.22, -0.05 - 1.2 * k], [1.24, -1.2 * k + 0.06]], -0.56, 0.56, M.dark, { ...p, bevel: 0.02 });
+      both((g) => { slab([[0.3, -0.13], [0.5, -0.2], [1.15, -0.375], [1.2, -0.38], [1.2, -0.36]], 0.44, 0.58, M.bone, { parent: g, bevel: 0.01 }); bar([0.12, -0.17, 0.4], [0.3, -0.25, 0.7], 0.03, 0.02, M.white, { parent: g }); box(0.18, 0.03, 0.05, 0.2, -0.09, 0.1, M.navRed, { parent: g, turn: [0.27, 0, 0] }); }, hatch);
+      for (const z of [0.55, 0.75, 0.95]) box(0.5, 0.02, 0.05, 0, -0.06 - z * k, z, M.black, { ...p, turn: [0.27, 0, 0] });
+    }
   }
 
   // MARK: Landing gear, drawn deployed; stowed once baked
@@ -851,12 +948,12 @@ export function buildMustang(THREE) {
   // Occlusion is computed with the gear down and its doors open, the rest as in flight.
   const open = [[outer[0], 96], [outer[1], -96], [inner[0], -96], [inner[1], 96], [noseDoors[0], 96], [noseDoors[1], -96]];
   for (const [o, a] of open) o.rotation.z = a * RAD;
-  rack.rotation.x = SLOPE; // along the belly in flight
+  if (cargo) rack.rotation.x = Math.atan2(1.63, 5.35); // along the belly in flight
   const boxMap = (p, n) => { const [x, y, z] = n.map(Math.abs); return (y > x && y > z ? [p[0], p[2]] : x > z ? [p[2], p[1]] : [p[0], p[1]]).map((v) => v / 3.2); };
   const model = bake(THREE, root, {
-    moving: ['Canopy', 'Step', 'Step_Low', 'CargoArm', 'CargoRack', 'CargoHatch', 'Wing_R', 'Wing_L', 'Gear_R', 'Gear_L', 'Gear_F', 'GearDoor_R', 'GearDoor_L', 'GearDoor_IR', 'GearDoor_IL', 'GearDoor_FR', 'GearDoor_FL'],
+    moving: ['Canopy', 'Step', 'Step_Low', ...(cargo ? ['CargoArm', 'CargoRack', 'CargoHatch'] : []), 'Wing_R', 'Wing_L', 'Gear_R', 'Gear_L', 'Gear_F', 'GearDoor_R', 'GearDoor_L', 'GearDoor_IR', 'GearDoor_IL', 'GearDoor_FR', 'GearDoor_FL'],
     share: { Gear_L: 'Gear_R', GearDoor_L: 'GearDoor_R', GearDoor_IL: 'GearDoor_IR', GearDoor_FL: 'GearDoor_FR' },
-    keep: (x, y, z) => (Math.abs(x) < 1 && z < -0.3 && z > -7 && y < 0.7) || (Math.abs(x) > 1.8 && Math.abs(x) < 3.2 && y < -0.3 && z < 0.8 && z > -3.4) || (Math.abs(x) > 3.9 && Math.abs(x) < 4.1) || (Math.abs(x) < 0.4 && y < -1.9 && z > 6 && z < 7.8),
+    keep: (x, y, z) => (cargo && Math.abs(x) < 1 && z < -0.3 && z > -7 && y < 0.7) || (Math.abs(x) > 1.8 && Math.abs(x) < 3.2 && y < -0.3 && z < 0.8 && z > -3.4) || (Math.abs(x) > 3.9 && Math.abs(x) < 4.1) || (Math.abs(x) < 0.4 && y < -1.9 && z > 6 && z < 7.8),
     noShadow: ['Glass', 'Gap', 'Screen', 'Lamp', 'Accent', 'EngineGlow', 'NavRed', 'NavGreen'],
     maxEdge: 1.3,
     uv: (material, p, n) => {

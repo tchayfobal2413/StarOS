@@ -28,11 +28,14 @@ use crate::{
     nav::{chord, normalize_chord, Destination, Nav, Shortcut},
     places::compact,
     power::Power,
+    sounds::{Index, Said},
+    speech,
 };
 
 pub const VOICE_FILE: &str = "staros-voice.json";
 const MAX_PHRASES: usize = 8;
 const MAX_PHRASE: usize = 60;
+#[cfg_attr(not(windows), allow(dead_code))]
 /// Below this, it was probably not said to StarOS: not even shown.
 const NOISE: f32 = 0.25;
 
@@ -66,11 +69,13 @@ pub struct Settings {
     pub strictness: Strictness,
     /// The PC says what it understood.
     pub speak: bool,
+    /// Which of the better voice's ten voices.
+    pub voice: u8,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { enabled: false, trigger: Trigger::Word, word: "OK".into(), key: "NUM0".into(), strictness: Strictness::Normal, speak: true }
+        Self { enabled: false, trigger: Trigger::Word, word: "OK".into(), key: "NUM0".into(), strictness: Strictness::Normal, speak: true, voice: 0 }
     }
 }
 
@@ -368,6 +373,12 @@ pub struct Vocab {
 }
 
 impl Vocab {
+    /// The same phrases, by their sounds.
+    pub fn index(&self) -> Index<Target> {
+        Index::new(self.word.as_deref(), &self.commands, &self.verbs, &self.places)
+    }
+
+    #[cfg_attr(not(windows), allow(dead_code))]
     /// What a whole phrase asks for.
     pub fn understand(&self, text: &str) -> Option<Target> {
         let text = spoken(text);
@@ -380,6 +391,25 @@ impl Vocab {
             self.verbs.iter().find_map(|verb| find(&self.places, text.strip_prefix(verb.as_str())?.strip_prefix(' ')?))
         })
     }
+}
+
+/// Whether a phrase found by its sounds can be run: close enough, and clearly closer than the next one.
+fn sure(target: &Target, score: f32, ahead: f32, strictness: Strictness) -> bool {
+    let (mut least, margin) = match strictness {
+        Strictness::Loose => (0.5, 0.03),
+        Strictness::Normal => (0.62, 0.045),
+        Strictness::Strict => (0.75, 0.1),
+    };
+    if matches!(target, Target::Command(i) if COMMANDS[*i].risky) {
+        least += 0.12;
+    }
+    score >= least && ahead >= margin
+}
+
+/// Whether the first reading of a sound is enough: a phrase almost word for word. A second reading
+/// helps otherwise, even when the word wasn't there: it may have been taken for English.
+fn clear(said: &Said<Target>) -> bool {
+    matches!(said, Said::Phrase(_, score, ahead) if *score >= 0.92 && *ahead >= 0.12)
 }
 
 /// Adds a phrase unless it is empty or already taken: the first one wins.
@@ -565,11 +595,30 @@ pub struct Listening {
     pub generation: u64,
     /// None: closed microphone.
     pub vocab: Option<Arc<Vocab>>,
+    /// The same phrases by their sounds, for the better voice.
+    index: Option<Arc<Index<Target>>>,
     /// Virtual keys to hold while speaking; empty with a word.
     pub keys: Vec<u16>,
 }
 
+/// The better voice (speech.rs): absent, downloading, installing, ready, or failed (Windows' instead).
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct Better {
+    state: &'static str,
+    /// Percent downloaded.
+    progress: u8,
+    error: Option<String>,
+}
+
+impl Better {
+    fn new(state: &'static str) -> Self {
+        Self { state, ..Self::default() }
+    }
+}
+
 pub struct Voice {
+    better: Mutex<Better>,
     path: PathBuf,
     demo: bool,
     hub: Hub,
@@ -619,13 +668,20 @@ impl Voice {
                 watching.rebuild(place.as_deref());
             }
         });
+        #[cfg(windows)]
+        if !demo {
+            let (voice, runtime) = (voice.clone(), tokio::runtime::Handle::current());
+            std::thread::Builder::new().name("voix améliorée".into()).spawn(move || speech::run(&voice, &runtime)).expect("thread voix");
+        }
         voice
     }
 
     fn load(path: PathBuf, demo: bool, hub: Hub, nav: Arc<Nav>, power: Arc<Power>, catalog: Arc<catalog::Store>) -> Arc<Self> {
         let file = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         let engine = if demo { "demo" } else if cfg!(windows) { "off" } else { "unavailable" };
+        let better = if !demo && speech::installed(&speech::folder(&path)) { "ready" } else { "absent" };
         let voice = Arc::new(Self {
+            better: Mutex::new(Better::new(better)),
             path, demo, hub, nav, power, catalog,
             file: Mutex::new(file),
             listening: Mutex::default(),
@@ -656,7 +712,8 @@ impl Voice {
         {
             let mut listening = self.listening.lock().unwrap();
             if listening.vocab != vocab || listening.keys != keys {
-                *listening = Listening { generation: listening.generation + 1, vocab, keys };
+                let index = vocab.as_ref().map(|v| Arc::new(v.index()));
+                *listening = Listening { generation: listening.generation + 1, vocab, index, keys };
             }
         }
         self.publish();
@@ -683,6 +740,7 @@ impl Voice {
             "data": {
                 "settings": file.settings, "state": state, "error": error, "commands": commands,
                 "places": places, "heard": *self.heard.lock().unwrap(),
+                "better": *self.better.lock().unwrap(), "betterSize": speech::size() / 1_000_000, "voices": speech::VOICES,
             }
         });
         let message: Arc<str> = Arc::from(message.to_string());
@@ -742,16 +800,143 @@ impl Voice {
         if !self.demo {
             return TriggerReply::new("notAllowed", "Réservé à la démo");
         }
-        self.hear(text, 1.0).await;
+        self.hear_freely(&[text.to_owned()], false).await;
+        TriggerReply::new("ok", "")
+    }
+
+    // MARK: - The better voice
+
+    fn set_better(&self, better: Better) {
+        *self.better.lock().unwrap() = better;
+        self.publish();
+    }
+
+    #[cfg_attr(not(windows), allow(dead_code))]
+    /// Whether it does the listening and the talking, instead of Windows.
+    pub fn better(&self) -> bool {
+        self.better.lock().unwrap().state == "ready"
+    }
+
+    pub fn better_dir(&self) -> PathBuf {
+        speech::folder(&self.path)
+    }
+
+    #[cfg_attr(not(windows), allow(dead_code))]
+    /// It is there but doesn't work on this PC: Windows' takes over until the next start.
+    pub fn give_up_better(&self, error: String) {
+        self.set_better(Better { error: Some(error), ..Better::new("failed") });
+    }
+
+    /// Downloads it, then uses it at once.
+    pub fn install_better(self: &Arc<Self>) -> TriggerReply {
+        if !cfg!(windows) && !self.demo {
+            return TriggerReply::new("notAllowed", "StarOS doit tourner sur le PC Windows du jeu.");
+        }
+        {
+            let mut better = self.better.lock().unwrap();
+            if better.state == "downloading" || better.state == "ready" {
+                return TriggerReply::new("ok", "");
+            }
+            *better = Better::new("downloading");
+        }
+        self.publish();
+        let voice = self.clone();
+        tokio::spawn(async move {
+            let progress = |percent: u8| {
+                if voice.better.lock().unwrap().progress != percent {
+                    voice.set_better(Better { progress: percent, ..Better::new("downloading") });
+                }
+            };
+            let done = if voice.demo {
+                for percent in 0..=100 {
+                    progress(percent); // nothing to download in the demo: only shown
+                    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+                }
+                Ok(())
+            } else {
+                speech::install(&voice.better_dir(), |bytes| progress((bytes * 100 / speech::size()) as u8)).await
+            };
+            match done {
+                Ok(()) => voice.set_better(Better::new("ready")),
+                Err(error) => {
+                    tracing::warn!(%error, "voix améliorée");
+                    voice.set_better(Better { error: Some(format!("Téléchargement interrompu : {error}")), ..Better::new("absent") });
+                }
+            }
+        });
+        TriggerReply::new("ok", "")
+    }
+
+    /// Says a sentence on the PC, to choose the voice.
+    pub fn try_voice(&self) -> TriggerReply {
+        if !self.demo && !self.file.lock().unwrap().settings.enabled {
+            return TriggerReply::new("notAllowed", "Active d'abord la commande vocale");
+        }
+        if !self.demo {
+            self.to_say.lock().unwrap().push("Train sorti. Route vers Everus Harbor.".into()); // i18n: off
+        }
         TriggerReply::new("ok", "")
     }
 
     #[cfg_attr(not(windows), allow(dead_code))]
-    fn set_engine(&self, state: &'static str, error: Option<String>) {
+    pub fn listening(&self) -> Listening {
+        self.listening.lock().unwrap().clone()
+    }
+
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn take_said(&self) -> Vec<String> {
+        std::mem::take(&mut *self.to_say.lock().unwrap())
+    }
+
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn speaker(&self) -> u8 {
+        self.file.lock().unwrap().settings.voice
+    }
+
+    /// Whether these keys are down now.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn held(&self, _keys: &[u16]) -> bool {
+        #[cfg(windows)]
+        return sapi::held(_keys);
+        #[cfg(not(windows))]
+        false
+    }
+
+    /// Only the word to say first, alone: the command follows.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn is_call(&self, text: &str) -> bool {
+        self.listening.lock().unwrap().index.as_ref().is_some_and(|i| i.is_word(text))
+    }
+
+    /// Whether the first reading of a sound is worth a second one.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn doubtful(&self, text: &str, called: bool) -> bool {
+        self.listening.lock().unwrap().index.as_ref().is_some_and(|i| !clear(&i.find(&[text], called)))
+    }
+
+    /// Runs what the readings of a sentence ask for, if they are close enough to a known phrase.
+    /// `called`: the word to say first came just before.
+    pub async fn hear_freely(self: &Arc<Self>, texts: &[String], called: bool) {
+        let Some(index) = self.listening.lock().unwrap().index.clone() else { return };
+        let Said::Phrase(target, score, ahead) = index.find(texts, called) else { return };
+        // A sentence said to someone else, that only began with the word.
+        if score < 0.61 {
+            return;
+        }
+        let strictness = self.file.lock().unwrap().settings.strictness;
+        let run = sure(&target, score, ahead, strictness);
+        // The reading that has the most to say.
+        let text = texts.iter().max_by_key(|t| t.len()).map_or("", String::as_str);
+        self.answer(text, score, Some(target), run).await;
+    }
+
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn set_engine(&self, state: &'static str, error: Option<String>) {
         *self.engine.lock().unwrap() = (state, error);
         self.publish();
     }
 
+    #[cfg_attr(not(windows), allow(dead_code))]
     /// How sure the recognizer must be to run a command, 0 to 1.
     fn threshold(&self, target: &Target) -> f32 {
         let base = match self.file.lock().unwrap().settings.strictness {
@@ -762,6 +947,7 @@ impl Voice {
         if matches!(target, Target::Command(i) if COMMANDS[*i].risky) { base + 0.15 } else { base }
     }
 
+    #[cfg_attr(not(windows), allow(dead_code))]
     /// Runs what a phrase asks for, once.
     pub async fn hear(self: &Arc<Self>, text: &str, confidence: f32) {
         let Some(vocab) = self.listening.lock().unwrap().vocab.clone() else { return };
@@ -769,6 +955,11 @@ impl Voice {
             return;
         }
         let target = vocab.understand(text);
+        let run = target.as_ref().is_some_and(|t| confidence >= self.threshold(t));
+        self.answer(text, confidence, target, run).await;
+    }
+
+    async fn answer(self: &Arc<Self>, text: &str, confidence: f32, target: Option<Target>, run: bool) {
         let mut heard = Heard {
             n: self.heard.lock().unwrap().as_ref().map_or(1, |h| h.n + 1),
             text: text.trim().to_owned(),
@@ -778,7 +969,7 @@ impl Voice {
             confidence: (confidence.clamp(0.0, 1.0) * 100.0).round() as u8,
         };
         let target = match target {
-            Some(target) if confidence >= self.threshold(&target) => target,
+            Some(target) if run => target,
             other => {
                 heard.outcome = "unsure";
                 heard.message = if other.is_some() { "Pas assez sûr : répète la phrase" } else { "Phrase inconnue" }.into();
@@ -935,7 +1126,14 @@ mod sapi {
         let mut retry_at: Option<Instant> = None;
         let mut key_seen: Option<Instant> = None;
         loop {
-            let wanted = voice.listening.lock().unwrap().clone();
+            if voice.better() {
+                // The better voice does it all; the microphone is left to it.
+                engine = None;
+                current = Listening { generation: u64::MAX, ..Listening::default() };
+                std::thread::sleep(Duration::from_millis(200));
+                continue;
+            }
+            let wanted = voice.listening();
             if wanted.generation != current.generation || retry_at.is_some_and(|at| Instant::now() >= at) {
                 retry_at = None;
                 current = wanted;
@@ -958,8 +1156,7 @@ mod sapi {
             if !current.keys.is_empty() && held(&current.keys) {
                 key_seen = Some(Instant::now());
             }
-            let texts = std::mem::take(&mut *voice.to_say.lock().unwrap());
-            for text in texts {
+            for text in voice.take_said() {
                 if let Err(error) = say(&mut speaker, &text) {
                     tracing::warn!(%error, "voix de Windows");
                 }
@@ -983,7 +1180,7 @@ mod sapi {
     }
 
     /// Every key of the shortcut is down.
-    fn held(keys: &[u16]) -> bool {
+    pub fn held(keys: &[u16]) -> bool {
         keys.iter().all(|&key| {
             let vk = match key {
                 crate::nav::NUM_ENTER => 0x0D,
@@ -1196,6 +1393,48 @@ mod tests {
 
     fn command(id: &str) -> Option<Target> {
         COMMANDS.iter().position(|c| c.id == id).map(Target::Command)
+    }
+
+    /// Measures the matching on what the engine wrote for known phrases: STAROS_HEARD is a folder with
+    /// catalog.json and *.tsv files (expected phrase, or nothing, then the text heard).
+    #[test]
+    #[ignore = "needs recordings"]
+    fn measure() {
+        let dir = PathBuf::from(std::env::var("STAROS_HEARD").unwrap());
+        let catalog: Catalog = serde_json::from_str(&std::fs::read_to_string(dir.join("catalog.json")).unwrap()).unwrap();
+        let system = catalog.nodes.iter().find(|n| n.name == "Stanton").map(|n| n.id.clone());
+        let vocab = build(&VoiceFile::default(), &[], &[], &catalog, system.as_deref());
+        println!("{} commandes, {} lieux", vocab.commands.len(), vocab.places.len());
+        let index = vocab.index();
+        // STAROS_SETS="a b+c": files to measure; joined by +, readings of the same sounds, the next one only in doubt.
+        let mut second = 0;
+        let read = |name: &str| -> Vec<(String, String)> {
+            std::fs::read_to_string(dir.join(format!("{name}.tsv"))).unwrap().lines().map(|l| {
+                let mut c = l.split('\t').map(str::to_owned);
+                (c.next().unwrap(), c.next().unwrap_or_default())
+            }).collect()
+        };
+        for set in std::env::var("STAROS_SETS").unwrap().split(' ') {
+            let takes: Vec<_> = set.split('+').map(read).collect();
+            let (mut right, mut refused, mut wrong, mut quiet) = (0, 0, 0, 0);
+            for i in 0..takes[0].len() {
+                let mut texts: Vec<&str> = vec![&takes[0][i].1];
+                if takes.len() > 1 && !clear(&index.find(&texts, false)) {
+                    texts.push(&takes[1][i].1);
+                    second += 1;
+                }
+                let want = vocab.understand(&takes[0][i].0);
+                match index.find(&texts, false) {
+                    Said::Phrase(got, score, ahead) if sure(&got, score, ahead, Strictness::Normal) => {
+                        if want.as_ref() == Some(&got) { right += 1 } else { wrong += 1; println!("  FAUX {score:.2} {ahead:.2} {texts:?} -> {got:?} au lieu de {want:?}") }
+                    }
+                    said if want.is_some() => { refused += 1; println!("  refus {texts:?} : {said:?}") }
+                    _ => quiet += 1,
+                }
+            }
+            println!("SET {set} : {right} juste, {refused} à répéter, {wrong} faux, {quiet} ignorées à raison, {second} relues");
+            second = 0;
+        }
     }
 
     #[test]

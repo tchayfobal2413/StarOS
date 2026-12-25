@@ -1,0 +1,13 @@
+{
+  "ramp": { "node": "Ramp", "axis": "x", "angle": -66 },
+  "gear": [
+    { "nodes": ["Gear_RF", "Gear_LF"], "axis": "x", "angle": 52 },
+    { "nodes": ["Gear_RF_Foot", "Gear_LF_Foot"], "axis": "x", "angle": -34 },
+    { "node": "Gear_RB", "axis": "z", "angle": -128 },
+    { "node": "Gear_RB_Shin", "axis": "z", "angle": 127 },
+    { "node": "Gear_RB_Foot", "axis": "z", "angle": -89 },
+    { "node": "Gear_LB", "axis": "z", "angle": 128 },
+    { "node": "Gear_LB_Shin", "axis": "z", "angle": -127 },
+    { "node": "Gear_LB_Foot", "axis": "z", "angle": 89 }
+  ]
+}

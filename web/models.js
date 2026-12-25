@@ -17,8 +17,13 @@ export const baseShip = (name) =>
 
 /** The words that tell a ship, in any order and without its maker: the game leaves it out of some
  * names ("Drake Corsair", but "Corsair PYAM Exec"). */
-export function shipWords(name) {
-  const all = slug(baseShip(name)).replace(/\bmk-?(ii|2)\b/, 'mk2').replace(/\bmk-?(iv|4)\b/, 'mk4').replace(/\bmk-?(i|1)\b/, 'mk1').split('-').filter(Boolean);
+export const shipWords = (name) => wordsOf(baseShip(name));
+
+function wordsOf(name) {
+  const all = slug(name).replace(/\bmk-?(ii|2)\b/, 'mk2').replace(/\bmk-?(iv|4)\b/, 'mk4').replace(/\bmk-?(i|1)\b/, 'mk1')
+    .replace(/\bf7c([rsm])\b/, 'f7c-$1')
+    // Crusader's class names say the type, not the ship.
+    .replace(/\bstarlifter\b/, 'hercules').replace(/\bstarfighter\b/, 'ares').replace(/\bstar-runner\b/, 'mercury').split('-').filter(Boolean);
   const words = all.filter((w) => !MAKERS.has(w));
   return words.length ? words : all;
 }
@@ -42,6 +47,8 @@ export async function modelFor(vehicle) {
   const name = slug(vehicle.name);
   const className = slug(vehicle.className);
   const names = [vehicle.name, vehicle.className].filter(Boolean).map(shipWords);
+  // With the edition kept, for the liveries that have their own model (Caterpillar Pirate).
+  const full = [vehicle.name, vehicle.className].filter(Boolean).map(wordsOf);
   const models = all.filter((f) => /\.(glb|gltf)$/i.test(f));
   const score = (file) => {
     const base = slug(file.replace(/\.(glb|gltf)$/i, ''));
@@ -49,6 +56,7 @@ export async function modelFor(vehicle) {
     // The model that says the most about the ship: C8R Pisces before Pisces.
     const words = shipWords(base);
     if (names.some((n) => words.every((w) => n.includes(w)))) return 1 + words.length;
+    if (full.some((n, i) => words.every((w) => n.includes(w)) && words.includes(names[i][0]))) return 1 + words.length;
     return base.length >= 4 && (name.includes(base) || className.includes(base)) ? 1 : 0;
   };
   const best = models.map((f) => [score(f), f]).filter(([s]) => s > 0).sort((a, b) => b[0] - a[0])[0]?.[1];

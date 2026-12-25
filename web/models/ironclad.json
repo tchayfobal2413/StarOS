@@ -1,0 +1,9 @@
+{
+  "look": [0.55, 0.42, 0.8],
+  "ramp": [
+    { "node": "Ramp", "axis": "x", "angle": 128 }
+  ],
+  "gear": [
+    { "nodes": ["Gear_AR", "Gear_BR", "Gear_CR", "Gear_DR", "Gear_ER", "Gear_AL", "Gear_BL", "Gear_CL", "Gear_DL", "Gear_EL"], "axis": "x", "angle": 90 }
+  ]
+}

@@ -149,6 +149,10 @@ export class Connection {
         // A phrase said to the PC: what it runs, then how it went. Not the one from before this page opened.
         const was = this.state.voice, heard = message.data.heard;
         this.set({ voice: message.data });
+        // Turned on from the top bar, the reason of a microphone that doesn't open shows at once.
+        if (was && message.data.settings.enabled && message.data.state === 'error' && was.state !== 'error' && message.data.error) {
+          this.showFeedback(tr(message.data.error), true);
+        }
         if (was && heard && (heard.n !== was.heard?.n || heard.outcome !== was.heard.outcome)) {
           const text = heard.outcome === 'unsure' ? `« ${heard.text} » : ${tr(heard.message)}` : heardResult(heard);
           this.showFeedback(text, heard.outcome === 'failed' || heard.outcome === 'unsure');
@@ -191,7 +195,7 @@ export class Connection {
       return false;
     }
     if (this.socket?.readyState !== WebSocket.OPEN) {
-      this.showFeedback('Relais non connecté', true);
+      this.showFeedback('PC non connecté', true);
       done(false);
       return false;
     }
@@ -206,12 +210,12 @@ export class Connection {
 
   /**
    * Sends a destination message (navGo, navSave, navSettings, navCalibrate) and shows the answer.
-   * Like trigger(), only from a control the player taps. Returns the reply, or null when offline.
+   * Like trigger(), only from a control the player taps; `quiet` for a mere reading, which shows nothing on the last button touched. Returns the reply, or null when offline.
    */
-  async request(type, payload, success = null) {
-    const done = this.tracker?.() ?? (() => {});
+  async request(type, payload, success = null, quiet = false) {
+    const done = (quiet ? null : this.tracker?.()) ?? (() => {});
     if (this.socket?.readyState !== WebSocket.OPEN) {
-      this.showFeedback('Relais non connecté', true);
+      this.showFeedback('PC non connecté', true);
       done(false);
       return null;
     }

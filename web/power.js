@@ -2,17 +2,18 @@
 // The game reports none of it, so the levels are the bridge's estimate (see bridge/src/power.rs):
 // they start at the base level when the ship powers on or after "Synchroniser" (the game's reset
 // key), then follow each key the bridge presses. Every key press comes from a tap here.
-// Each ship has its own slots per system and sharing model, asked once in PowerShipSetup.
+// Each ship has its own steps per system and sharing model, asked once in PowerShipSetup.
 
 import { h } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
 import { Portal } from './nav.js';
 import { keyLabel } from './keys.js';
 import { Count } from './fx.js';
-import { Tile, ArrangedDeck, Context, Line } from './tiles.js';
+import { ArrangedDeck, Context } from './tiles.js';
+import { Row } from './settings-parts.js';
 
 const html = htm.bind(h);
 
@@ -23,11 +24,19 @@ const SYSTEMS = [
 ];
 const IS_ON = { weapons: (p) => p.weapons, thrusters: (p) => p.engines, shields: (p) => p.shieldGenerators && p.shieldEmitters };
 const PRESETS = [
-  ['weapons', 'Attaque'],
-  ['thrusters', 'Fuite'],
-  ['shields', 'Défense'],
-  [null, 'Équilibré'],
+  ['weapons', 'Attaque', 'Armes au maximum', 'weapons'],
+  ['thrusters', 'Fuite', 'Moteurs au maximum', 'engines'],
+  ['shields', 'Défense', 'Boucliers au maximum', 'shields'],
+  [null, 'Équilibré', 'Tout au même niveau', 'refresh'],
 ];
+
+/** Whether the levels are the ones a preset gives: everything at the base level, or one system full and the others not above it. */
+function isPreset(system, { levels, max, settings }) {
+  const even = levels.every((n, i) => n === Math.min(settings.base, max[i]));
+  if (!system) return even;
+  const k = SYSTEMS.findIndex(([id]) => id === system);
+  return !even && levels.every((n, i) => (i === k ? n === max[i] : n <= settings.base));
+}
 const MODE_LABEL = { scm: 'SCM', nav: 'NAV' };
 export const MODELS = [
   ['triangle', 'Prend aux autres', 'Monter un système en baisse un autre (le total reste le même).'],
@@ -36,10 +45,10 @@ export const MODELS = [
 
 const sender = (connection) => (type, payload) => connection.request(type, payload);
 
-/** Left area of the Énergie tab: one tall column per system, tap a slot to go to that level. */
+/** Left area of the Énergie tab: one tall column per system, tap a step to go to that level. */
 export function PowerView({ connection, power, nav, vehicle }) {
   if (!power) {
-    return html`<section class="viewport pw-view"><p class="pw-empty muted">En attente du relais…</p></section>`;
+    return html`<section class="viewport pw-view"><p class="pw-empty muted">En attente du PC…</p></section>`;
   }
   const { levels, settings: s, max } = power;
   const busy = !!nav?.running && !power.pending; // another macro has the keyboard
@@ -51,7 +60,7 @@ export function PowerView({ connection, power, nav, vehicle }) {
       <header class="pw-head rv">
         <div class="tone-tag"><i></i>${MODE_LABEL[power.mode] ?? 'SCM'} · Répartition d'énergie</div>
         <p>${power.ship
-          ? html`${power.ship.name} · ${max.join(' / ')} slots${power.ship.configured ? '' : ' (valeurs par défaut)'}`
+          ? `${power.ship.name} · ${max.join(' / ')} crans`
           : 'Aucun vaisseau piloté : valeurs par défaut'}</p>
       </header>
       <div class="pw-columns" style=${`--n: ${top}`}>
@@ -85,34 +94,69 @@ export function PowerView({ connection, power, nav, vehicle }) {
     </section>`;
 }
 
-/** Right column of the Énergie tab: the ship, the state of the estimate, and Synchroniser. */
-export function PowerContext({ connection, power, nav }) {
-  if (!power) return html`<${Context} title="Énergie"><p class="muted">En attente du relais…</p><//>`;
-  const { synced, settings: s, model, max } = power;
-  const busy = !!nav?.running && !power.pending; // another macro has the keyboard
-  const send = sender(connection);
-  const behaviour = MODELS.find(([id]) => id === model);
+/** Right column of the Énergie page: whether the levels can be trusted, Synchroniser, and the rest behind a tap. */
+export function PowerContext({ connection, power, nav, onSettings }) {
+  const [open, setOpen] = useState(null); // 'ship' or 'how'
+  if (!power) return html`<${Context} title="Énergie"><p class="muted">En attente du PC…</p><//>`;
+  const { synced, settings: s, model, max, ship } = power;
+  const working = (!!nav?.running && !power.pending) || power.pending;
+  const layout = () => (ship ? setOpen('ship') : onSettings());
   return html`
-    <${Context} title=${power.ship ? `Vaisseau · ${power.ship.name}` : 'Vaisseau'}>
-      <${Line} label="Slots">${max.join(' / ')}<//>
-      <${Line} label="Comportement">${behaviour?.[1]}<//>
-      <${Line} label="Estimation" tone=${busy || power.pending ? '' : synced ? 'ok' : 'warn'}>${busy || power.pending ? 'Envoi des touches…' : synced ? 'À jour' : 'À synchroniser'}<//>
-      <button class="tile wide ${synced ? '' : 'primary'}" disabled=${busy} onClick=${() => send('powerReset', {})}>
-        <span>Réinitialiser · ${keyLabel(s.resetKey)}</span><b>Synchroniser</b>
+    <${Context} title=${ship?.name ?? 'Aucun vaisseau'}>
+      <p class="pw-say">${working ? 'Envoi des touches…' : synced ? "Le jeu et l'iPad sont d'accord. Si tu changes l'énergie au clavier, synchronise." : 'Les niveaux affichés sont à vérifier : le jeu ne les donne pas.'}</p>
+      <button class="tile wide pw-sync ${synced ? '' : 'primary'}" disabled=${!!nav?.running && !power.pending} onClick=${() => connection.request('powerReset', {})}>
+        <span>${`Remet le jeu et l'iPad d'accord · ${keyLabel(s.resetKey)}`}</span><b>Synchroniser</b>
       </button>
-      <p class="muted small">Si tu changes l'énergie au clavier dans le jeu, appuie sur Synchroniser.</p>
-      <p class="muted small">${behaviour?.[1]} : ${behaviour?.[2]} Le jeu garde une répartition pour le mode SCM et une pour le mode NAV : StarOS suit le mode du vaisseau et affiche celle du mode en cours (Synchroniser ne remet à zéro que celle-ci).</p>
-      <p class="muted small">Le jeu ne donne pas les niveaux : StarOS envoie tes touches et compte. « auto » : pas de touche « diminuer », StarOS réinitialise (${keyLabel(s.resetKey)}) puis remonte. Slots, touches et comportement se règlent dans les Réglages. Les slots changent un par un ; à 0, le composant est éteint dans le jeu, et rallumé quand il remonte.</p>
-    <//>`;
+      <div class="rows">
+        <${Row} label="Crans par système" hint=${ship?.configured ? null : 'Valeurs par défaut'} value=${max.join(' / ')} onPress=${layout} />
+        <${Row} label="Quand un système monte" value=${MODELS.find(([id]) => id === model)?.[1]} onPress=${layout} />
+        <${Row} label="Comment ça marche ?" onPress=${() => setOpen('how')} />
+      </div>
+    <//>
+    ${open === 'ship' && ship && html`<${ShipDialog} key=${ship.id} ship=${ship} power=${power} connection=${connection} onClose=${() => setOpen(null)} />`}
+    ${open === 'how' && html`
+      <${Portal}>
+        <div class="modal-backdrop" onClick=${(e) => e.target === e.currentTarget && setOpen(null)}>
+          <div class="modal pw-modal" role="dialog" aria-modal="true" aria-label="Comment ça marche ?">
+            <div class="modal-head"><h2><${Icon} name="power" /> Comment ça marche ?</h2><button class="close" aria-label="Fermer" onClick=${() => setOpen(null)}>✕</button></div>
+            <ul class="pw-how">
+              <li>Le jeu ne donne pas les niveaux d'énergie : StarOS envoie tes touches et compte. Si le compte n'est plus bon, appuie sur Synchroniser.</li>
+              <li>Le jeu garde une répartition pour le mode SCM et une pour le mode NAV. StarOS montre celle du mode en cours, et Synchroniser ne remet à zéro que celle-ci.</li>
+              <li>À 0, le système est éteint dans le jeu. Il se rallume quand tu le remontes.</li>
+              <li>${`Sous le bouton moins, « auto » veut dire qu'aucune touche ne diminue ce système : StarOS réinitialise (${keyLabel(s.resetKey)}) puis remonte.`}</li>
+            </ul>
+            <div class="modal-foot compact">
+              <button class="mode" onClick=${onSettings}>Réglages de l'énergie</button>
+              <button class="mode on primary" onClick=${() => setOpen(null)}>OK</button>
+            </div>
+          </div>
+        </div>
+      <//>`}`;
 }
 
-/** Tiles of the Énergie tab: the four presets. */
+/** Tiles of the Énergie page: the four presets. */
 export function PowerDeck({ connection, power, nav, layout }) {
   const busy = !power || (!!nav?.running && !power.pending);
-  const send = sender(connection);
-  const tiles = Object.fromEntries(PRESETS.map(([system, label]) => [system ?? 'even', html`
-    <${Tile} key=${system ?? 'even'} label="Preset" value=${label} enabled=${!busy} onPress=${() => send('powerPreset', { system })} />`]));
+  const tiles = Object.fromEntries(PRESETS.map(([system, label, text, icon]) => {
+    const id = system ?? 'even';
+    return [id, html`
+      <button key=${id} class="tile preset pw-${id} ${power && isPreset(system, power) ? 'on' : ''}" disabled=${busy} onClick=${() => connection.request('powerPreset', { system })}>
+        <${Icon} name=${icon} /><b>${label}</b><span>${text}</span>
+      </button>`];
+  }));
   return html`<${ArrangedDeck} deck="power" layout=${layout} tiles=${tiles} />`;
+}
+
+/** The four presets in small, on the Vol page. */
+export function PresetButtons({ connection, power, nav }) {
+  const busy = !!nav?.running && !power.pending;
+  return html`
+    <div class="nrj-presets">
+      ${PRESETS.map(([system, label]) => {
+        const on = isPreset(system, power);
+        return html`<button key=${label} class="mode ${on ? 'on' : ''}" aria-pressed=${on} disabled=${busy} onClick=${() => connection.request('powerPreset', { system })}>${label}</button>`;
+      })}
+    </div>`;
 }
 
 /** − value + : big targets for the iPad, no keyboard. */
@@ -125,14 +169,14 @@ export function Stepper({ value, min, max, onChange, label }) {
     </div>`;
 }
 
-/** Slots per system and sharing model: the setup dialog's body, also used in the settings. */
+/** Steps per system and sharing model: the setup dialog's body, also used in the settings. */
 export function ShipLayout({ max, model, onChange }) {
   return html`
     <div class="pw-layout">
       ${SYSTEMS.map(([, label, icon], i) => html`
         <div class="row setting pw-layout-row pw-${SYSTEMS[i][0]}">
           <span><${Icon} name=${icon} /> ${label}</span>
-          <${Stepper} label=${`Slots ${label}`} value=${max[i]} min=${1} max=${10}
+          <${Stepper} label=${`Crans ${label}`} value=${max[i]} min=${1} max=${10}
                       onChange=${(v) => { const next = [...max]; next[i] = v; onChange({ max: next, model }); }} />
         </div>`)}
       <div class="pw-field">
@@ -148,25 +192,30 @@ export function ShipLayout({ max, model, onChange }) {
 
 const DISMISSED = 'staros.powerSetupLater';
 
+/** The ship's steps are asked again at the next opening, not before. */
+export const skipShipSetup = (id) => { try { if (id) sessionStorage.setItem(DISMISSED, id); } catch { /* private browsing */ } };
+
 /**
  * Opens by itself the first time the player flies a ship whose power isn't configured, to set its
- * slots per system. "Plus tard" closes it for this ship until the app is reopened.
+ * steps per system. "Plus tard" closes it for this ship until the app is reopened.
  */
 export function PowerShipSetup({ power, connection, wait }) {
   const ship = power?.ship;
   const [later, setLater] = useState(() => sessionStorage.getItem(DISMISSED) ?? '');
-  const [draft, setDraft] = useState(null);
-  useEffect(() => {
-    if (ship && !ship.configured) setDraft({ max: [...power.max], model: power.model });
-  }, [ship?.id, ship?.configured]);
-  if (wait || !ship || ship.configured || later === ship.id || !draft) return null;
+  if (wait || !ship || ship.configured || later === ship.id) return null;
   const close = () => {
-    try { sessionStorage.setItem(DISMISSED, ship.id); } catch { /* private browsing */ }
+    skipShipSetup(ship.id);
     setLater(ship.id);
   };
+  return html`<${ShipDialog} key=${ship.id} ship=${ship} power=${power} connection=${connection} onClose=${close} first />`;
+}
+
+/** The steps and the sharing model of the ship flown; `first`: it was never set. */
+function ShipDialog({ ship, power, connection, onClose, first = false }) {
+  const [draft, setDraft] = useState({ max: [...power.max], model: power.model });
   const save = async () => {
-    const reply = await connection.request('powerShip', { ship: ship.id, name: ship.name, ...draft }, `Énergie du ${ship.name} enregistrée`);
-    if (reply?.outcome === 'ok') setDraft(null);
+    const reply = await saveShip(connection, ship, draft);
+    if (reply?.outcome === 'ok') onClose();
   };
   return html`
     <${Portal}>
@@ -174,18 +223,23 @@ export function PowerShipSetup({ power, connection, wait }) {
         <div class="modal pw-modal" role="dialog" aria-modal="true" aria-labelledby="pw-setup-title">
           <div class="modal-head">
             <h2 id="pw-setup-title"><${Icon} name="power" /> Énergie du ${ship.name}</h2>
-            <button class="close" aria-label="Plus tard" onClick=${close}>✕</button>
+            <button class="close" aria-label=${first ? 'Plus tard' : 'Fermer'} onClick=${onClose}>✕</button>
           </div>
-          <p>Premier vol avec ce vaisseau : indique le nombre de slots d'énergie de chaque système, comme sur l'écran d'énergie du jeu. StarOS le garde pour ce vaisseau.</p>
+          <p>${first ? "Premier vol avec ce vaisseau : indique les crans d'énergie de chaque système, comme sur l'écran d'énergie du jeu. StarOS s'en souvient."
+            : "Lis les crans sur l'écran d'énergie du jeu. StarOS s'en souvient pour ce vaisseau."}</p>
           <${ShipLayout} max=${draft.max} model=${draft.model} onChange=${setDraft} />
           <div class="modal-foot compact">
-            <button class="mode" onClick=${close}>Plus tard</button>
+            <button class="mode" onClick=${onClose}>${first ? 'Plus tard' : 'Annuler'}</button>
             <button class="mode on primary" onClick=${save}>Enregistrer</button>
           </div>
         </div>
       </div>
     <//>`;
 }
+
+/** Keeps a ship's steps and sharing model on the PC. */
+export const saveShip = (connection, ship, layout) =>
+  connection.request('powerShip', { ship: ship.id, name: ship.name, ...layout }, `Énergie du ${ship.name} enregistrée`);
 
 /** Saves the power settings (keys, defaults): the bridge takes the whole set and keeps the ships. */
 export const savePower = (connection, settings) =>

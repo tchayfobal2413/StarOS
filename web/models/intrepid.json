@@ -1,0 +1,12 @@
+{
+  "look": [0.6, -0.4, 0.8],
+  "ramp": [
+    { "node": "Stairs", "axis": "x", "angle": 44 },
+    { "node": "Door", "axis": "z", "angle": -60 }
+  ],
+  "gear": [
+    { "nodes": ["Gear_F", "Gear_R", "Gear_L"], "axis": "x", "angle": 90 },
+    { "node": "Tip_R", "axis": "z", "angle": 78 },
+    { "node": "Tip_L", "axis": "z", "angle": -78 }
+  ]
+}

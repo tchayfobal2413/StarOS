@@ -1,0 +1,6 @@
+{
+  "look": [0.6, -0.35, 0.8],
+  "ramp": { "node": "Ramp", "axis": "x", "angle": -87 },
+  "gear": { "nodes": ["Gear_RF", "Gear_LF", "Gear_RB", "Gear_LB"], "axis": "x", "angle": 90 },
+  "vtol": { "nodes": ["Pod_R", "Pod_L"], "axis": "x", "angle": -90 }
+}

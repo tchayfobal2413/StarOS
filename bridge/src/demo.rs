@@ -321,6 +321,11 @@ impl Demo {
 
     /// Applies an action like the game would. Returns false for an unknown action.
     pub fn apply(&mut self, action: &str) -> bool {
+        // The web app's « Vaisseau / Personnage » button, shown in the demo only.
+        if let "demo_on_foot" | "demo_aboard" = action {
+            self.on_foot = action == "demo_on_foot";
+            return true;
+        }
         if CHARACTER_ACTIONS.contains(&action) {
             return true; // nothing to show for them in the demo
         }
@@ -457,7 +462,12 @@ mod tests {
         let snapshot = Demo { on_foot: true, ..Demo::new() }.snapshot();
         assert!(snapshot.vehicle.is_none() && snapshot.weapons.is_none());
         assert_eq!(snapshot.locomotion, Locomotion::OnFoot);
-        assert_eq!(Demo::new().snapshot().locomotion, Locomotion::Seated);
+        let mut demo = Demo::new();
+        assert_eq!(demo.snapshot().locomotion, Locomotion::Seated);
+        assert!(demo.apply("demo_on_foot"));
+        assert!(demo.snapshot().vehicle.is_none());
+        assert!(demo.apply("demo_aboard"));
+        assert!(demo.snapshot().vehicle.is_some());
     }
 
     #[test]

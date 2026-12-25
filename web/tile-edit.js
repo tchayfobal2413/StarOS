@@ -9,6 +9,7 @@ import htm from 'htm';
 
 import { Portal } from './nav.js';
 import { SIZES } from './tiles.js';
+import { MAX_SHORTCUTS, ShortcutEditor } from './shortcuts.js';
 import { Icon } from './icons.js';
 
 const html = htm.bind(h);
@@ -189,7 +190,7 @@ export function useTileEdit({ list: saved, source, store, drop = false }) {
   useEffect(() => {
     if (!on) return undefined;
     const outside = (e) => {
-      if (e.target.closest?.('.deck, .tile-bar, .tile-sizes')) return;
+      if (e.target.closest?.('.deck, .tile-bar, .tile-tray, .tile-sizes, .modal-backdrop')) return;
       if (!e.target.closest?.('.tabs')) swallowClick();
       leave();
     };
@@ -213,53 +214,73 @@ export function useTileEdit({ list: saved, source, store, drop = false }) {
   });
 
   const resize = (id, size) => save(now.current.list.map((t) => (t.id === id ? { ...t, size: t.size === size ? undefined : size } : t)));
-  /** Takes a tile off the page; it is still in the settings, which put it back. */
+  /** Puts a tile back on the page, after the others. */
+  const add = (id) => save([...now.current.list.filter((t) => t.id !== id), { ...now.current.list.find((t) => t.id === id), shown: true }]);
+  /** Takes a tile off the page; it is then among those to add. */
   const remove = (tile) => {
     setPicked(null);
     if (drop) { save(now.current.list.filter((t) => t.id !== tile.id), `${tile.name} retiré des favoris`); return; }
-    save(now.current.list.map((t) => (t.id === tile.id ? { ...t, shown: false } : t)), `Tuile « ${tile.name} » retirée : à remettre dans Réglages › Affichage`);
+    save(now.current.list.map((t) => (t.id === tile.id ? { ...t, shown: false } : t)), `Tuile « ${tile.name} » retirée : elle reste dans « Ajouter une tuile »`);
   };
   const inOrder = (items) => {
     if (!on) return items;
     const rank = (t) => { const i = order.current.indexOf(t.id); return i < 0 ? order.current.length : i; };
     return [...items].sort((a, b) => rank(a) - rank(b));
   };
-  return { ref, on, held, picked, list, handlers, inOrder, leave, resize, remove, slotOf, drop };
+  return { ref, on, held, picked, list, handlers, inOrder, leave, resize, add, remove, slotOf, drop };
 }
 
-/** Above the tiles while they float: what to do, « Terminé », and the sizes of the tile tapped. */
-export function EditBar({ edit, shown }) {
+/**
+ * Above the tiles while they float: what to do, « Terminé », and the sizes of the tile tapped. With `own` ({deck, nav,
+ * layout, connection}), also the tiles that can be added, and a new shortcut.
+ */
+export function EditBar({ edit, shown, own }) {
   const done = useRef(null);
+  const [making, setMaking] = useState(false);
   const tile = shown.find((t) => t.id === edit.picked);
+  const end = html`<button class="mode on" ref=${done} onClick=${edit.leave}>Terminé</button>`;
   return html`
-    <div class="tile-bar">
-      <div>
-        <p class=${tile ? 'gone' : ''}>Glisse une tuile pour la déplacer, touche-la pour changer sa taille ou la supprimer.</p>
-        <button class="mode on" ref=${done} onClick=${edit.leave}>Terminé</button>
+    ${own ? html`
+      <div class="tile-tray">
+        <div>
+          <header><p>Ajouter une tuile<small>Glisse une tuile pour la déplacer, touche-la pour sa taille ou la retirer.</small></p>${end}</header>
+          <div class="tile-adds">
+            ${edit.list.filter((t) => !t.shown).map((t) => html`<button key=${t.id} class="mode" onClick=${() => edit.add(t.id)}><i>+</i>${t.name}</button>`)}
+            ${own.nav && html`<button key="new" class="mode" disabled=${(own.nav.shortcuts ?? []).length >= MAX_SHORTCUTS} onClick=${() => setMaking(true)}><i>+</i>Mon raccourci…</button>`}
+          </div>
+        </div>
       </div>
-    </div>
+      ${making && html`<${ShortcutEditor} shortcut=${{}} ...${own} onClose=${() => setMaking(false)} />`}`
+    : html`
+      <div class="tile-bar">
+        <div>
+          <p class=${tile ? 'gone' : ''}>Glisse une tuile pour la déplacer, touche-la pour sa taille ou la retirer.</p>
+          ${end}
+        </div>
+      </div>`}
     ${tile && html`<${Portal}><${SizeMenu} tile=${tile} edit=${edit} done=${done} last=${shown.length === 1 && !edit.drop} /><//>`}`;
 }
 
 function SizeMenu({ tile, edit, done, last }) {
   const menu = useRef(null);
-  // Over its tile, inside the screen and clear of « Terminé ».
+  // Over its tile, inside the screen and clear of « Terminé » and of the tiles to add.
   useLayoutEffect(() => {
     const slot = edit.slotOf(tile.id), row = edit.ref.current, el = menu.current;
     if (!slot || !el) return;
     const box = row.getBoundingClientRect(), end = done.current.getBoundingClientRect();
-    const top = Math.max(8, box.top + slot.offsetTop - row.scrollTop - el.offsetHeight - 8);
+    const tray = done.current.closest('.tile-tray > div')?.getBoundingClientRect().top ?? Infinity;
+    const top = Math.max(8, Math.min(tray, box.top + slot.offsetTop - row.scrollTop) - el.offsetHeight - 8);
     const right = top < end.bottom && top + el.offsetHeight > end.top ? end.left - 10 : window.innerWidth - 12;
     const middle = box.left + slot.offsetLeft + slot.offsetWidth / 2;
     el.style.top = `${top}px`;
     el.style.left = `${Math.max(12, Math.min(middle - el.offsetWidth / 2, right - el.offsetWidth))}px`;
   });
   return html`
-    <div class="tile-sizes" ref=${menu} role="group" aria-label=${`${tile.name} : taille, supprimer`}>
+    <div class="tile-sizes" ref=${menu} role="group" aria-label=${`${tile.name} : taille, retirer`}>
       ${SIZES.map(([id, label]) => html`
         <button key=${id} class="mode ${tile.size === id ? 'on' : ''}" aria-pressed=${tile.size === id} onClick=${() => edit.resize(tile.id, id)}>
           <i class=${`shape ${id}`}></i>${label}
         </button>`)}
-      <button class="mode tile-remove" disabled=${last} onClick=${() => edit.remove(tile)}><${Icon} name="trash" /> Supprimer</button>
+      <button class="mode tile-remove" disabled=${last} onClick=${() => edit.remove(tile)}><${Icon} name="trash" /> Retirer</button>
     </div>`;
 }
