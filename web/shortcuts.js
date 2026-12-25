@@ -2,9 +2,9 @@
 // Vol page, on foot, or both. The relay keeps the list (nav.rs); which rows show each one, and where,
 // is part of the tiles' layout (tiles.js). One tap = one press.
 
-import { h } from 'preact';
-import { useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Portal } from './nav.js';
 import { KeyPicker, keyLabel, keyProblem } from './keys.js';

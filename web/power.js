@@ -4,9 +4,9 @@
 // key), then follow each key the bridge presses. Every key press comes from a tap here.
 // Each ship has its own steps per system and sharing model, asked once in PowerShipSetup.
 
-import { h } from 'preact';
-import { useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Icon } from './icons.js';
 import { Portal } from './nav.js';

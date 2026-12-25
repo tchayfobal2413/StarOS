@@ -1,9 +1,9 @@
 // The first opening: the connection, the ship, the map, the friends, on one screen the player can leave and take up
 // again (Réglages › Aide et à propos). A device that already had StarOS never sees it, nor a new one whose PC is set up.
 
-import { h } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useRef, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Icon } from './icons.js';
 import { ConnectSteps, Legal, stepOf } from './connect.js';

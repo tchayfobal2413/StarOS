@@ -1,9 +1,9 @@
 // A place in another system: the game only plots a route to the jump point. The place is kept here and
 // offered again once the player is through. Nothing is sent without a tap.
 
-import { h } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Icon } from './icons.js';
 import { useCatalog } from './explorer.js';

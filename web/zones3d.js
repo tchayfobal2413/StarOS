@@ -1,8 +1,8 @@
 // The 3D map of a contested zone (zones-data.js): rooms as glass boxes, the way to the chosen tablet lit up.
 // One finger turns, two zoom and move. Loaded only when a zone is opened, released when it is left.
 
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import * as THREE from './vendor/three.module.js';
+import { OrbitControls } from './vendor/addons/controls/OrbitControls.js';
 
 const SCALE = 0.1; // map units to scene units
 const COLORS = { access: '#38f2a0', exit: '#38f2a0', lift: '#38f2a0', fuse: '#ffd166', red: '#ff3355', blue: '#3d7bff', gold: '#ffb000', timer: '#ffb000', print: '#3d9bff', tablet: '#ff4fd8', loot: '#dff9ff' };

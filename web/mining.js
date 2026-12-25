@@ -3,9 +3,9 @@
 // each value is decoded back to a rock type and a count with the wiki's table (/mining.json, see
 // bridge/src/mining.rs). Where to sell or refine comes from UEX, asked through the bridge.
 
-import { h } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useMemo, useRef, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Icon } from './icons.js';
 import { LOCALE } from './i18n.js';

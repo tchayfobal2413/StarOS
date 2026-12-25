@@ -29,7 +29,9 @@ export function setLang(code) {
 
 let exact = null; // normalized French text -> translation
 let patterns = []; // [regex, translation] for the keys with inserted values
-if (lang !== 'fr') {
+/** Settles once the dictionary is read: boot.js waits for it before it loads the app. No `await` at the top of a
+    module, which Safari has handled badly. */
+export const ready = lang === 'fr' ? Promise.resolve() : (async () => {
   try {
     const response = await fetch(`./i18n/${lang}.json`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -46,8 +48,10 @@ if (lang !== 'fr') {
     document.documentElement.lang = lang;
   } catch (error) {
     console.warn('StarOS: dictionary not loaded, the app stays in French', error);
+    return;
   }
-}
+  translatePage();
+})();
 
 function compile(key) {
   const parts = key.split(/(\{\d\})/);
@@ -166,7 +170,8 @@ function walk(root) {
   }
 }
 
-if (exact) {
+/** Translates the page, and what is drawn in it from then on. */
+function translatePage() {
   const observer = new MutationObserver((records) => {
     for (const r of records) {
       if (r.type === 'characterData') textNode(r.target);

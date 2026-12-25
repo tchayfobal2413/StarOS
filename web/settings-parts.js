@@ -1,7 +1,7 @@
 // The blocks the settings pages are made of.
 
-import { h } from 'preact';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import htm from './vendor/htm.js';
 
 const html = htm.bind(h);
 

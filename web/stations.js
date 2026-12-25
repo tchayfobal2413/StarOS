@@ -2,7 +2,7 @@
 // pictures (towers and half rings of the harbors, wheels of Seraphim, long trusses of the rest stops,
 // rusted spines of Pyro…). No game model is used. Each one fits in a sphere of radius 1.
 
-import * as THREE from 'three';
+import * as THREE from './vendor/three.module.js';
 import { hash, key, random, rockShape } from './worlds.js';
 
 const { PI, cos, sin } = Math;

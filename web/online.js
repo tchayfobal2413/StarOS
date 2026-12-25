@@ -2,9 +2,9 @@
 // (bridge/src/online.rs); in a group it shows the group's Hathor site and executive hangar in place
 // of the player's own, so the pages of the activities work the same.
 
-import { h } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useRef, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Icon } from './icons.js';
 import { Card, Switch } from './settings-parts.js';

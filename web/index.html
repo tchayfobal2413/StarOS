@@ -16,22 +16,89 @@
     // manifest could replace. No start_url in it for the same reason.
     if (/Android/.test(navigator.userAgent)) document.head.insertAdjacentHTML('beforeend', '<link rel="manifest" href="manifest.webmanifest" />');
   </script>
-  <link rel="stylesheet" href="style.css" />
-  <script type="importmap">
-  {
-    "imports": {
-      "preact": "./vendor/preact.js",
-      "preact/hooks": "./vendor/preact-hooks.js",
-      "htm": "./vendor/htm.js",
-      "three": "./vendor/three.module.js",
-      "three/addons/": "./vendor/addons/"
-    }
-  }
+  <script>
+    // Never a black screen: says that StarOS loads, tries once more when a file didn't come, then explains. Written for
+    // old browsers too, and apart from the dictionaries, which may be what is missing.
+    (function () {
+      var TEXTS = {
+        fr: ['Chargement de StarOS…', "StarOS n'a pas pu démarrer", "Vérifie que StarOS est ouvert sur le PC et que l'iPad est sur le même Wi-Fi. Si l'icône de l'écran d'accueil ne marche plus, supprime-la et scanne de nouveau le QR code du PC.", 'Réessayer'],
+        en: ['Loading StarOS…', "StarOS couldn't start", "Check that StarOS is open on the PC and that the iPad is on the same Wi-Fi. If the home screen icon no longer works, delete it and scan the PC's QR code again.", 'Try again'],
+        de: ['StarOS wird geladen…', 'StarOS konnte nicht starten', 'Prüfe, ob StarOS auf dem PC geöffnet ist und das iPad im selben WLAN ist. Wenn das Symbol auf dem Home-Bildschirm nicht mehr geht, lösche es und scanne den QR-Code des PCs erneut.', 'Erneut versuchen'],
+        es: ['Cargando StarOS…', 'StarOS no ha podido iniciarse', 'Comprueba que StarOS está abierto en el PC y que el iPad está en la misma red Wi-Fi. Si el icono de la pantalla de inicio ya no funciona, bórralo y vuelve a escanear el código QR del PC.', 'Reintentar'],
+        zh: ['正在加载 StarOS…', 'StarOS 无法启动', '请确认 PC 上已打开 StarOS，且 iPad 连接到同一 Wi-Fi。如果主屏幕图标失效，请删除它并重新扫描 PC 上的二维码。', '重试']
+      };
+      var RETRIED = 'staros.retried', started = false, failed = false, lang = null;
+      try { lang = localStorage.getItem('staros.lang'); } catch (e) { /* no storage */ }
+      var t = TEXTS[lang] || TEXTS[(navigator.language || 'fr').slice(0, 2).toLowerCase()] || TEXTS.en;
+      function show(parts) {
+        var box = document.getElementById('boot');
+        if (!box) return;
+        box.textContent = '';
+        parts.forEach(function (part) { var e = document.createElement(part[0]); e.textContent = part[1]; if (part[2]) e.onclick = part[2]; box.appendChild(e); });
+        box.hidden = false;
+      }
+      function fail(detail) {
+        var app = document.getElementById('app');
+        if (failed || (started && app && app.firstChild)) return;
+        failed = true;
+        var retried = true;
+        try { retried = !!sessionStorage.getItem(RETRIED); sessionStorage.setItem(RETRIED, '1'); } catch (e) { /* no storage: no second try, it could go on forever */ }
+        if (!retried) { setTimeout(function () { location.reload(); }, 1500); return; }
+        var system = (navigator.userAgent.match(/(?:OS|Version|Chrome)[ /][\d_.]+/) || [''])[0];
+        show([['h1', t[1]], ['p', t[2]], ['button', t[3], function () { location.reload(); }], ['small', [detail, system].filter(Boolean).join(' · ')]]);
+      }
+      window.starosFailed = function (error) { fail(String((error && error.message) || error)); };
+      /** Called by app.js once the app is on screen. */
+      window.starosStarted = function () {
+        started = true; failed = false;
+        try { sessionStorage.removeItem(RETRIED); } catch (e) { /* no storage */ }
+        var box = document.getElementById('boot');
+        if (box) box.hidden = true;
+      };
+      // Of the files of the page, only the app's own scripts matter: an icon or a picture that fails stops nothing.
+      addEventListener('error', function (e) {
+        if (e.target && e.target !== window) { if (e.target.tagName === 'SCRIPT') fail(e.target.getAttribute('src')); return; }
+        fail(e.message);
+      }, true);
+      addEventListener('unhandledrejection', function (e) { fail(String((e.reason && e.reason.message) || e.reason)); });
+      setTimeout(function () { if (!started && !failed) show([['p', t[0]]]); }, 1200);
+      setTimeout(function () { if (!started) fail('30 s'); }, 30000);
+    })();
   </script>
-  <script type="module" src="app.js"></script>
+  <script>
+    // Opened from the home screen of an iPad, the page can be shorter than the screen by the height of the status bar
+    // (a Safari bug), which leaves a strip under the bottom bar: --gap makes up for it. Only when a measure of the
+    // window confirms it, by that very height: in a window or in a browser, nothing changes.
+    (function () {
+      var root = document.documentElement;
+      function probe(css) {
+        var e = document.createElement('div');
+        e.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;top:0;width:0;' + css;
+        root.appendChild(e);
+        var height = e.getBoundingClientRect().height;
+        root.removeChild(e);
+        return height;
+      }
+      function fit() {
+        var bar = probe('height:env(safe-area-inset-top)'), page = root.clientHeight, wide = innerWidth > innerHeight;
+        var sizes = [innerHeight, outerHeight, probe('height:100vh'), probe('height:100lvh')];
+        var across = wide ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+        if (Math.abs(innerWidth - across) < 2) sizes.push(wide ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height));
+        var short = bar > 0 && sizes.some(function (size) { return Math.abs(size - page - bar) < 2; });
+        root.style.setProperty('--gap', (short ? bar : 0) + 'px');
+      }
+      if (!navigator.standalone) return;
+      fit();
+      // The measures settle a moment after the opening or a turn of the iPad.
+      ['resize', 'orientationchange', 'pageshow'].forEach(function (name) { addEventListener(name, function () { fit(); setTimeout(fit, 400); }); });
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css" />
+  <script type="module" src="boot.js"></script>
 </head>
 <body>
   <div id="app"></div>
+  <div id="boot" role="status" hidden></div>
   <noscript>StarOS a besoin de JavaScript.</noscript>
 </body>
 </html>

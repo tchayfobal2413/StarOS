@@ -2,7 +2,7 @@
 // looks at what moves (doors, landing gear, engines), then comes back. It only follows the
 // telemetry: it never sends anything to the game. A finger on the screen always takes over.
 
-import * as THREE from 'three';
+import * as THREE from './vendor/three.module.js';
 
 const { PI, abs, min, max } = Math;
 /** Where the ship is seen from: nose and side, so the jets show. */

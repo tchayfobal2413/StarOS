@@ -3,7 +3,7 @@
 // Nozzles are found by themselves: every patch of the model's "EngineGlow" material that faces aft
 // or down. Display only, drawn here: nothing comes from the game's files.
 
-import * as THREE from 'three';
+import * as THREE from './vendor/three.module.js';
 
 const MAX_NOZZLES = 28;
 const AFT = new THREE.Vector3(0, 0, -1);

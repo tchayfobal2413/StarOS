@@ -3,9 +3,9 @@
 // setting by its name (settings-search.js).
 
 import { GroupSettingsPage } from './online.js';
-import { h } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useRef, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Icon } from './icons.js';
 import { directRoute, SPEEDS, POINTS, FavoritesSettings, SetupWizard } from './nav.js';

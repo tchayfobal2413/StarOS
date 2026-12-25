@@ -1,9 +1,9 @@
 // Anti-AFK: every 2 minutes the bridge opens and closes the mobiGlas, for the time the player chose. It only ever
 // starts on their tap: from its card in the activities, or from the settings.
 
-import { h } from 'preact';
-import { useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 const html = htm.bind(h);
 

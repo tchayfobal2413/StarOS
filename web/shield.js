@@ -3,7 +3,7 @@
 // Nearly invisible at rest (a rim, a slow sweep), it lights up where it is hit, loses cells where it
 // is weak, and builds up from nose to tail when it comes on. An original effect, driven by telemetry.
 
-import * as THREE from 'three';
+import * as THREE from './vendor/three.module.js';
 
 const { PI, abs, min, max, sqrt, sin, cos } = Math;
 

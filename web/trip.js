@@ -2,7 +2,7 @@
 // reports. The game gives no coordinates, only names, and the distance left while traveling: how far
 // along the ship is comes from that distance. Runs whatever the page, so the map is always up to date.
 
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from './vendor/preact-hooks.js';
 
 import { focus } from './navfocus.js';
 import { viewFor } from './starmap.js';

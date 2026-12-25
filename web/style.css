@@ -28,7 +28,17 @@ body[data-tone="foot"] { --mode: var(--green); }
 body[data-tone="hx"] { --mode: var(--amber); }
 
 * { box-sizing: border-box; }
+/* While the app loads, and when it can't start (index.html). */
+#boot { position: fixed; inset: 0 0 calc(-1 * var(--gap)); z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; background: var(--bg); }
+#boot[hidden] { display: none; }
+#boot h1 { margin: 0; font-size: 24px; font-weight: 300; }
+#boot p { margin: 0; max-width: 520px; color: var(--muted); }
+#boot button { padding: 12px 22px; font: inherit; color: var(--cyan); background: none; border: 1px solid currentColor; }
+#boot small { max-width: 520px; color: var(--muted); opacity: 0.8; user-select: text; -webkit-user-select: text; }
+/* --gap: what the page lacks to reach the bottom of the screen (index.html). */
+html { --gap: 0px; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
+html { height: calc(100% + var(--gap)); }
 body {
   font: 15px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -48,7 +58,7 @@ body::before {
   animation: breathe 7s ease-in-out infinite;
 }
 body::after {
-  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 90;
+  content: ''; position: fixed; inset: 0 0 calc(-1 * var(--gap)); pointer-events: none; z-index: 90;
   background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.09) 0 1px, transparent 1px 3px);
 }
 @keyframes breathe { 50% { opacity: 0.55; transform: scale(1.06); } }
@@ -325,7 +335,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(84px + env(safe-area-inset-bottom));
+  bottom: calc(84px + env(safe-area-inset-bottom) - var(--gap));
   transform: translateX(-50%);
   padding: 10px 18px;
   background: rgba(6, 14, 19, 0.96);
@@ -427,7 +437,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border: 1px sol
 
 /* Setup wizard (modal) */
 .modal-backdrop {
-  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px;
+  position: fixed; inset: 0 0 calc(-1 * var(--gap)); z-index: 50; display: grid; place-items: center; padding: 20px;
   background: rgba(3, 5, 9, 0.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   animation: fade 0.2s ease-out;
 }
@@ -1089,7 +1099,7 @@ aside.context { width: 380px; }
 @media (max-width: 1100px) { .roomy .tile.preset span { font-size: 12px; letter-spacing: 0; } }
 
 /* Tab bar: text tabs, the ship's state in words, then the selector. */
-.tabbar { border-top: 0; background: none; padding: 0 32px env(safe-area-inset-bottom); min-height: 70px; }
+.tabbar { border-top: 0; background: none; padding: 0 32px calc(env(safe-area-inset-bottom) / 2); min-height: 70px; }
 .tabbar::before { content: ''; position: absolute; left: 32px; right: 32px; height: 1px; margin-top: -70px; background: var(--line); }
 .tabbar { position: relative; }
 /* Health in large over the character, vitals under it. */
@@ -1109,7 +1119,7 @@ aside.context { width: 380px; }
   .app > header { padding: 14px 16px 8px; }
   .app > header .title { flex-direction: column; gap: 2px; }
   .panels { padding: 12px 16px 20px; }
-  .tabbar { gap: 16px; padding: 0 16px env(safe-area-inset-bottom); }
+  .tabbar { gap: 16px; padding: 0 16px calc(env(safe-area-inset-bottom) / 2); }
   .tabs { gap: 2px; margin-left: -8px; }
   .tabs button { min-width: 0; font-size: 12px; letter-spacing: 0.02em; }
   .modesw { flex: none; min-width: 124px; }
@@ -1259,7 +1269,7 @@ button.row-item { cursor: pointer; }
 .mn-ref button span { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The Star Map has no right column: it takes everything, in portrait too. */
 main > .starmap:only-child { flex: 1; height: auto; }
-.app:has(.starmap) .toast { bottom: 168px; } /* clear of the favorites */
+.app:has(.starmap) .toast { bottom: calc(168px - var(--gap)); } /* clear of the favorites */
 @media (max-width: 900px) {
   .sm-top { left: 16px; }
   .sm-tools { right: 16px; }
@@ -1693,7 +1703,7 @@ main.floating > .hw { padding-right: calc(var(--panel) + 16px); }
   html:lang(de) .tabs button { font-size: clamp(8px, 2.2vw, 10px); }
   .tabs button em { top: 4px; }
   .modesw { width: 100%; margin: 0 0 8px; }
-  .toast { bottom: calc(124px + env(safe-area-inset-bottom)); max-width: 92vw; }
+  .toast { bottom: calc(124px + env(safe-area-inset-bottom) - var(--gap)); max-width: 92vw; }
   /* Tiles: three a row, their name on two lines rather than cut. */
   .deck { --cols: 3 !important; --gap: 6px; padding: 4px 12px 8px; }
   .deck .tile { min-height: 50px; padding: 7px 10px; gap: 3px; }
@@ -1996,7 +2006,7 @@ button.sq-tag { pointer-events: auto; cursor: pointer; }
 .sq-empty h1 { font-size: 28px; font-weight: 300; }
 .sq-empty p { max-width: 46ch; margin: 0; line-height: 1.5; color: var(--muted); }
 .sq-empty .mode { min-height: 50px; padding: 0 22px; }
-.sq-pick { position: fixed; inset: 0; z-index: 70; display: flex; justify-content: flex-end; background: rgba(3, 5, 9, 0.62); animation: fade 0.2s ease-out; }
+.sq-pick { position: fixed; inset: 0 0 calc(-1 * var(--gap)); z-index: 70; display: flex; justify-content: flex-end; background: rgba(3, 5, 9, 0.62); animation: fade 0.2s ease-out; }
 .sq-sheet { width: min(460px, 100%); padding: 22px 22px calc(22px + env(safe-area-inset-bottom)); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; background: rgba(7, 15, 21, 0.98); border-left: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 .sq-sheet > * { flex: none; }
 .sq-sheet header { display: flex; align-items: center; justify-content: space-between; }

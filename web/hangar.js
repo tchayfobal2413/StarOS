@@ -2,9 +2,9 @@
 // the crafting blueprints received (bridge/src/blueprints.rs). And the question asked the first time a
 // ship is flown: is it yours? Nothing here is sent to the game.
 
-import { h } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useMemo, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Icon } from './icons.js';
 import { Card } from './settings-parts.js';

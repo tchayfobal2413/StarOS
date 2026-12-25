@@ -1,9 +1,9 @@
 // « Nouveautés »: what each update brings, shown once per device after the update, then kept in
 // Réglages › Aide et à propos. To announce something, add an entry at the TOP of NEWS with the next id:
 // a few items the player will notice, in plain words, no technical detail.
-import { h } from 'preact';
-import { useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 import { Icon } from './icons.js';
 import { Portal } from './nav.js';
 import { LOCALE } from './i18n.js';

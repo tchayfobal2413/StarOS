@@ -3,9 +3,9 @@
 // right, plus the character actions the game offers (one per tap; CIG doesn't document them, so
 // they come from the game's list).
 
-import { h } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useRef, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import * as F from './format.js';
 import * as A from './actions.js';

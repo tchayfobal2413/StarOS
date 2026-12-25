@@ -1,7 +1,7 @@
 // Motion layer: screen sweep, mode colour wave, tap flash and send confirmation, animated numbers.
 // Display only: nothing here sends anything to the game.
 
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from './vendor/preact-hooks.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 

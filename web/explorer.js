@@ -1,9 +1,9 @@
 // The catalog of places the bridge downloads from UEX (see bridge/src/catalog.rs): lookup tables for
 // the map, and the search field shown over it. Moving around is done on the 3D map itself.
 
-import { h } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useMemo, useRef, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Icon } from './icons.js';
 import { LOCALE } from './i18n.js';

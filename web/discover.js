@@ -5,9 +5,9 @@
 // With the StarOS server (online.js), a place the player adds is on everyone's map.
 // Nothing is sent to the game, which gives no coordinates: only the world around is known.
 
-import { h } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useMemo, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Icon } from './icons.js';
 import { KINDS, compact, useCatalog } from './explorer.js';

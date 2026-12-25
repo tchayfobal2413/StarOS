@@ -2,7 +2,7 @@
 // Everything is added over the idle clips, bone by bone, after the clips have been applied.
 // Positions are written as on the soldier standing upright, in metres: +Z = front, +X = its left.
 
-import * as THREE from 'three';
+import * as THREE from './vendor/three.module.js';
 
 import { Alarms, dangers } from './character-alerts.js';
 

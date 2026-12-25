@@ -1,6 +1,6 @@
 // What shows on the armour: soot and scratches when wounded, failing lamps, the torch, the wrist screen.
 
-import * as THREE from 'three';
+import * as THREE from './vendor/three.module.js';
 
 const { damp, clamp } = THREE.MathUtils;
 const WORN = ['Armour', 'Plate', 'Olive', 'Metal', 'Cloth', 'Suit', 'Webbing'];

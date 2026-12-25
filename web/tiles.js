@@ -1,9 +1,9 @@
 // Shared layout pieces of the cockpit look: action tiles along the bottom, and the context rows of
 // the right column. Each tile sends at most one action, and only when tapped.
 
-import { h } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { EditBar, useTileEdit } from './tile-edit.js';
 

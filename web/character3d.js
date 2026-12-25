@@ -5,10 +5,10 @@
 // player (character-alerts.js); helmet and torch follow character-gear.js.
 // The ring on the floor follows the vitals: its colour by health, a red pulse on low oxygen.
 
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as THREE from './vendor/three.module.js';
+import { OrbitControls } from './vendor/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from './vendor/addons/environments/RoomEnvironment.js';
+import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
 
 import { bleed, watch } from './bleed.js';
 import { Pose, condition } from './character-pose.js';

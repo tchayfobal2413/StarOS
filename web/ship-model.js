@@ -1,7 +1,7 @@
 // The 3D view of the ship flown, on the Vol page and at the first opening: the scene, and the model from the
 // bridge's models/ folder when one matches the ship.
 
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from './vendor/preact-hooks.js';
 
 import { ShipScene } from './scene.js';
 import { modelFor } from './models.js';
