@@ -25,6 +25,7 @@
 //   node tools/asgard/export.mjs arrow      → web/models/arrow.glb (tools/arrow/arrow.js)
 //   node tools/asgard/export.mjs nomad      → web/models/nomad.glb (tools/nomad/nomad.js)
 //   node tools/asgard/export.mjs mustang    → web/models/mustang.glb (tools/mustang/mustang.js)
+//   node tools/asgard/export.mjs mustang-{vindicator,beta,gamma,delta,omega} → web/models/mustang-….glb (tools/mustang/mustang.js, other versions)
 //   node tools/asgard/export.mjs zeus       → web/models/zeus.glb (tools/zeus/zeus.js)
 //   node tools/asgard/export.mjs lightning  → web/models/lightning.glb (tools/lightning/lightning.js)
 //   node tools/asgard/export.mjs eclipse    → web/models/eclipse.glb (tools/eclipse/eclipse.js)
@@ -71,6 +72,11 @@ const SHIPS = {
   arrow: { module: '/tools/arrow/arrow.js', build: 'buildArrow', file: 'arrow.glb' },
   nomad: { module: '/tools/nomad/nomad.js', build: 'buildNomad', file: 'nomad.glb' },
   mustang: { module: '/tools/mustang/mustang.js', build: 'buildMustang', file: 'mustang.glb' },
+  'mustang-vindicator': { module: '/tools/mustang/mustang.js', build: 'buildMustangVindicator', file: 'mustang-alpha-vindicator.glb' },
+  'mustang-beta': { module: '/tools/mustang/mustang.js', build: 'buildMustangBeta', file: 'mustang-beta.glb' },
+  'mustang-gamma': { module: '/tools/mustang/mustang.js', build: 'buildMustangGamma', file: 'mustang-gamma.glb' },
+  'mustang-delta': { module: '/tools/mustang/mustang.js', build: 'buildMustangDelta', file: 'mustang-delta.glb' },
+  'mustang-omega': { module: '/tools/mustang/mustang.js', build: 'buildMustangOmega', file: 'mustang-omega.glb' },
   zeus: { module: '/tools/zeus/zeus.js', build: 'buildZeus', file: 'zeus.glb' },
   lightning: { module: '/tools/lightning/lightning.js', build: 'buildLightning', file: 'lightning.glb' },
   eclipse: { module: '/tools/eclipse/eclipse.js', build: 'buildEclipse', file: 'eclipse.glb' },
