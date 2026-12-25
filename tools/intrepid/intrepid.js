@@ -138,7 +138,7 @@ export function buildIntrepid(THREE) {
     const S = group('Stairs', 4.98, -1.02, 0.45), t = hullKit(THREE, S, M); S.rotation.y = phi; for (const x of [-0.95, -0.05]) t.box(0.09, 0.16, 3.5, x, 0, 1.75, M.dark, { bevel: 0.02 }); t.box(0.1, 0.05, 3.3, 0.0, 0.1, 1.75, M.trim); for (let n = 0; n < 7; n++) { t.box(0.8, 0.05, 0.3, -0.5, 0.06, 0.35 + n * 0.5, M.shade, { turn: [-0.72, 0, 0] }); t.box(0.3, 0.02, 0.04, -0.5, 0.0, 0.52 + n * 0.5, M.lamp); } }
 
   // MARK: Landing gear
-  C.leg('Gear_F', 0, -1.85, 0.6, GROUND, 0.62); C.leg('Gear_R', 6.2, -1.45, -7.2, GROUND, 0.75); C.leg('Gear_L', -6.2, -1.45, -7.2, GROUND, 0.75); moving.push('Gear_F', 'Gear_R', 'Gear_L');
+  C.leg('Gear_F', 0, -1.85, 0.6, GROUND, 0.62); C.leg('Gear_R', 6.2, -1.15, -7.2, GROUND, 0.75); C.leg('Gear_L', -6.2, -1.15, -7.2, GROUND, 0.75); moving.push('Gear_F', 'Gear_R', 'Gear_L');
 
   return bake(THREE, root, { moving, share: { Gear_L: 'Gear_R' }, noShadow: ['Glass', 'Lamp', 'Hot', 'Cyan', 'Screen', 'Display', 'NavRed', 'NavGreen'], maxEdge: 1.6, uv: (material, p, n) => boxMap(p, n) });
 }

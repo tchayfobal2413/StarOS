@@ -54,5 +54,36 @@ export function crusader(THREE, K, M) {
     K.slab([[-w * long, -l + w * 0.16], [-w * long * 0.92, -l], [w * long * 0.92, -l], [w * long, -l + w * 0.16], [w * 0.4, -l + w * 0.4], [-w * 0.4, -l + w * 0.4]], -w * 0.55, w * 0.55, M.dark, { ...o, bevel: w * 0.04 });
     return g;
   };
-  return { stadium, capsule, throat, face, nozzles, intake, leg };
+  /** Piecewise linear curve through [[x, y]…]. */
+  const line = (points) => { const p = [...points].sort((a, b) => a[0] - b[0]); return (x) => { if (x <= p[0][0]) return p[0][1]; for (let i = 1; i < p.length; i++) if (x <= p[i][0]) return p[i - 1][1] + ((p[i][1] - p[i - 1][1]) * (x - p[i - 1][0])) / (p[i][0] - p[i - 1][0]); return p.at(-1)[1]; }; };
+  const clip = (poly, axis, at, sign) => { const out = []; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], da = (a[axis] - at) * sign, db = (b[axis] - at) * sign; if (da >= 0) out.push(a); if (da * db < 0) { const t = da / (da - db); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } } return out; };
+  const area = (p) => p.reduce((n, a, i) => { const b = p[(i + 1) % p.length]; return n + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
+  const pieces = (poly, cuts, axis) => { if (!cuts.length) return [poly]; const c = [...cuts].sort((a, b) => a - b), out = []; for (let i = 0; i <= c.length; i++) { let q = poly; if (i > 0) q = clip(q, axis, c[i - 1], 1); if (i < c.length && q.length) q = clip(q, axis, c[i], -1); if (q.length > 2 && Math.abs(area(q)) > 1e-4) out.push(q); } return out; };
+  /**
+   * Wing-like plate: outline [[x, z]…] seen from above, heights top(x, z) and bottom(x, z), bent along the
+   * lines x = `cuts` and z = `folds`. `s` mirrors it to starboard.
+   */
+  const sheet = (poly, top, bottom, material, { cuts = [], folds = [], s = 1, parent, under = material, rim = material } = {}) => {
+    const sets = new Map(), add = (m, tri, up) => {
+      const w = tri.map(([x, y, z]) => [x * s, y, z]), n = K.cross(K.sub(w[1], w[0]), K.sub(w[2], w[0])), d = n[0] * up[0] * s + n[1] * up[1] + n[2] * up[2];
+      if (Math.hypot(...n) < 1e-7) return; if (!sets.has(m)) sets.set(m, []); sets.get(m).push(d < 0 ? [w[0], w[2], w[1]] : w);
+    };
+    for (const strip of pieces(poly, cuts, 0)) for (const q of pieces(strip, folds, 1)) for (const t of THREE.ShapeUtils.triangulateShape(q.map(([x, z]) => new THREE.Vector2(x, z)), [])) {
+      const c = t.map((i) => q[i]); add(material, c.map(([x, z]) => [x, top(x, z), z]), [0, 1, 0]); if (bottom) add(under, c.map(([x, z]) => [x, bottom(x, z), z]), [0, -1, 0]);
+    }
+    const turn = area(poly) > 0 ? 1 : -1;
+    if (bottom) for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length], ts = [0, 1]; for (const [list, k] of [[cuts, 0], [folds, 1]]) for (const c of list) { const t = (c - a[k]) / (b[k] - a[k]); if (t > 1e-4 && t < 1 - 1e-4) ts.push(t); } ts.sort((x, y) => x - y);
+      const o = [(b[1] - a[1]) * turn, 0, -(b[0] - a[0]) * turn];
+      for (let k = 0; k + 1 < ts.length; k++) { const p = [a[0] + (b[0] - a[0]) * ts[k], a[1] + (b[1] - a[1]) * ts[k]], q = [a[0] + (b[0] - a[0]) * ts[k + 1], a[1] + (b[1] - a[1]) * ts[k + 1]], v = [[p[0], top(...p), p[1]], [q[0], top(...q), q[1]], [q[0], bottom(...q), q[1]], [p[0], bottom(...p), p[1]]]; add(rim, [v[0], v[1], v[2]], o); add(rim, [v[0], v[2], v[3]], o); }
+    }
+    for (const [m, tris] of sets) K.kit.soup(tris, m, undefined, parent, 22);
+  };
+  /** Thin plate laid on a height function; `up` = −1 lays it under the surface. */
+  const lay = (poly, f, h, material, { up = 1, ...options } = {}) => sheet(poly, (x, z) => (up > 0 ? f(x, z) + h : f(x, z) + 0.01), (x, z) => (up > 0 ? f(x, z) - 0.01 : f(x, z) - h), material, options);
+  const inside = ([x, z], poly) => { let r = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [c, d] = poly[j]; if ((b > z) !== (d > z) && x < ((c - a) * (z - b)) / (d - b) + a) r = !r; } return r; };
+  /** Hexagonal armour tiles filling an outline. */
+  const tiles = (poly, f, size, h, material, options = {}) => { const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]), dx = size * 1.5, dz = size * Math.sqrt(3); let i = 0; for (let x = Math.min(...xs); x < Math.max(...xs); x += dx, i++) for (let z = Math.min(...zs) + (i % 2) * dz * 0.5; z < Math.max(...zs); z += dz) { const p = [0, 1, 2, 3, 4, 5].map((k) => [x + Math.cos((k * Math.PI) / 3) * size * 0.94, z + Math.sin((k * Math.PI) / 3) * size * 0.94]); if (p.every((c) => inside(c, poly))) lay(p, f, h, material, options); } };
+
+  return { line, sheet, lay, inside, tiles, stadium, capsule, throat, face, nozzles, intake, leg };
 }

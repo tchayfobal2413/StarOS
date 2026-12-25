@@ -1,0 +1,9 @@
+{
+  "look": [0.55, -0.45, 0.8],
+  "ramp": [
+    { "node": "Canopy", "axis": "x", "angle": -48 }
+  ],
+  "gear": [
+    { "nodes": ["Gear_F", "Gear_R", "Gear_L"], "axis": "x", "angle": 90 }
+  ]
+}

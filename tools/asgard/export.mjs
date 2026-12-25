@@ -26,6 +26,7 @@
 //   node tools/asgard/export.mjs arrow      → web/models/arrow.glb (tools/arrow/arrow.js)
 //   node tools/asgard/export.mjs {stalker,warlock} → web/models/avenger-….glb (tools/titan/titan.js, other holds)
 //   node tools/asgard/export.mjs {aquila,taurus,phoenix,phoenix-emerald} → web/models/constellation-….glb (tools/andromeda/andromeda.js)
+//   node tools/asgard/export.mjs ares-ion | ares-inferno → the same names in web/models (tools/ares/ares.js)
 //   node tools/asgard/export.mjs intrepid → web/models/intrepid.glb (tools/intrepid/intrepid.js)
 //   node tools/asgard/export.mjs carrack → web/models/carrack.glb (tools/carrack/carrack.js); carrack-expedition
 //   node tools/asgard/export.mjs vulture → web/models/vulture.glb (tools/vulture/vulture.js)
@@ -79,6 +80,8 @@ const SHIPS = {
   prospector: { module: '/tools/prospector/prospector.js', build: 'buildProspector', file: 'misc-prospector.glb' },
   freelancer: { module: '/tools/freelancer/freelancer.js', build: 'buildFreelancer', file: 'misc-freelancer.glb' },
   andromeda: { module: '/tools/andromeda/andromeda.js', build: 'buildAndromeda', file: 'constellation-andromeda.glb' },
+  'ares-ion': { module: '/tools/ares/ares.js', build: 'buildAresIon', file: 'ares-ion.glb' },
+  'ares-inferno': { module: '/tools/ares/ares.js', build: 'buildAresInferno', file: 'ares-inferno.glb' },
   intrepid: { module: '/tools/intrepid/intrepid.js', build: 'buildIntrepid', file: 'intrepid.glb' },
   carrack: { module: '/tools/carrack/carrack.js', build: 'buildCarrack', file: 'carrack.glb' },
   'carrack-expedition': { module: '/tools/carrack/carrack.js', build: 'buildCarrackExpedition', file: 'carrack-expedition.glb' },
