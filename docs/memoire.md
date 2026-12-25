@@ -61,6 +61,8 @@ Dernière mise à jour : 24/12/2026.
 - [ ] Voix améliorée (#125, #126) : essayée avec des voix de synthèse et du bruit, jamais avec un vrai micro ni sous Windows.
 
 **À faire ou à décider**
+- [ ] Modèles 3D par constructeur (choix d'Alexis, 25/12) : Crusader terminé sur `feature/alexis` (#49 à #53), à publier. Constructeur suivant à choisir.
+- [ ] Structure de l'app (#132) : audit et maquettes demandés par Alexis le 25/12, rien à développer avant son accord.
 - [ ] Traduction automatique : le secret GitHub `ANTHROPIC_API_KEY` (API payante) n'est pas renseigné. Sans lui, le build liste les textes manquants sans les traduire : il faut demander à Claude de les écrire. À jour au 24/12 (0 manquant).
 - [ ] Discord : le plan (`docs/discord-guilde.md`) et le prompt de création (`docs/prompt-discord.md`) sont sur la branche `claude/funny-allen-3i4apq`, pas sur `PROD`. Il manque la date de la première sortie.
 - [ ] Énergie complète comme GameGlass (toutes les colonnes, vrai nombre de crans par vaisseau) : attendait le fichier `.xml` de GameGlass et une capture de l'écran d'énergie du F7. À comparer d'abord avec ce qu'Alexis a fait depuis.
