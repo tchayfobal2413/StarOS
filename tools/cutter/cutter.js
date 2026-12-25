@@ -10,6 +10,7 @@
 // buildCutterRambler: teal paint, fuel tank pack on the roof, tall plates at the tail, four nozzles a pod.
 
 import { bake } from '../asgard/detail.js';
+import { pipes } from '../asgard/pipes.js';
 import { boxMap, hullKit, hullPaint } from '../andromeda/andromeda.js';
 
 const LOOKS = {
@@ -33,15 +34,7 @@ function build(THREE, version) {
   const K = hullKit(THREE, root, M);
   const { body, patch, rect, stripe, plates, raise, blade, box, bar, both, side, mix, skin, slab, prism, lathe, cylinder, group } = K;
   const lerp = (a, b, t) => a + (b - a) * t;
-  /** Round pipe through points, elbows filled with balls. */
-  const pipe = (points, r, material, kit = K, n = 10) => points.forEach((q, i) => {
-    if (i) { const p = points[i - 1], d = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]), m = kit.cylinder(r, d, 0, 0, 0, material, 'z', { segments: n }); m.position.set(...mix(p, q, 0.5)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]).normalize()); }
-    if (i && i < points.length - 1) { const b = new THREE.Mesh(new THREE.SphereGeometry(r, n, 6), material); b.position.set(...q); kit.group('', 0, 0, 0).add(b); }
-  });
-  /** Ribbed hose: a pipe with rings. */
-  const hose = (points, r, material, kit = K) => { pipe(points, r, material, kit); points.forEach((q, i) => { if (!i) return; const p = points[i - 1], d = Math.hypot(...q.map((e, k) => e - p[k])), n = Math.floor(d / 0.16); for (let k = 1; k < n; k++) { const m = kit.cylinder(r * 1.16, 0.05, 0, 0, 0, material, 'z', { segments: 10 }); m.position.set(...mix(p, q, k / n)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...q.map((e, k2) => e - p[k2])).normalize()); } }); };
-  /** Hazard band: short slanted bars between a and b, on the plane facing `out`. */
-  const hazard = (a, b, up, out, n) => { const back = raise([a, b, b.map((e, i) => e + up[i]), a.map((e, i) => e + up[i])], out, 0.008, M.black, { base: 0.01, bevel: 0 }); for (let i = 0; i < n; i++) { const p = mix(a, b, (i + 0.1) / n), q = mix(a, b, (i + 0.55) / n), k = (b.map((e, j) => (e - a[j]) / n * 0.35)); raise([p, q, q.map((e, j) => e + up[j] + k[j]), p.map((e, j) => e + up[j] + k[j])], out, 0.014, M.hazard, { base: 0, bevel: 0 }); } return back; };
+  const { pipe, hose, hazard } = pipes(THREE, K, M);
   /** Small manoeuvring thruster plate on a facet. */
   const jet = (b, i, z, u, s, w = 0.27) => { const wide = Math.hypot(...K.sub(b.at(i, z, 1, s), b.at(i, z, 0, s))), du = w / wide; patch(b, i, rect(z + w, z - w, u - du, u + du), 0.03, M.dark, { s }); patch(b, i, rect(z + w * 0.62, z - w * 0.62, u - du * 0.62, u + du * 0.62), 0.045, M.black, { s }); patch(b, i, rect(z + w * 0.3, z - w * 0.3, u - du * 0.3, u + du * 0.3), 0.055, M.glow, { s }); for (const e of [-1, 1]) stripe(b, i, [[z + w, u + e * du * 1.28], [z - w, u + e * du * 1.28]], 0.05, M.hazard, { s, h: 0.012 }); };
 
