@@ -130,7 +130,7 @@ function App() {
         <${MiningPage} connection=${connection} mining=${state.mining} onMenu=${() => openActivity(null)} onClose=${back} />
       <//>`
     : person ? html`<${CharacterContext} key="foot" state=${state} onTrigger=${trigger} />`
-    : page === 'power' ? html`<${PowerContext} key="power" connection=${connection} power=${state.power} nav=${state.nav} onSettings=${() => { openSection('power'); openPage('settings'); }} />`
+    : page === 'power' ? html`<${PowerContext} key="power" connection=${connection} power=${state.power} nav=${state.nav} onSettings=${() => { openSection('flight'); openPage('settings'); }} />`
     : html`<${ShipContext} key="ship" state=${state} vehicle=${vehicle} onPower=${() => openPage('power')} />`;
   return html`
     <div class="app">
@@ -142,7 +142,7 @@ function App() {
       <${TabBar} state=${state} page=${person ? 'ship' : page} onPage=${openPage} vehicle=${vehicle} actions=${actions} onFoot=${onFoot} />
       <${HathorAlert} alert=${alert} onClose=${closeAlert} />
       ${!welcome && !news.length && !linking && html`<div class="asks">
-        ${newShip && html`<${ShipQuestion} key=${newShip.id} ship=${newShip} connection=${connection} onLater=${askLater} />`}
+        ${newShip && page === 'ship' && html`<${ShipQuestion} key=${newShip.id} ship=${newShip} connection=${connection} onLater=${askLater} />`}
         <${GroupNews} state=${state} connection=${connection} />
         <${SquadReminder} state=${state} wait=${!!newShip || picking || !!activity || page === 'settings'} open=${page === 'group'} onPick=${pickShip} />
         <${Onward} state=${state} connection=${connection} />

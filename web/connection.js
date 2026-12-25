@@ -210,10 +210,10 @@ export class Connection {
 
   /**
    * Sends a destination message (navGo, navSave, navSettings, navCalibrate) and shows the answer.
-   * Like trigger(), only from a control the player taps. Returns the reply, or null when offline.
+   * Like trigger(), only from a control the player taps; `quiet` for a mere reading, which shows nothing on the last button touched. Returns the reply, or null when offline.
    */
-  async request(type, payload, success = null) {
-    const done = this.tracker?.() ?? (() => {});
+  async request(type, payload, success = null, quiet = false) {
+    const done = (quiet ? null : this.tracker?.()) ?? (() => {});
     if (this.socket?.readyState !== WebSocket.OPEN) {
       this.showFeedback('PC non connecté', true);
       done(false);

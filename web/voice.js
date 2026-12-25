@@ -1,4 +1,4 @@
-// Voice commands: the settings page. The PC listens (bridge/src/voice.rs) and runs the same macros as
+// Voice commands: their part of the settings page. The PC listens (bridge/src/voice.rs) and runs the same macros as
 // the tiles; here the player turns it on, sees what it understood and chooses the phrases.
 
 import { h } from 'preact';
@@ -8,8 +8,8 @@ import htm from 'htm';
 import { heardResult } from './connection.js';
 import { Portal } from './nav.js';
 import { Icon } from './icons.js';
-import { KeyField } from './keys.js';
-import { Card, Switch } from './settings-parts.js';
+import { KeyField, keyLabel } from './keys.js';
+import { Card, Row, Switch } from './settings-parts.js';
 
 const html = htm.bind(h);
 
@@ -44,49 +44,74 @@ export function MicButton({ connection, voice }) {
     </button>`;
 }
 
-export function VoiceSettings({ connection, state: { voice } }) {
-  const s = voice.settings;
-  const save = (patch) => connection.request('voiceSettings', { settings: { ...s, ...patch } }, 'Réglage enregistré');
+const saver = (connection, voice) => (patch) => connection.request('voiceSettings', { settings: { ...voice.settings, ...patch } }, 'Réglage enregistré');
+const said = (voice) => (voice.settings.trigger === 'word' ? `${voice.settings.word}, ` : ''); // before each command
+
+/** The card of the section: on or off, what it last heard, and the rows that open the rest (settings.js). */
+export function VoiceHome({ connection, voice, onOpen }) {
+  const s = voice.settings, { heard, better } = voice;
   const [status, tone] = voiceStatus(voice);
+  const phrases = voice.commands.reduce((n, c) => n + c.phrases.length, 0);
+  return html`
+    <${Card} title="Commande vocale">
+      <div class="rows">
+        <${Switch} label="Activée" hint=${s.enabled && voice.state !== 'listening' ? html`<span class=${tone}>${status}</span>` : 'Le micro du PC écoute'} on=${s.enabled} disabled=${voice.state === 'unavailable'}
+                   onChange=${(enabled) => saver(connection, voice)({ enabled })} />
+        <${Row} label="Avant chaque commande" value=${s.trigger === 'word' ? html`dis <span translate=${false}>« ${s.word} »</span>` : html`maintiens <span>${keyLabel(s.key)}</span>`} onPress=${() => onOpen('trigger')} />
+        <${Row} label="Ce que tu peux dire" value=${`${phrases} phrases`} onPress=${() => onOpen('say')} />
+        <${Row} label="Voix améliorée" hint="Comprend mieux, répond mieux" value=${better.state === 'ready' ? '✓ Installée' : better.state === 'downloading' ? `${better.progress} %` : `${voice.betterSize} Mo`} tone=${better.state === 'ready' ? 'green' : ''} onPress=${() => onOpen('better')} />
+        <${Row} label="Avancé" hint="Exigence, réponse à voix haute" onPress=${() => onOpen('more')} />
+      </div>
+      ${voice.state === 'unavailable' && html`<p class="warning small">StarOS doit tourner sur le PC Windows du jeu.</p>`}
+      ${s.enabled && voice.error && html`<p class="warning small">${voice.error}</p>`}
+      ${heard && html`
+        <div class="row setting">
+          <span><span translate=${false}>« ${heard.text} »</span><small>${heardResult(heard)}</small></span>
+          <b class=${TONES[heard.outcome] ?? ''}>${heard.confidence} %</b>
+        </div>`}
+      ${voice.state === 'demo' && s.enabled && html`<${Simulator} connection=${connection} example=${said(voice) + EXAMPLE} />`}
+      <p class="muted small">Le micro du PC écoute, pas celui de l'iPad. Tout se passe sur le PC, en français : rien n'est enregistré ni envoyé sur Internet.</p>
+    <//>`;
+}
+
+export function VoiceTrigger({ connection, state: { voice } }) {
+  const s = voice.settings, save = saver(connection, voice);
+  return html`
+    <p class="set-intro">Pour qu'une discussion sur Discord ne lance rien.</p>
+    <section class="set-card">
+      <div class="segmented">
+        ${TRIGGERS.map(([id, label]) => html`<button class="mode ${s.trigger === id ? 'on' : ''}" aria-pressed=${s.trigger === id} onClick=${() => save({ trigger: id })}>${label}</button>`)}
+      </div>
+      ${s.trigger === 'word'
+        ? html`<${WordField} key=${s.word} value=${s.word} onSave=${(word) => save({ word })} />`
+        : html`<${KeyField} label="Touche à maintenir en parlant" hint="Choisis-en une que le jeu n'utilise pas" value=${s.key} onSave=${(key) => save({ key })} />`}
+    </section>`;
+}
+
+export function VoiceMore({ connection, state: { voice } }) {
+  const s = voice.settings, save = saver(connection, voice);
+  return html`
+    <section class="set-card">
+      <div class="set-field">
+        <span>Exigence<small>Stricte si des commandes partent toutes seules, souple s'il faut répéter</small></span>
+        <div class="segmented">
+          ${STRICTNESS.map(([id, label]) => html`<button class="mode ${s.strictness === id ? 'on' : ''}" aria-pressed=${s.strictness === id} onClick=${() => save({ strictness: id })}>${label}</button>`)}
+        </div>
+      </div>
+      <${Switch} label="Le PC répond à voix haute" on=${s.speak} onChange=${(speak) => save({ speak })} />
+    </section>`;
+}
+
+export function VoiceSay({ connection, state: { voice } }) {
   const [editing, setEditing] = useState(null);
   const groups = [...new Set(voice.commands.map((c) => c.group))];
-  const before = s.trigger === 'word' ? `${s.word}, ` : '';
-  const heard = voice.heard;
   return html`
     <div class="set-grid">
-      <${Card} title="Écoute" note="Le micro du PC écoute, pas celui de l'iPad. Tout se passe sur le PC, en français : rien n'est enregistré ni envoyé sur Internet.">
-        <${Switch} label="Commande vocale" on=${s.enabled} disabled=${voice.state === 'unavailable'} onChange=${(enabled) => save({ enabled })} />
-        <div class="row setting"><span>État</span><b class=${tone}>${status}</b></div>
-        ${voice.state === 'unavailable' && html`<p class="warning small">StarOS doit tourner sur le PC Windows du jeu.</p>`}
-        ${s.enabled && voice.error && html`<p class="warning small">${voice.error}</p>`}
-        ${heard && html`
-          <div class="row setting">
-            <span><span translate=${false}>« ${heard.text} »</span><small>${heardResult(heard)}</small></span>
-            <b class=${TONES[heard.outcome] ?? ''}>${heard.confidence} %</b>
-          </div>`}
-        ${voice.state === 'demo' && s.enabled && html`<${Simulator} connection=${connection} example=${before + EXAMPLE} />`}
-      <//>
-      <${Card} title="Déclenchement" note="Pour qu'une discussion sur Discord ne lance rien.">
-        <div class="segmented">
-          ${TRIGGERS.map(([id, label]) => html`<button class="mode ${s.trigger === id ? 'on' : ''}" aria-pressed=${s.trigger === id} onClick=${() => save({ trigger: id })}>${label}</button>`)}
-        </div>
-        ${s.trigger === 'word'
-          ? html`<${WordField} key=${s.word} value=${s.word} onSave=${(word) => save({ word })} />`
-          : html`<${KeyField} label="Touche à maintenir en parlant" hint="Choisis-en une que le jeu n'utilise pas" value=${s.key} onSave=${(key) => save({ key })} />`}
-        <div class="set-field">
-          <span>Exigence<small>Stricte si des commandes partent toutes seules, souple s'il faut répéter</small></span>
-          <div class="segmented">
-            ${STRICTNESS.map(([id, label]) => html`<button class="mode ${s.strictness === id ? 'on' : ''}" aria-pressed=${s.strictness === id} onClick=${() => save({ strictness: id })}>${label}</button>`)}
-          </div>
-        </div>
-        <${Switch} label="Le PC répond à voix haute" on=${s.speak} onChange=${(speak) => save({ speak })} />
-      <//>
-      <${BetterVoice} voice=${voice} connection=${connection} onPick=${(n) => save({ voice: n })} />
       <${Card} wide title="Naviguer" note="N'importe quelle ville, station, planète ou lune de la Star Map, par son nom complet ou court. Vers un autre système, StarOS trace d'abord la route du portail.">
-        <p class="voice-say" translate=${false}>« ${before}${EXAMPLE} »</p>
+        <p class="voice-say" translate=${false}>« ${said(voice)}${EXAMPLE} »</p>
         <p class="muted small">Marche aussi avec <span translate=${false}>${OTHER_WAYS}</span></p>
       <//>
-      <${Card} wide title="Ce que tu peux dire" note="Une phrase = une action, la même que la tuile. Touche une ligne pour choisir tes propres phrases.">
+      <${Card} wide title="Phrases" note="Une phrase = une action, la même que la tuile. Touche une ligne pour choisir tes propres phrases.">
         ${groups.map((group) => html`
           <h3 key=${group}>${group}</h3>
           <ul class="set-list two">
@@ -100,21 +125,23 @@ export function VoiceSettings({ connection, state: { voice } }) {
                 </button>
               </li>`)}
           </ul>`)}
-        <p class="muted small">Pour une autre touche du jeu (leurres, scanner…), crée un raccourci dans Touches du jeu : il apparaît ici, et son nom devient la phrase.</p>
+        <p class="muted small">Pour une autre touche du jeu (leurres, scanner…), crée un raccourci dans « Mes raccourcis » : il apparaît ici, et son nom devient la phrase.</p>
       <//>
     </div>
     ${editing && html`<${PhraseEditor} command=${editing} connection=${connection} onClose=${() => setEditing(null)} />`}`;
 }
 
 /** The voice and the recognition downloaded on demand (see bridge/src/speech.rs), instead of Windows' own. */
-function BetterVoice({ voice, connection, onPick }) {
+export function BetterVoice({ connection, state: { voice } }) {
+  const onPick = (n) => saver(connection, voice)({ voice: n });
   const { state, progress, error } = voice.better;
   const at = voice.settings.voice;
   const ready = state === 'ready';
   return html`
-    <${Card} wide title="Voix améliorée" note=${ready
+    <p class="set-intro">${ready
       ? "StarOS te comprend même si la phrase n'est pas exacte, et répond avec la voix de ton choix."
-      : "Remplace la reconnaissance et la voix de Windows par de bien meilleures, qui tournent aussi sur le PC. À télécharger une seule fois."}>
+      : "Remplace la reconnaissance et la voix de Windows par de bien meilleures, qui tournent aussi sur le PC. À télécharger une seule fois."}</p>
+    <section class="set-card">
       ${state === 'downloading' ? html`
         <div class="voice-load" role="progressbar" aria-valuenow=${progress} aria-valuemin="0" aria-valuemax="100"><i style=${`width: ${progress}%`}></i></div>
         <p class="muted small">${progress < 100 ? `Téléchargement : ${progress} %` : 'Installation, encore une minute…'}</p>`
@@ -127,7 +154,7 @@ function BetterVoice({ voice, connection, onPick }) {
       : html`
         ${error && html`<p class="warning small">${error}</p>`}
         <button class="mode on" disabled=${voice.state === 'unavailable'} onClick=${() => connection.request('voiceInstall', {})}>${state === 'failed' ? 'Réessayer' : `Installer (${voice.betterSize} Mo)`}</button>`}
-    <//>`;
+    </section>`;
 }
 
 function WordField({ value, onSave }) {
