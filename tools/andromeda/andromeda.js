@@ -85,33 +85,17 @@ function plating(THREE) {
 /** Stroke letters on a 4 × 6 grid, origin at the lower left. */
 const FONT = {
   0: ['00', '40', '46', '06', '00'], 1: ['15', '26', '20'], 2: ['06', '46', '43', '03', '00', '40'],
-  4: ['06', '02', '42', null, '35', '30'], 8: ['00', '40', '46', '06', '00', null, '03', '43'],
+  4: ['06', '02', '42', null, '35', '30'], 5: ['46', '06', '03', '43', '40', '00'], 8: ['00', '40', '46', '06', '00', null, '03', '43'],
   A: ['00', '26', '40', null, '12', '32'], C: ['46', '06', '00', '40'], E: ['46', '06', '00', '40', null, '03', '33'],
   I: ['20', '26'], K: ['00', '06', null, '46', '03', '40'], L: ['06', '00', '40'], M: ['00', '06', '23', '46', '40'],
   N: ['00', '06', '40', '46'], O: ['00', '40', '46', '06', '00'], S: ['46', '06', '03', '43', '40', '00'], T: ['06', '46', null, '26', '20'],
 };
 
-/** Paint of each version. main: midship; pod: inner engine pods; edge: wing tips; floor: belly of the hold. */
-const LOOKS = {
-  aquila: { hull: 0x55615d, shade: 0x46514e, dark: 0x313836, trim: 0xc8481a, snub: 0xb9bab8 },
-  taurus: { hull: 0x87898b, shade: 0x5d6063, dark: 0x343638, trim: 0xc9971a, main: 0x5b5e61, floor: 0x4a4d50 },
-  phoenix: { hull: 0xa9a9a7, shade: 0x9a9a99, dark: 0x35363a, trim: 0x2b2c30, snub: 0xc6c6c4 },
-  emerald: { hull: 0x0c5a3a, shade: 0x0a4a31, dark: 0x25292a, trim: 0xb9b7a4, pod: 0xb3b19e, edge: 0xb3b19e, floor: 0xa9a797, snub: 0xc6c6c4 },
-};
-const NAMES = { andromeda: 'Andromeda', aquila: 'Aquila', taurus: 'Taurus', phoenix: 'Phoenix', emerald: 'PhoenixEmerald' };
-
-export const buildAndromeda = (THREE) => build(THREE, 'andromeda');
-export const buildAquila = (THREE) => build(THREE, 'aquila');
-export const buildTaurus = (THREE) => build(THREE, 'taurus');
-export const buildPhoenix = (THREE) => build(THREE, 'phoenix');
-export const buildPhoenixEmerald = (THREE) => build(THREE, 'emerald');
-
-function build(THREE, version) {
-  const look = LOOKS[version] ?? {};
-  const luxe = version === 'phoenix' || version === 'emerald';
+/** Paints shared by the Constellations; `look` replaces some colours. */
+export function hullPaint(THREE, look = {}) {
   const skinMap = plating(THREE);
   const mat = (name, color, extra = {}) => new THREE.MeshStandardMaterial({ name, color, metalness: 0.3, roughness: 0.5, ...extra });
-  const M = {
+  return {
     hull: mat('Hull', look.hull ?? 0x64686c, { map: skinMap, metalness: 0.35, roughness: 0.42 }),
     shade: mat('HullShade', look.shade ?? 0x50555c, { map: skinMap, metalness: 0.4, roughness: 0.45 }),
     dark: mat('Dark', look.dark ?? 0x34363a, { map: skinMap, metalness: 0.5, roughness: 0.55 }),
@@ -129,19 +113,10 @@ function build(THREE, version) {
     navRed: mat('NavRed', 0xc01414, { emissive: 0xff1010, emissiveIntensity: 1.1 }),
     navGreen: mat('NavGreen', 0x0fa034, { emissive: 0x10ff40, emissiveIntensity: 1.0 }),
   };
+}
 
-  // Regions that some versions paint apart; the others keep the common material.
-  const region = (key, name, usual) => { M[key] = look[key] ? mat(name, look[key], { map: skinMap, metalness: 0.35, roughness: 0.42 }) : usual; };
-  region('main', 'Midship', M.hull);
-  region('pod', 'Pod', M.shade);
-  region('edge', 'Edge', M.shade);
-  region('floor', 'Floor', M.shade);
-  region('snub', 'Snub', M.hull);
-  M.floorEdge = look.floor ? M.shade : M.hull;
-  if (luxe) M.skylight = mat('Skylight', 0x123640, { emissive: 0x0c3a44, emissiveIntensity: 0.5, metalness: 0.3, roughness: 0.08 });
-
-  const root = new THREE.Group();
-  root.name = `RSIConstellation${NAMES[version]}`;
+/** Shapes the Constellations are made of: faceted bodies and the plates, stripes, hatches and nozzles that follow them. */
+export function hullKit(THREE, root, M) {
   const kit = detailKit(THREE, root);
   const { skin, slab, prism, lathe, cylinder, group } = kit;
   /** Chamfered box; thin parts keep plain corners, their chamfer would not be seen. */
@@ -416,6 +391,84 @@ function build(THREE, version) {
     }
   };
   const panel = (points, material, t = 0.05) => { const c = mean(points); raise(points, [c[0] * 0.5, c[1] + 0.2, c[2] - 25], t, material, { base: t, bevel: 0 }); };
+  /** Open intake: a metal rim, dark throat and a cyan light line. Corners [x, y] at z, facing +Z. */
+  const intake = (corners, z, s, depth = 1.0) => {
+    const c = mean(corners.map(([x, y]) => [x, y, 0]));
+    const ring = (k, zz) => corners.map(([x, y]) => [(c[0] + (x - c[0]) * k) * s, c[1] + (y - c[1]) * k, zz]);
+    skin([ring(1.0, z - 0.1), ring(1.0, z + 0.03), ring(0.86, z + 0.03), ring(0.8, z - 0.1)], M.steel, { caps: [false, false], crease: 15 });
+    skin([ring(0.86, z + 0.012), ring(0.86, z + 0.02)], M.black);
+    skin([ring(0.8, z + 0.022), ring(0.7, z + 0.03)], M.dark, { caps: [false, false] });
+    skin([ring(0.68, z + 0.022), ring(0.68, z + 0.03)], M.duct);
+    skin([ring(0.46, z + 0.03), ring(0.44, z + 0.045)], M.black, { caps: [false, true] });
+    for (const k of [0.3, 0.52]) { const a = ring(0.62, z + 0.05), y = c[1] + (Math.min(...corners.map((p) => p[1])) - c[1]) * k; bar([Math.min(...a.map((p) => p[0])) * 0.94 + c[0] * s * 0.06, y, z + 0.055], [Math.max(...a.map((p) => p[0])) * 0.94 + c[0] * s * 0.06, y, z + 0.055], 0.05, 0.03, M.steel); }
+    const q = ring(0.66, z + 0.05);
+    return { q, depth };
+  };
+  const grille = (corners, z, s, n) => {
+    const xs = corners.map((c) => c[0]), x0 = Math.min(...xs), x1 = Math.max(...xs), ys = corners.map((c) => c[1]), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const c = mean(corners.map(([x, y]) => [x, y, 0]));
+    const ring = (k, zz) => corners.map(([x, y]) => [(c[0] + (x - c[0]) * k) * s, c[1] + (y - c[1]) * k, zz]);
+    skin([ring(1.0, z), ring(1.0, z + 0.06), ring(0.9, z + 0.06), ring(0.88, z)], M.steel, { caps: [false, false], crease: 15 });
+    skin([ring(0.9, z + 0.01), ring(0.9, z + 0.02)], M.black);
+    for (let i = 1; i < n; i++) box(0.05, (y1 - y0) * 0.8, 0.14, (x0 + ((x1 - x0) * i) / n) * s, (y0 + y1) / 2, z + 0.03, M.dark, { turn: [0, 0.4 * s, 0.12 * s] });
+  };
+  /** Exhaust plate at the back of a pod: frame, metal backing, two nozzles. */
+  const stage = (corners, z, s, big, small) => {
+    const c = mean(corners.map(([x, y]) => [x, y, 0]));
+    const ring = (k, zz) => corners.map(([x, y]) => [(c[0] + (x - c[0]) * k) * s, c[1] + (y - c[1]) * k, zz]);
+    skin([ring(1.0, z + 0.3), ring(1.0, z - 0.06), ring(0.93, z - 0.06), ring(0.9, z + 0.14)], M.steel, { caps: [false, false], crease: 15 });
+    skin([ring(0.93, z + 0.14), ring(0.93, z + 0.1)], M.dark);
+    skin([ring(0.86, z + 0.12), ring(0.86, z + 0.04)], M.steel);
+    exhaust(big[0] * s, big[1], z - 0.2, big[2]);
+    exhaust(small[0] * s, small[1], z - 0.2, small[2]);
+  };
+  /** Thin blade: outline of [z, a] mapped by `to` to 3D, `t` thick along x or y. */
+  const blade = (points, t, material, axis = 0, options = {}) => {
+    const off = (d, k) => { const c = mean(points); return points.map((p) => p.map((q, i) => q + (c[i] - q) * k + (i === axis ? d : 0))); };
+    skin([off(-t / 2, 0.05), off(-t / 4, 0), off(t / 4, 0), off(t / 2, 0.05)], material, { crease: 15, ...options });
+  };
+  return { body, patch, rect, stripe, ribbon, vent, louvres, plates, write, mount, twin, hatch, turret, exhaust, panel, raise, sub, cross, dot, unit, mean, intake, grille, stage, blade, box, bar, both, side, mix, rnd, skin, slab, prism, lathe, cylinder, group, kit };
+}
+
+/** Texture coordinates of the plating, from a point and its normal. */
+export const boxMap = (p, n) => {
+  const [x, y, z] = n.map(Math.abs);
+  return (y > x && y > z ? [p[2], p[0]] : x > z ? [p[2], p[1]] : [p[0], p[1]]).map((q) => q / TILE);
+};
+
+/** Paint of each version. main: midship; pod: inner engine pods; edge: wing tips; floor: belly of the hold. */
+const LOOKS = {
+  aquila: { hull: 0x55615d, shade: 0x46514e, dark: 0x313836, trim: 0xc8481a, snub: 0xb9bab8 },
+  taurus: { hull: 0x87898b, shade: 0x5d6063, dark: 0x343638, trim: 0xc9971a, main: 0x5b5e61, floor: 0x4a4d50 },
+  phoenix: { hull: 0xa9a9a7, shade: 0x9a9a99, dark: 0x35363a, trim: 0x2b2c30, snub: 0xc6c6c4 },
+  emerald: { hull: 0x0c5a3a, shade: 0x0a4a31, dark: 0x25292a, trim: 0xb9b7a4, pod: 0xb3b19e, edge: 0xb3b19e, floor: 0xa9a797, snub: 0xc6c6c4 },
+};
+const NAMES = { andromeda: 'Andromeda', aquila: 'Aquila', taurus: 'Taurus', phoenix: 'Phoenix', emerald: 'PhoenixEmerald' };
+
+export const buildAndromeda = (THREE) => build(THREE, 'andromeda');
+export const buildAquila = (THREE) => build(THREE, 'aquila');
+export const buildTaurus = (THREE) => build(THREE, 'taurus');
+export const buildPhoenix = (THREE) => build(THREE, 'phoenix');
+export const buildPhoenixEmerald = (THREE) => build(THREE, 'emerald');
+
+function build(THREE, version) {
+  const look = LOOKS[version] ?? {};
+  const luxe = version === 'phoenix' || version === 'emerald';
+  const M = hullPaint(THREE, look);
+  const mat = (name, color, extra) => new THREE.MeshStandardMaterial({ name, color, ...extra });
+  // Regions that some versions paint apart; the others keep the common material.
+  const region = (key, name, usual) => { M[key] = look[key] ? mat(name, look[key], { map: M.hull.map, metalness: 0.35, roughness: 0.42 }) : usual; };
+  region('main', 'Midship', M.hull);
+  region('pod', 'Pod', M.shade);
+  region('edge', 'Edge', M.shade);
+  region('floor', 'Floor', M.shade);
+  region('snub', 'Snub', M.hull);
+  M.floorEdge = look.floor ? M.shade : M.hull;
+  if (luxe) M.skylight = mat('Skylight', 0x123640, { emissive: 0x0c3a44, emissiveIntensity: 0.5, metalness: 0.3, roughness: 0.08 });
+
+  const root = new THREE.Group();
+  root.name = `RSIConstellation${NAMES[version]}`;
+  const { body, patch, rect, stripe, ribbon, vent, louvres, plates, write, mount, twin, hatch, turret, exhaust, panel, raise, sub, cross, dot, unit, mean, intake, grille, stage, blade, box, bar, both, side, mix, rnd, skin, slab, prism, lathe, cylinder, group, kit } = hullKit(THREE, root, M);
 
   // MARK: - Bridge: the glazed cage at the nose, open inside
 
@@ -1153,43 +1206,6 @@ function build(THREE, version) {
 
   // MARK: - High engine pods
 
-  /** Open intake: a metal rim, dark throat and a cyan light line. Corners [x, y] at z, facing +Z. */
-  const intake = (corners, z, s, depth = 1.0) => {
-    const c = mean(corners.map(([x, y]) => [x, y, 0]));
-    const ring = (k, zz) => corners.map(([x, y]) => [(c[0] + (x - c[0]) * k) * s, c[1] + (y - c[1]) * k, zz]);
-    skin([ring(1.0, z - 0.1), ring(1.0, z + 0.03), ring(0.86, z + 0.03), ring(0.8, z - 0.1)], M.steel, { caps: [false, false], crease: 15 });
-    skin([ring(0.86, z + 0.012), ring(0.86, z + 0.02)], M.black);
-    skin([ring(0.8, z + 0.022), ring(0.7, z + 0.03)], M.dark, { caps: [false, false] });
-    skin([ring(0.68, z + 0.022), ring(0.68, z + 0.03)], M.duct);
-    skin([ring(0.46, z + 0.03), ring(0.44, z + 0.045)], M.black, { caps: [false, true] });
-    for (const k of [0.3, 0.52]) { const a = ring(0.62, z + 0.05), y = c[1] + (Math.min(...corners.map((p) => p[1])) - c[1]) * k; bar([Math.min(...a.map((p) => p[0])) * 0.94 + c[0] * s * 0.06, y, z + 0.055], [Math.max(...a.map((p) => p[0])) * 0.94 + c[0] * s * 0.06, y, z + 0.055], 0.05, 0.03, M.steel); }
-    const q = ring(0.66, z + 0.05);
-    return { q, depth };
-  };
-  const grille = (corners, z, s, n) => {
-    const xs = corners.map((c) => c[0]), x0 = Math.min(...xs), x1 = Math.max(...xs), ys = corners.map((c) => c[1]), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    const c = mean(corners.map(([x, y]) => [x, y, 0]));
-    const ring = (k, zz) => corners.map(([x, y]) => [(c[0] + (x - c[0]) * k) * s, c[1] + (y - c[1]) * k, zz]);
-    skin([ring(1.0, z), ring(1.0, z + 0.06), ring(0.9, z + 0.06), ring(0.88, z)], M.steel, { caps: [false, false], crease: 15 });
-    skin([ring(0.9, z + 0.01), ring(0.9, z + 0.02)], M.black);
-    for (let i = 1; i < n; i++) box(0.05, (y1 - y0) * 0.8, 0.14, (x0 + ((x1 - x0) * i) / n) * s, (y0 + y1) / 2, z + 0.03, M.dark, { turn: [0, 0.4 * s, 0.12 * s] });
-  };
-  /** Exhaust plate at the back of a pod: frame, metal backing, two nozzles. */
-  const stage = (corners, z, s, big, small) => {
-    const c = mean(corners.map(([x, y]) => [x, y, 0]));
-    const ring = (k, zz) => corners.map(([x, y]) => [(c[0] + (x - c[0]) * k) * s, c[1] + (y - c[1]) * k, zz]);
-    skin([ring(1.0, z + 0.3), ring(1.0, z - 0.06), ring(0.93, z - 0.06), ring(0.9, z + 0.14)], M.steel, { caps: [false, false], crease: 15 });
-    skin([ring(0.93, z + 0.14), ring(0.93, z + 0.1)], M.dark);
-    skin([ring(0.86, z + 0.12), ring(0.86, z + 0.04)], M.steel);
-    exhaust(big[0] * s, big[1], z - 0.2, big[2]);
-    exhaust(small[0] * s, small[1], z - 0.2, small[2]);
-  };
-  /** Thin blade: outline of [z, a] mapped by `to` to 3D, `t` thick along x or y. */
-  const blade = (points, t, material, axis = 0, options = {}) => {
-    const off = (d, k) => { const c = mean(points); return points.map((p) => p.map((q, i) => q + (c[i] - q) * k + (i === axis ? d : 0))); };
-    skin([off(-t / 2, 0.05), off(-t / 4, 0), off(t / 4, 0), off(t / 2, 0.05)], material, { crease: 15, ...options });
-  };
-
   both((s) => {
     const X = (p) => p.map(([x, ...r]) => [x * s, ...r]);
     const pod = body(M.pod, [
@@ -1446,10 +1462,6 @@ function build(THREE, version) {
     both((e) => box(0.1, 0.12, 2.0, e * 0.45, -l + 0.42, 1.1, M.steel, { parent: leg, turn: [0.05, 0, 0], bevel: 0.03 }));
   }
 
-  const boxMap = (p, n) => {
-    const [x, y, z] = n.map(Math.abs);
-    return (y > x && y > z ? [p[2], p[0]] : x > z ? [p[2], p[1]] : [p[0], p[1]]).map((q) => q / TILE);
-  };
   return bake(THREE, root, {
     moving: ['Ramp', 'Gear_RF', 'Gear_LF', 'Gear_RB', 'Gear_LB'],
     share: { Gear_LF: 'Gear_RF', Gear_RB: 'Gear_RF', Gear_LB: 'Gear_RF' },
