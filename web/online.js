@@ -7,7 +7,6 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 
 import { Icon } from './icons.js';
-import { Portal } from './nav.js';
 import { Card, Switch } from './settings-parts.js';
 import { STEPS } from './hathor.js';
 import { EXEC, PARTS } from './activities-data.js';
