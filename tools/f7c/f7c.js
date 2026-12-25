@@ -10,6 +10,8 @@
 //
 // The same airframe gives the F7A Hornet Mk II (buildF7A): white and green livery, a manned turret in the
 // dorsal ring instead of the hold ("Turret"), guns on the flanks of the nose. Its emblems are left out.
+// So do the other civil versions: F7C-R (radar dish on the ring, aerials), F7C-S (stealth cowl on the ring,
+// charcoal paint) and F7C-M (remote turret, guns under the nose, white and maroon).
 
 import { panelTexture } from '../asgard/asgard.js';
 import { detailKit, bake, curve, rounded, clamp } from '../asgard/detail.js';
@@ -30,13 +32,63 @@ const INK = 'rgba(16,28,38,0.8)';
 
 const CIVIL = { BASE: '#5b97b6', GREY: '#a3a8ad', DEEP: '#477f9d' };
 const WHITE = '#dfe4e5', GREEN = '#4c5943', PALE = '#adc0c4', RED = '#b23a30';
+const TRACKER = { BASE: '#7f939f', GREY: '#b9c0c4', DEEP: '#64767f' };
+const GHOST = { BASE: '#45464a', GREY: '#8b8e92', DEEP: '#36373a' };
+const SUPER = { BASE: '#dadcdc', GREY: '#3b3d40', DEEP: '#b4b7b8' };
+const MAROON = '#5b2023', CORAL = '#b3352f';
 const MILITARY = { BASE: WHITE, GREY: GREEN, DEEP: '#38432f' };
 
-/** The F7A's colours, in metres: [z, distance from the centre line] or [z, height]. */
+const PAINT = { c: CIVIL, a: MILITARY, r: TRACKER, s: GHOST, m: SUPER }; // F7C, F7A, F7C-R, F7C-S, F7C-M
+
+/** Liveries are written in metres: [z, distance from the centre line] or [z, height]. */
+const views = (area) => ({
+  above: (p, color) => area(p.map(([z, x]) => [(11.4 - z) * K, x * K]), color),
+  flank: (p, color) => area(p.map(([z, y]) => [(11.4 - z) * K, SIDE + (3.2 - y) * K]), color),
+  below: (p, color) => area(p.map(([z, x]) => [(11.4 - z) * K, BELOW + x * K]), color),
+});
+
+/** F7C-R and F7C-S: red edges on a plain hull (the flaps and bands are separate parts, also red). */
+function edged(area, base) {
+  const { above, flank, below } = views(area);
+  above([[2.0, 3.75], [0.9, 4.1], [-0.12, 4.44], [-0.6, 4.24], [-0.12, 4.22], [0.9, 3.92], [2.0, 3.58]], CORAL);
+  above([[-9.9, 3.62], [-10.75, 3.0], [-11.4, 2.9], [-11.4, 4.2], [-9.9, 4.2]], CORAL);
+  flank([[1.6, 0.6], [-0.6, 0.6], [-0.6, 0.4], [1.6, 0.4]], CORAL);
+  flank([[-10.2, 3.2], [-11.4, 3.2], [-11.4, 2.3], [-10.6, 2.35], [-10.4, 2.62]], CORAL);
+  flank([[8.15, -1.32], [7.45, -1.3], [7.4, -1.7], [8.15, -1.7]], CORAL);
+  flank([[4.55, -0.05], [2.75, -0.05], [3.85, -0.98], [4.0, -0.85], [3.2, -0.19], [4.55, -0.19]], CORAL);
+  below([[1.75, 0.95], [1.4, 1.5], [0.3, 1.75], [-0.2, 1.5], [0.4, 1.1]], CORAL);
+  below([[8.1, 0.62], [7.4, 0.68], [7.4, 1.0], [8.1, 0.95]], CORAL);
+  below([[10.24, 0], [10.24, 0.5], [9.6, 0.55], [9.6, 0]], base.DEEP);
+}
+
+/** F7C-M: maroon along the front edges, on the shoulders and around the crossbar. */
+function heartseeker(area) {
+  const { above, flank, below } = views(area);
+  const wing = (face, w) => {
+    face([[2.75, 3.3], [2.57, 3.6], [0.72, 8.2], [-0.45, 10.65], [-1.0, 10.65], [0.72 - w, 8.2], [2.0 - w, 4.95], [2.7 - w, 3.3]], MAROON);
+    face([[1.7, 4.2], [1.5, 4.65], [0.4, 4.85], [-1.25, 4.6], [-1.25, 4.25], [0.35, 4.45], [1.0, 4.2]], MAROON);
+  };
+  wing(above, 0.5); wing(below, 0.55);
+  above([[-0.05, 4.35], [-0.6, 4.35], [-1.3, 4.6], [-2.9, 6.3], [-2.5, 6.5]], MAROON);
+  above([[-1.5, 3.85], [-4.5, 3.4], [-8.6, 3.46], [-4.5, 3.2], [-2.2, 3.4]], MAROON);
+  above([[2.75, 3.52], [0.9, 4.1], [-0.12, 4.44], [-2.1, 3.66], [-2.7, 3.5], [-2.0, 3.4], [-0.3, 4.12], [0.9, 3.85], [2.75, 3.32]], MAROON);
+  // Armour over the intakes: maroon behind a dark lip.
+  above([[6.75, 1.36], [5.7, 1.36], [5.2, 2.0], [4.1, 2.8], [4.1, 3.3], [6.4, 3.3]], MAROON);
+  above([[6.9, 1.36], [6.35, 1.36], [5.75, 2.2], [5.2, 3.2], [6.4, 3.3]], '#36383b');
+  above([[-7.2, 2.2], [-7.9, 1.95], [-8.45, 1.5], [-9.0, 1.3], [-9.1, 0], [-9.8, 0], [-9.8, 2.75], [-8.5, 2.55]], MAROON);
+  above([[-2.0, 1.05], [-2.6, 1.95], [-4.6, 1.6], [-4.6, 1.2], [-3.2, 1.05]], MAROON);
+  flank([[2.6, 0.64], [2.6, 0.34], [-1.4, 0.4], [-2.9, 0.75], [-5.0, 1.5], [-8.6, 2.36], [-5.0, 1.8], [-2.9, 1.32], [-1.6, 0.98]], MAROON);
+  flank([[-2.4, 0.75], [-4.7, 0.75], [-4.7, 0.3], [-3.3, 0.35]], MAROON);
+  flank([[10.0, -0.42], [8.75, -0.02], [6.1, 0.34], [6.1, 0.1], [8.75, -0.17]], MAROON);
+  flank([[8.6, -1.38], [6.3, -1.34], [6.3, -1.7], [8.6, -1.7]], MAROON);
+  flank([[4.6, 0.45], [2.6, 0.45], [2.0, 0.1], [4.6, 0.1]], MAROON);
+  flank([[4.35, -0.05], [2.75, -0.05], [3.75, -0.95], [3.9, -0.82], [3.15, -0.19], [4.35, -0.19]], MAROON);
+  flank([[1.6, -0.95], [-0.6, -1.0], [-0.9, -1.7], [2.2, -1.7]], MAROON);
+}
+
+/** The F7A's colours. */
 function military(area) {
-  const above = (p, color) => area(p.map(([z, x]) => [(11.4 - z) * K, x * K]), color);
-  const flank = (p, color) => area(p.map(([z, y]) => [(11.4 - z) * K, SIDE + (3.2 - y) * K]), color);
-  const below = (p, color) => area(p.map(([z, x]) => [(11.4 - z) * K, BELOW + x * K]), color);
+  const { above, flank, below } = views(area);
   // Nose, then the neck behind the canopy and its two arms toward the shoulders.
   above([[10.2, 0], [10.2, 0.4], [8.85, 0.42], [8.85, 0]], GREEN);
   above([[5.6, 0], [5.6, 0.62], [5.5, 1.2], [5.1, 1.9], [4.3, 2.95], [3.75, 3.15], [4.1, 2.35], [4.35, 1.55], [4.15, 0.85], [3.7, 0]], GREEN);
@@ -74,8 +126,8 @@ function military(area) {
   below([[-1.6, 2.2], [-1.6, 3.6], [-5.0, 3.5], [-6.0, 2.2]], GREEN);
 }
 
-function hullSheet(THREE, a7) {
-  const { BASE, GREY, DEEP } = a7 ? MILITARY : CIVIL;
+function hullSheet(THREE, kind) {
+  const a7 = kind === 'a', { BASE, GREY, DEEP } = PAINT[kind];
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SHEET;
   const g = canvas.getContext('2d');
@@ -109,6 +161,8 @@ function hullSheet(THREE, a7) {
     }
   };
   if (a7) military(fill);
+  if (kind === 'm') heartseeker(fill);
+  if (kind === 'r' || kind === 's') edged(fill, PAINT[kind]);
   wear(0, 0, 1830, 850, 220); wear(0, SIDE, 1830, 430, 130); wear(0, BELOW, 1830, 750, 190);
 
   // From above: (reference pixels along, pixels off the centre line).
@@ -124,7 +178,7 @@ function hullSheet(THREE, a7) {
   for (const y of [6, 19]) pill(755, y, 17, 2.2, 0.6, '#1c2227');
   pill(757, 12, 9, 5, 2, DEEP); pill(741, 1, 4, 4, 1, '#c9502a');
   // Grey armour over the intakes, two plates split by a blue line.
-  if (!a7) {
+  if (kind === 'c') {
     fill([[647, 73], [664, 73], [697, 104], [742, 136], [697, 138], [682, 132]], GREY);
     fill([[683, 62], [716, 62], [740, 92], [784, 122], [781, 139], [740, 136], [702, 100]], GREY);
   }
@@ -163,7 +217,7 @@ function hullSheet(THREE, a7) {
   // From the side: (reference pixels).
   const t = K / 80.7;
   g.setTransform(t, 0, 0, t, 12 - 47 * t, SIDE + 3.2 * K - 555 * t);
-  if (!a7) fill([[212, 597], [232, 581], [330, 566], [402, 552], [446, 622], [396, 616], [330, 600]], GREY);
+  if (kind === 'c') fill([[212, 597], [232, 581], [330, 566], [402, 552], [446, 622], [396, 616], [330, 600]], GREY);
   line([[212, 597], [232, 581], [330, 566]], 0.8); line([[212, 597], [330, 600], [396, 616]], 0.8);
   line([[148, 580], [146, 682]]); line([[334, 560], [334, 686]]); line([[334, 578], [396, 570]], 0.7); line([[396, 575], [396, 645], [340, 645]], 0.7);
   line([[150, 660], [230, 664], [330, 668]], 0.7); line([[230, 664], [230, 690]], 0.7); line([[205, 600], [205, 632], [240, 632]], 0.6);
@@ -220,14 +274,15 @@ const DECALS = {
   reg: [0, 0, 256, 44], danger: [0, 48, 256, 40], keep: [0, 92, 300, 52], caution: [0, 148, 256, 40], tri: [320, 0, 80, 80], mfdA: [0, 200, 240, 170], mfdB: [250, 200, 240, 170],
   keys: [0, 380, 240, 120], keysB: [250, 380, 240, 120], arrow: [410, 0, 90, 40], name: [320, 90, 180, 76],
 };
-function decalSheet(THREE, a7) {
+function decalSheet(THREE, kind) {
+  const a7 = kind === 'a';
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 512;
   const g = canvas.getContext('2d');
   const text = (t, x, y, size, color, font = '"Arial Narrow", Arial, sans-serif') => { g.fillStyle = color; g.font = `700 ${size}px ${font}`; g.fillText(t, x, y, 248); };
   const rect = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
   if (a7) text('F7A', 324, 154, 84, '#1b2226', '"Liberation Sans Narrow", "Arial Narrow", Arial, sans-serif');
-  text(a7 ? 'OS-7132-MA' : 'OS-4207-FV', 4, 34, 36, '#14202a', '"Liberation Sans Narrow", "Arial Narrow", Arial, sans-serif');
+  text({ a: 'OS-7132-MA', c: 'OS-4207-FV', r: 'OS-5518-RT', s: 'OS-6640-GS', m: 'OS-8023-HM' }[kind], 4, 34, 36, '#14202a', '"Liberation Sans Narrow", "Arial Narrow", Arial, sans-serif');
   text('DANGER  INTAKE', 4, 80, 30, '#b06a50');
   rect(4, 96, 50, 42, '#e08a2c');
   g.strokeStyle = '#fff'; g.lineWidth = 6; g.beginPath(); g.moveTo(12, 130); g.lineTo(44, 104); g.stroke();
@@ -235,7 +290,7 @@ function decalSheet(THREE, a7) {
   text('CAUTION', 4, 180, 32, '#8c3b30');
   // A plain chevron, no maker's emblem.
   g.fillStyle = '#17212a'; g.beginPath(); g.moveTo(322, 6); g.lineTo(398, 6); g.lineTo(360, 76); g.closePath(); g.fill();
-  g.fillStyle = a7 ? WHITE : CIVIL.BASE; g.beginPath(); g.moveTo(342, 18); g.lineTo(378, 18); g.lineTo(360, 52); g.closePath(); g.fill();
+  g.fillStyle = PAINT[kind].BASE; g.beginPath(); g.moveTo(342, 18); g.lineTo(378, 18); g.lineTo(360, 52); g.closePath(); g.fill();
   g.fillStyle = '#d2996a'; g.beginPath(); g.moveTo(410, 12); g.lineTo(460, 12); g.lineTo(460, 0); g.lineTo(498, 20); g.lineTo(460, 40); g.lineTo(460, 28); g.lineTo(410, 28); g.fill();
   // Screens: made-up flight pages.
   for (const [x0, hue] of [[0, '#63e0ff'], [250, '#7dffc4']]) {
@@ -272,16 +327,20 @@ function decalSheet(THREE, a7) {
 
 // MARK: - The ship
 
-export const buildF7A = (THREE) => buildF7C(THREE, true);
+export const buildF7A = (THREE) => buildF7C(THREE, 'a');
+export const buildF7CR = (THREE) => buildF7C(THREE, 'r');
+export const buildF7CS = (THREE) => buildF7C(THREE, 's');
+export const buildF7CM = (THREE) => buildF7C(THREE, 'm');
 
-export function buildF7C(THREE, a7 = false) {
+export function buildF7C(THREE, kind = 'c') {
+  const a7 = kind === 'a', civil = kind === 'c', red = kind === 'r' || kind === 's';
   const panels = panelTexture(THREE);
   const mat = (name, color, extra = {}) =>
     new THREE.MeshStandardMaterial({ name, color, metalness: 0.3, roughness: 0.55, ...extra });
-  const decals = decalSheet(THREE, a7);
+  const decals = decalSheet(THREE, kind);
   const M = {
-    hull: mat('Hull', 0xc4c6c8, { map: hullSheet(THREE, a7), metalness: 0.12, roughness: 0.42 }),
-    light: mat('Light', a7 ? 0xa9b1b3 : 0x85898d, { metalness: 0.3, roughness: 0.45 }),
+    hull: mat('Hull', 0xc4c6c8, { map: hullSheet(THREE, kind), metalness: 0.12, roughness: 0.42 }),
+    light: mat('Light', { a: 0xa9b1b3, c: 0x85898d, r: 0x7d8f99, s: 0x5a5c60, m: 0xaeb1b2 }[kind], { metalness: 0.3, roughness: 0.45 }),
     dark: mat('Dark', 0x36373a, { map: panels, metalness: 0.35, roughness: 0.55 }),
     black: mat('Black', 0x17181a, { metalness: 0.4, roughness: 0.6 }),
     edge: mat('Edge', 0x54575b, { metalness: 0.45, roughness: 0.45 }),
@@ -302,8 +361,9 @@ export function buildF7C(THREE, a7 = false) {
     navRed: mat('NavRed', 0xff3030, { emissive: 0xff2020, emissiveIntensity: 2 }),
     navGreen: mat('NavGreen', 0x30ff60, { emissive: 0x20ff50, emissiveIntensity: 2 }),
   };
+  M.band = red ? mat('Band', 0xa8332d, { metalness: 0.15, roughness: 0.45 }) : kind === 'm' ? M.hull : M.light; // flaps, booms' edges, winglets
   const root = new THREE.Group();
-  root.name = a7 ? 'AnvilF7AHornetMkII' : 'AnvilF7CHornetMkII';
+  root.name = `Anvil${{ a: 'F7A', c: 'F7C', r: 'F7CR', s: 'F7CS', m: 'F7CM' }[kind]}HornetMkII`;
   const { soup, shell, skin: plainSkin, box, slab, prism, lathe, cylinder, bar, group } = detailKit(THREE, root);
   /** Skin whose long edges carry a thin chamfer, so that they catch the light. */
   const skin = (rings, material, { chamfer = 0, ...options } = {}) => plainSkin(!chamfer ? rings : rings.map((ring) => ring.flatMap((p, i) => {
@@ -372,7 +432,13 @@ export function buildF7C(THREE, a7 = false) {
   // MARK: Nose: a dark radome, open at the tip on the sensor, then the blue nose.
   const tip = sym([[0.42, -0.58, 11.25], [0.55, -0.8, 11.2], [0.53, -1.13, 11.02], [0.42, -1.36, 10.87]]);
   const noseBase = sym([[0.46, -0.3], [0.74, -0.68], [0.72, -1.12], [0.5, -1.47]], 10.28);
-  skin([noseBase, shrink(tip, -0.02, -0.06), tip, shrink(tip, 0.1, 0.02), shrink(tip, 0.14, -0.05), shrink(tip, 0.2, -0.4)], M.dark, { name: 'Radome', chamfer: 0.035, crease: 42, caps: [true, true] });
+  skin([noseBase, shrink(tip, -0.02, -0.06), tip, shrink(tip, 0.1, 0.02), shrink(tip, 0.14, -0.05), shrink(tip, 0.2, -0.4)], kind === 's' ? M.hull : M.dark, { name: 'Radome', chamfer: 0.035, crease: 42, caps: [true, true] });
+  if (kind === 'r') {
+    // Red sensor frame under the radome, its turning eye, and two probes.
+    skin([sym([[0.6, -1.0], [0.62, -1.25], [0.5, -1.5]], 10.3), sym([[0.52, -1.02], [0.5, -1.24], [0.4, -1.42]], 11.02)], M.band, { crease: 20 });
+    cylinder(0.16, 0.36, 0, -1.5, 10.62, M.band, 'x', { segments: 16 }); cylinder(0.1, 0.05, 0, -1.56, 10.76, M.black, 'z', { segments: 14 }); cylinder(0.07, 0.02, 0, -1.56, 10.79, M.glow, 'z', { segments: 12 });
+    both((s) => { box(0.08, 0.1, 0.5, 0.64 * s, -0.72, 10.4, M.dark, { bevel: 0.02 }); cylinder(0.018, 1.5, 0.66 * s, -0.72, 11.35, M.steel, 'z', { segments: 6 }); });
+  }
   for (const s of [-1, 0, 1]) box(s ? 0.24 : 0.19, 0.34, 0.05, s * 0.24, -0.82, 11.02, M.steel, { turn: [-0.4, s * 0.25, 0], bevel: 0.015 });
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) box(0.24, 0.025, 0.06, s * 0.24, -1.04 - i * 0.055, 10.95 - i * 0.02, M.steel);
   box(0.12, 0.12, 0.1, 0, -1.1, 11.0, M.black);
@@ -450,7 +516,7 @@ export function buildF7C(THREE, a7 = false) {
   });
   for (const x of [-0.5, 0, 0.5]) box(0.44, 0.1, 0.4, x, 1.24, 3.2, M.black);
   // The two leaves, each with its half of the raised plates.
-  if (!a7) both((s) => {
+  if (civil) both((s) => {
     const leaf = group(`Cargo_${side(s)}`, 1.5 * s, 1.37, RING);
     const arc = [];
     for (let i = 0; i <= 18; i++) { const a = -Math.PI / 2 + (Math.PI * i) / 18; arc.push([(Math.cos(a) * 1.56 + 0.006) * s - 1.5 * s, Math.sin(a) * 1.56]); }
@@ -465,10 +531,56 @@ export function buildF7C(THREE, a7 = false) {
     for (let i = 0; i < 5; i++) box(0.9, 0.05, 0.08, -0.72 * s, -0.08, -0.7 + i * 0.35, M.black, { parent: leaf });
   });
   // One crate in the hold.
-  if (!a7) box(1.25, 0.62, 1.25, 0, 0.76, RING, M.crate, { bevel: 0.07 });
-  if (!a7) both((s) => { for (const z of [-0.5, 0.5]) { box(0.1, 0.7, 0.1, 0.62 * s, 0.77, RING + z, M.dark); box(0.1, 0.06, 0.8, 0.3 * s, 1.1, RING, M.dark); } });
-  if (!a7) box(0.4, 0.16, 0.05, 0, 0.8, RING + 0.64, M.black);
-  if (a7) turret();
+  if (civil) box(1.25, 0.62, 1.25, 0, 0.76, RING, M.crate, { bevel: 0.07 });
+  if (civil) both((s) => { for (const z of [-0.5, 0.5]) { box(0.1, 0.7, 0.1, 0.62 * s, 0.77, RING + z, M.dark); box(0.1, 0.06, 0.8, 0.3 * s, 1.1, RING, M.dark); } });
+  if (civil) box(0.4, 0.16, 0.05, 0, 0.8, RING + 0.64, M.black);
+  if (a7 || kind === 'm') turret();
+  if (kind === 'r') dish();
+  if (kind === 's') cowl();
+  /** F7C-R: the radar, a lens on a dark foot, held by a clamp on each side. */
+  function dish() {
+    turned([[1.9, 1.1], [1.9, 1.3], [1.5, 1.45], [1.45, 1.72]], M.black, 40);
+    turned([[1.45, 1.66], [1.95, 1.72], [2.2, 1.86]], M.dark, 64);
+    turned([[2.17, 1.84], [2.27, 1.87], [2.3, 1.93], [2.26, 1.99], [2.1, 2.07], [1.9, 2.11]], M.hull, 72, 24);
+    turned([[1.9, 2.11], [1.89, 2.095], [1.86, 2.095], [1.85, 2.118]], M.black, 72);
+    turned([[1.85, 2.118], [1.4, 2.2], [0.8, 2.27], [0, 2.3]], M.light, 72, 40);
+    // A raised drop-shaped housing, its cap, and access plates.
+    const drop = [];
+    for (let i = 0; i <= 16; i++) { const a = -Math.PI * 0.62 + (Math.PI * 1.24 * i) / 16; drop.push([Math.sin(a) * 0.72, RING - 0.75 - Math.cos(a) * 0.72]); }
+    drop.push([0.2, RING + 1.1], [0, RING + 1.18], [-0.2, RING + 1.1]);
+    const dome = (x, z) => 2.3 - 0.052 * (x * x + (z - RING) ** 2);
+    shell(drop, (x, z) => dome(x, z) + 0.05, (x, z) => dome(x, z) - 0.05, M.hull, { cell: 0.35, round: 0.04 });
+    const cap = rounded([[0.26, 0.05], [0.42, -0.2], [0.42, -0.6], [0.2, -0.85], [-0.2, -0.85], [-0.42, -0.6], [-0.42, -0.2], [-0.26, 0.05]].map(([x, z]) => [x, z + RING - 0.55]), 0.08, 3);
+    shell(cap, (x, z) => dome(x, z) + 0.09, (x, z) => dome(x, z), M.light, { cell: 0.4, round: 0.02 });
+    both((s) => {
+      for (const [x, z] of [[1.25, 0.9], [1.3, -0.55], [0.95, -1.35]]) shell(rounded([[x - 0.24, z - 0.15], [x + 0.24, z - 0.15], [x + 0.24, z + 0.15], [x - 0.24, z + 0.15]].map(([a, b]) => [a * s, b + RING]), 0.05, 2), (a, b) => dome(a, b) + 0.012, (a, b) => dome(a, b) - 0.03, M.hull, { cell: 0.5, round: 0.008 });
+      for (const [a, r] of [[0.75, 1.98], [2.3, 1.98]]) box(0.16, 0.09, 0.16, Math.sin(a) * r * s, 2.1, RING + Math.cos(a) * r, M.edge, { turn: [0, a * s, 0], bevel: 0.02 });
+      // Clamp: a stout forked arm from the shoulder over the rim.
+      slab([[RING - 0.55, 1.5], [RING + 0.55, 1.5], [RING + 0.42, 2.02], [RING - 0.42, 2.02]], 2.3 * s, 2.62 * s, M.dark, { bevel: 0.05 });
+      shell([[2.02, 0.36], [2.62, 0.36], [2.75, 0.7], [3.15, 0.62], [3.15, -0.62], [2.75, -0.7], [2.62, -0.36], [2.02, -0.36]].map(([x, z]) => [x * s, z + RING - 0.1]), (x) => 2.14 - Math.max(0, Math.abs(x) - 2.5) * 0.4, (x) => 1.96 - Math.max(0, Math.abs(x) - 2.5) * 0.55, M.dark, { cell: 0.5, round: 0.04 });
+      for (const z of [-0.2, 0.2]) box(0.5, 0.03, 0.06, 2.36 * s, 2.15, RING - 0.1 + z, M.black); box(0.12, 0.05, 0.05, 2.0 * s, 2.13, RING - 0.1, M.navRed);
+      cylinder(0.12, 0.5, 2.66 * s, 1.92, RING - 0.1, M.steel, 'z', { segments: 12 });
+    });
+  }
+  /** F7C-S: the ring closed by a low cowl that rises toward the engine. */
+  function cowl() {
+    turned([[2.47, 1.1], [2.46, 1.38], [2.38, 1.46], [1.9, 1.56], [1.2, 1.62], [0, 1.62]], M.hull, 48, 24);
+    const body = [[3.05, 0.42, 0.62, 1.4, 1.5], [2.45, 0.72, 1.12, 1.48, 1.66], [1.6, 0.7, 1.08, 1.5, 1.82], [0.7, 0.72, 1.28, 1.52, 2.0], [-0.2, 0.68, 1.36, 1.5, 2.13], [-1.0, 0.6, 1.25, 1.45, 2.18], [-1.75, 0.5, 1.08, 1.4, 2.1], [-2.35, 0.44, 1.0, 1.3, 1.9]];
+    skin(body.map(([z, a, w, yb, y]) => sym([[a, y], [a + (w - a) * 0.75, y - (y - yb) * 0.45], [w, yb + 0.05], [w + 0.02, yb - 0.25]], z)), M.hull, { name: 'Cowl', chamfer: 0.035, crease: 24 });
+    // Lighter chevron at the front, seam lines, the round cap and the louvred grille behind it.
+    both((s) => {
+      shell(flip([[0, 2.98], [0.4, 2.98], [0.88, 2.42], [0.88, 2.0], [0.72, 2.0], [0.68, 2.36], [0.34, 2.72], [0, 2.72]], s), (x, z) => 1.52 + (3 - z) * 0.21 + 0.03, (x, z) => 1.4 + (3 - z) * 0.2, M.light, { cell: 0.4, round: 0.015 });
+      bar([0.5 * s, 1.9, 1.35], [0.56 * s, 2.165, -0.2], 0.02, 0.02, M.black); bar([0.5 * s, 1.9, 1.35], [0.2 * s, 1.83, 1.7], 0.02, 0.02, M.black);
+      // Raised side covers and their long slots.
+      shell(flip([[1.36, 1.15], [1.72, 0.9], [1.82, 0.3], [1.72, -0.35], [1.4, -0.6]], s), 1.72, 1.5, M.hull, { cell: 0.5, round: 0.05 });
+      shell(flip([[1.35, 2.3], [2.02, 1.6], [2.2, 0.9], [2.2, -0.5], [1.85, -1.1], [1.75, -0.95], [1.98, -0.4], [1.98, 0.9], [1.82, 1.5], [1.25, 2.08]], s), 1.66, 1.46, M.hull, { cell: 0.5, round: 0.04 });
+      shell(flip([[1.62, 1.5], [1.9, 1.2], [1.94, -0.35], [1.84, -0.35], [1.84, 1.1], [1.6, 1.36]], s), 1.6, 1.48, M.black, { cell: 0.6, round: 0.01 });
+      box(0.05, 0.08, 0.2, 1.88 * s, 1.63, 0.1, M.light); box(0.03, 0.02, 0.05, 1.88 * s, 1.68, 0.1, M.lamp);
+    });
+    lathe([[0.36, 0], [0.36, 0.05], [0.3, 0.07], [0.28, 0.04], [0.22, 0.04], [0.18, 0.08], [0, 0.09]], 0, 2.13, -0.62, M.light, 'y', { segments: 28, crease: 30 });
+    box(0.86, 0.06, 0.8, 0, 2.15, -1.5, M.dark, { bevel: 0.02, turn: [-0.07, 0, 0] });
+    for (let i = 0; i < 7; i++) box(0.72, 0.05, 0.05, 0, 2.19 - i * 0.008, -1.2 - i * 0.1, M.steel, { turn: [0.5, 0, 0] });
+  }
   /** The F7A's manned turret: a turntable in the ring, a faceted house, a gun on each side. */
   function turret() {
     const T = group('Turret', 0, 0, RING), P = { parent: T };
@@ -477,6 +589,7 @@ export function buildF7C(THREE, a7 = false) {
     for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; box(0.05, 0.03, 0.12, Math.sin(a) * 1.35, 1.19, Math.cos(a) * 1.35, M.black, { ...P, turn: [0, a, 0] }); }
     // House: sloped front with its window, flat roof, louvred stern.
     const house = [[1.22, 0.34, 1.32, 0.52, 1.24, 0.62], [1.12, 0.36, 1.5, 0.58, 1.34, 0.7], [0.62, 0.36, 2.2, 0.56, 1.98, 0.8], [0.42, 0.36, 2.3, 0.56, 2.08, 0.82], [-0.5, 0.36, 2.3, 0.56, 2.08, 0.82], [-0.95, 0.32, 2.02, 0.52, 1.8, 0.76], [-1.25, 0.28, 1.42, 0.46, 1.3, 0.62]];
+    if (kind === 'm') return mount(T, P);
     skin(house.map(([z, a, y, b, yb, c]) => sym([[a, y], [b, yb], [c, 1.12]], z)), M.dark, { ...P, name: 'TurretHouse', chamfer: 0.03, crease: 30 });
     const front = place([0, 1.87, 0.885], [0, 0.5, 0.7], [1, 0, 0], T);
     box(0.6, 0.62, 0.05, 0, 0, 0, M.black, { parent: front, bevel: 0.02 }); box(0.5, 0.5, 0.02, 0, 0, 0.03, M.glass, { parent: front });
@@ -492,22 +605,42 @@ export function buildF7C(THREE, a7 = false) {
       for (const [y, z] of [[1.34, 1.05], [1.34, 0.3], [1.82, 0.42], [1.8, 0.72], [1.34, -0.72], [1.34, -0.1], [1.78, -0.05], [1.78, -0.5]]) cylinder(0.022, 0.03, 0.935 * s, y, z, M.steel, 'x', { ...P, segments: 6 });
       bar([0.8 * s, 1.35, 1.0], [0.9 * s, 1.35, 1.0], 0.3, 0.1, M.black, P);
       cylinder(0.17, 0.5, 0.72 * s, 2.16, 0.0, M.steel, 'x', { ...P, segments: 16 }); cylinder(0.22, 0.12, 0.66 * s, 2.16, 0.0, M.black, 'x', { ...P, segments: 16 });
-      // Gun: feed block, receiver, vented sleeve, long barrel and its brake.
-      const X = 1.02 * s, Y = 2.3;
-      const oct = (w, h, c) => [[-w + c, -h], [w - c, -h], [w, -h + c], [w, h - c], [w - c, h], [-w + c, h], [-w, h - c], [-w, -h + c]].map(([x, y]) => [x + X, y + Y]);
-      prism(oct(0.17, 0.2, 0.06), -0.95, 0.25, M.olive, { ...P, bevel: 0.03 }); prism(oct(0.19, 0.22, 0.07), -0.35, 0.0, M.dark, { ...P, bevel: 0.02 });
-      box(0.24, 0.3, 0.22, X, Y - 0.02, -1.02, M.black, { ...P, bevel: 0.04 }); for (let i = 0; i < 4; i++) box(0.2, 0.025, 0.03, X, Y + 0.08 - i * 0.07, -1.14, M.steel, P);
-      prism(oct(0.13, 0.15, 0.06), 0.25, 1.35, M.dark, { ...P, bevel: 0.025 });
-      for (let i = 0; i < 6; i++) for (const e of [1, -1]) { box(0.03, 0.07, 0.1, X + e * 0.13, Y, 0.36 + i * 0.17, M.black, P); box(0.09, 0.03, 0.1, X, Y + e * 0.15, 0.36 + i * 0.17, M.black, P); }
-      cylinder(0.085, 0.1, X, Y, 1.38, M.steel, 'z', { ...P, segments: 12 }); cylinder(0.06, 1.1, X, Y, 1.9, M.steel, 'z', { ...P, segments: 12 });
-      for (let i = 0; i < 4; i++) cylinder(0.078, 0.05, X, Y, 1.56 + i * 0.2, M.edge, 'z', { ...P, segments: 12 });
-      cylinder(0.095, 0.34, X, Y, 2.55, M.dark, 'z', { ...P, segments: 12 }); cylinder(0.045, 0.02, X, Y, 2.722, M.black, 'z', { ...P, segments: 10 });
-      for (const z of [2.47, 2.6]) box(0.205, 0.05, 0.06, X, Y, z, M.black, P);
-      // Recuperator above, cable below, ammunition chute to the house.
-      cylinder(0.05, 1.15, X, Y + 0.2, 0.72, M.steel, 'z', { ...P, segments: 10 }); box(0.14, 0.1, 0.12, X, Y + 0.19, 1.28, M.dark, P);
-      bar([X, Y - 0.22, -0.5], [X, Y - 0.19, 1.2], 0.035, 0.035, M.black, P);
-      bar([0.5 * s, 2.05, -0.6], [X - 0.08 * s, Y - 0.08, -0.55], 0.26, 0.12, M.edge, P); box(0.02, 0.06, 0.22, X + 0.172 * s, Y + 0.05, -0.1, M.orange, P);
+      feed(T, s, 2.3);
     });
+  }
+  /** F7C-M: remote mount, a low wedge under the guns, a sight between them. */
+  function mount(T, P) {
+    skin([[1.15, 0.2, 1.2], [0.75, 0.42, 1.42], [0.1, 0.5, 1.86], [-0.55, 0.5, 1.88], [-1.15, 0.4, 1.4]].map(([z, w, y]) => sym([[w * 0.8, y], [w, y - 0.08], [w + 0.05, 1.1]], z)), M.dark, { ...P, name: 'TurretHouse', chamfer: 0.03, crease: 30 });
+    box(0.62, 0.34, 0.5, 0, 2.02, 0.1, M.black, { ...P, bevel: 0.05 }); box(0.7, 0.06, 0.6, 0, 2.21, 0.05, M.edge, { ...P, bevel: 0.02 });
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) cylinder(0.045, 0.03, -0.21 + i * 0.14, 1.91 + j * 0.11, 0.36, j ? M.steel : M.cyan, 'z', { ...P, segments: 10 });
+    for (let i = 0; i < 5; i++) box(0.4, 0.03, 0.05, 0, 2.25, -0.16 + i * 0.09, M.steel, P);
+    both((s) => {
+      // Sloped cheeks that carry the trunnions, dark with bright screws.
+      slab([[1.05, 1.18], [0.55, 1.72], [0.15, 2.02], [-0.35, 2.02], [-0.95, 1.62], [-1.15, 1.18]], 0.62 * s, 0.76 * s, M.dark, { ...P, bevel: 0.03 });
+      slab([[0.75, 1.24], [0.4, 1.62], [-0.1, 1.62], [-0.35, 1.24]], 0.76 * s, 0.79 * s, M.edge, { ...P, bevel: 0.01 });
+      for (const [y, z] of [[1.3, 0.55], [1.3, -0.2], [1.55, 0.36], [1.55, -0.05], [1.3, -0.85], [1.8, 0.2], [1.8, -0.3]]) cylinder(0.022, 0.03, (z < -0.8 || y > 1.7 ? 0.765 : 0.795) * s, y, z, M.steel, 'x', { ...P, segments: 6 });
+      cylinder(0.13, 0.5, 0.78 * s, 2.0, -0.05, M.steel, 'x', { ...P, segments: 16 });
+      cylinder(0.04, 0.9, 0.5 * s, 1.55, 0.7, M.steel, 'z', { ...P, segments: 8 });
+      feed(T, s, 2.12);
+    });
+  }
+  /** One gun of a turret: feed block, receiver, vented sleeve, long barrel and its brake. */
+  function feed(T, s, Y) {
+    const P = { parent: T };
+    const X = 1.02 * s;
+    const oct = (w, h, c) => [[-w + c, -h], [w - c, -h], [w, -h + c], [w, h - c], [w - c, h], [-w + c, h], [-w, h - c], [-w, -h + c]].map(([x, y]) => [x + X, y + Y]);
+    prism(oct(0.17, 0.2, 0.06), -0.95, 0.25, M.olive, { ...P, bevel: 0.03 }); prism(oct(0.19, 0.22, 0.07), -0.35, 0.0, M.dark, { ...P, bevel: 0.02 });
+    box(0.24, 0.3, 0.22, X, Y - 0.02, -1.02, M.black, { ...P, bevel: 0.04 }); for (let i = 0; i < 4; i++) box(0.2, 0.025, 0.03, X, Y + 0.08 - i * 0.07, -1.14, M.steel, P);
+    prism(oct(0.13, 0.15, 0.06), 0.25, 1.35, M.dark, { ...P, bevel: 0.025 });
+    for (let i = 0; i < 6; i++) for (const e of [1, -1]) { box(0.03, 0.07, 0.1, X + e * 0.13, Y, 0.36 + i * 0.17, M.black, P); box(0.09, 0.03, 0.1, X, Y + e * 0.15, 0.36 + i * 0.17, M.black, P); }
+    cylinder(0.085, 0.1, X, Y, 1.38, M.steel, 'z', { ...P, segments: 12 }); cylinder(0.06, 1.1, X, Y, 1.9, M.steel, 'z', { ...P, segments: 12 });
+    for (let i = 0; i < 4; i++) cylinder(0.078, 0.05, X, Y, 1.56 + i * 0.2, M.edge, 'z', { ...P, segments: 12 });
+    cylinder(0.095, 0.34, X, Y, 2.55, M.dark, 'z', { ...P, segments: 12 }); cylinder(0.045, 0.02, X, Y, 2.722, M.black, 'z', { ...P, segments: 10 });
+    for (const z of [2.47, 2.6]) box(0.205, 0.05, 0.06, X, Y, z, M.black, P);
+    // Recuperator above, cable below, ammunition chute to the house.
+    cylinder(0.05, 1.15, X, Y + 0.2, 0.72, M.steel, 'z', { ...P, segments: 10 }); box(0.14, 0.1, 0.12, X, Y + 0.19, 1.28, M.dark, P);
+    bar([X, Y - 0.22, -0.5], [X, Y - 0.19, 1.2], 0.035, 0.035, M.black, P);
+    bar([0.5 * s, 2.05, -0.6], [X - 0.08 * s, Y - 0.08, -0.55], 0.26, 0.12, M.edge, P); box(0.02, 0.06, 0.22, X + 0.172 * s, Y + 0.05, -0.1, M.orange, P);
   }
 
   // MARK: Thrusters around the ring, above and below.
@@ -519,9 +652,9 @@ export function buildF7C(THREE, a7 = false) {
     }
   });
 
-  // MARK: F7A: over-and-under guns on the lower edge of the nose, clear of the wheel doors.
-  if (a7) both((s) => {
-    const X = 0.99 * s, Y = -1.6;
+  // MARK: F7A, F7C-M: over-and-under guns on the lower edge of the nose, clear of the wheel doors.
+  if (a7 || kind === 'm') both((s) => {
+    const X = 0.99 * s, Y = -1.6, first = root.children.length;
     box(0.2, 0.34, 1.5, X, Y + 0.02, 7.0, M.dark, { bevel: 0.04 }); box(0.24, 0.24, 0.5, X, Y + 0.02, 6.1, M.black, { bevel: 0.04 }); box(0.22, 0.16, 0.9, X - 0.05 * s, Y + 0.24, 7.0, M.edge, { bevel: 0.03 });
     for (let i = 0; i < 6; i++) box(0.03, 0.2, 0.06, X + 0.1 * s, Y + 0.02, 6.5 + i * 0.16, M.black);
     box(0.02, 0.05, 0.2, X + 0.105 * s, Y + 0.12, 7.6, M.orange);
@@ -531,6 +664,7 @@ export function buildF7C(THREE, a7 = false) {
       for (let i = 0; i < 3; i++) cylinder(0.078, 0.04, X, Y + y, 7.85 + i * 0.2, M.black, 'z', { segments: 10 });
     }
     box(0.1, 0.32, 0.08, X, Y, 8.36, M.dark);
+    if (kind === 'm') { root.children.slice(first).forEach((m) => { m.position.z += 1.05; }); box(0.4, 0.14, 0.5, 0.82 * s, -1.38, 7.9, M.dark, { bevel: 0.03 }); }
   });
 
   // MARK: Air intakes and the long nacelles behind them.
@@ -605,7 +739,7 @@ export function buildF7C(THREE, a7 = false) {
 
   // MARK: Rear hull, dorsal fairing and engine.
   solid(skin([sym([[0.95, 1.18], [1.8, 0.95], [2.0, 0.3], [1.8, -0.7], [1.1, -1.4]], -1.9), sym([[0.9, 1.2], [1.65, 0.92], [1.82, 0.25], [1.6, -0.75], [1.0, -1.4]], -3.4), sym([[0.78, 1.14], [1.24, 0.8], [1.4, 0.1], [1.25, -0.82], [0.8, -1.38]], -4.72)], M.hull, { name: 'RearHull', chamfer: 0.035, crease: 42 }));
-  skin([sym([[0.8, 1.2], [0.95, 1.1], [0.95, 0.9]], -2.7), sym([[0.78, 1.26], [0.92, 1.16], [0.92, 0.9]], -3.0), sym([[0.6, 1.2], [0.75, 1.1], [0.75, 0.8]], -4.68)], M.light, { crease: 18 });
+  skin([sym([[0.8, 1.2], [0.95, 1.1], [0.95, 0.9]], -2.7), sym([[0.78, 1.26], [0.92, 1.16], [0.92, 0.9]], -3.0), sym([[0.6, 1.2], [0.75, 1.1], [0.75, 0.8]], -4.68)], M.band, { crease: 18 });
   both((s) => {
     const g = onTop(0.52 * s, -4.2); vent(g, 0.45, 0.32, 7);
     const h = onTop(1.42 * s, -3.0); box(0.95, 0.3, 0.05, 0.1, 0, 0, M.black, { parent: h, bevel: 0.02 }); box(0.8, 0.03, 0.05, 0.1, 0.09, 0.02, M.steel, { parent: h }); box(0.8, 0.03, 0.05, 0.1, -0.05, 0.02, M.dark, { parent: h });
@@ -680,9 +814,9 @@ export function buildF7C(THREE, a7 = false) {
       const r = boomRing(z), h = [0.15, 0.95, 0.85, 0.7, 0.45][i], a = r[0], b = lerp(r[0], r[1], h);
       return [[a[0] - 0.05, a[1] - 0.02, z], [a[0] + 0.03, a[1] - 0.01, z], [b[0] + 0.03, b[1], z], [b[0] - 0.05, b[1], z]];
     });
-    skin(band.map((r) => flip(r, s)), M.light, { crease: 20 });
+    if (kind !== 'm') skin(band.map((r) => flip(r, s)), M.band, { crease: 20 });
     // Winglet and position light at the tail.
-    skin([[[3.66, 2.52, -9.75], [3.66, 2.52, -10.75], [3.66, 2.46, -10.75], [3.66, 2.46, -9.75]], [[4.24, 2.72, -10.15], [4.24, 2.72, -10.72], [4.24, 2.69, -10.72], [4.24, 2.69, -10.15]]].map((r) => flip(r, s)), M.light, { crease: 15 });
+    skin([[[3.66, 2.52, -9.75], [3.66, 2.52, -10.75], [3.66, 2.46, -10.75], [3.66, 2.46, -9.75]], [[4.24, 2.72, -10.15], [4.24, 2.72, -10.72], [4.24, 2.69, -10.72], [4.24, 2.69, -10.15]]].map((r) => flip(r, s)), M.band, { crease: 15 });
     box(0.05, 0.1, 0.3, 3.77 * s, y - 0.16, -10.98, M.cyan, { turn: [0.15, 0.12 * s, 0] });
     vent(onTop(3.25 * s, -7.7), 0.42, 0.3, 6);
     for (const [z, x] of [[-4.6, 2.9], [-6.3, 3.1], [-9.1, 3.2]]) { const g = onTop(x * s, z); bolt(g, 0, 0); bolt(g, 0.12, 0.1); }
@@ -699,7 +833,7 @@ export function buildF7C(THREE, a7 = false) {
   });
   solid(skin(cross, M.hull, { name: 'Crossbar', crease: 25 }));
   const strip = [1.7, 1.55, 0.8, 0, -0.8, -1.55, -1.7].map((x) => { const f = lead(Math.abs(x)); return [[x, 2.56, f - 0.02], [x, 2.52, f + 0.03], [x, 2.35, f + 0.03], [x, 2.3, f - 0.02]]; });
-  skin(strip, M.light, { crease: 20 });
+  skin(strip, civil || a7 ? M.light : M.dark, { crease: 20 });
   cylinder(0.05, 0.05, 0, 2.22, -8.9, M.lamp, 'y', { segments: 8 });
 
   // MARK: Wings: thin, drooping, their tips curled under; they swing back for landing.
@@ -726,7 +860,7 @@ export function buildF7C(THREE, a7 = false) {
     skin(from.map((p) => Array.from({ length: 8 }, (_, k) => { const a = (k / 8) * Math.PI * 2, r = p.t * 0.42 + 0.015; return [(p.x + p.n[0] * Math.sin(a) * r) * s, p.y + p.n[1] * Math.sin(a) * r, p.f - 0.02 + Math.cos(a) * r * 1.3]; })), M.edge, { parent: w, crease: 50 });
     // Grey flap.
     const mid = [4.95, 6, 7.4, 8.6, 9.85].map((x) => { const p = { x, y: wingY(x), f: LE(x), r: TE(x), n: [0.16, 0.987] }, c = 1 - curve([[4.95, 0.7], [9.85, 0.42]])(x) / (p.f - p.r); return [[c, 0.19 * (0.3 - x * 0.012) + 0.05], [1.015, 0.03], [1.015, -0.03], [c, -0.19 * (0.3 - x * 0.012) - 0.05]].map(([q, h]) => at(p, q, h)); });
-    skin(mid, M.light, { parent: w, crease: 20 });
+    skin(mid, M.band, { parent: w, crease: 20 });
     skin(spar.slice(10, 12).map((p) => [at(p, 0.02, 0.1), at(p, 1.0, 0.1), at(p, 1.0, 0.07), at(p, 0.02, 0.07)]), M.dark, { parent: w, crease: 20 });
     for (const x of [6.2, 7.5, 8.8]) box(0.02, 0.02, 0.5, x * s, wingY(x) + 0.075, TE(x) + 0.36, M.black, { parent: w });
     // Static wicks, track rails and tip lights.
@@ -768,7 +902,7 @@ export function buildF7C(THREE, a7 = false) {
   both((s) => {
     const rib = (x, y, f, r, t) => flip([[x, y, f], [x, y + t * 0.5, f - 0.1], [x, y + t * 0.5, (f + r) / 2], [x, y + 0.015, r], [x, y - 0.015, r], [x, y - t * 0.5, (f + r) / 2], [x, y - t * 0.5, f - 0.1]], s);
     solid(skin([rib(2.9, 0.62, 0.75, -2.15, 0.2), rib(4.4, 0.5, -0.12, -2.45, 0.17), rib(6.45, 0.33, -2.45, -3.42, 0.1), rib(6.72, 0.31, -2.72, -3.5, 0.07), rib(6.78, 0.305, -2.95, -3.38, 0.04)], M.hull, { name: `AftWing${side(s)}`, crease: 24 }));
-    skin([[4.05, -1.72, -2.42, 0.53], [6.35, -2.98, -3.44, 0.34], [6.74, -3.0, -3.5, 0.305]].map(([x, f, r, y]) => flip([[x, y + 0.085 - (x > 6 ? 0.03 : 0), f], [x, y + 0.03, r - 0.02], [x, y - 0.03, r - 0.02], [x, y - 0.085 + (x > 6 ? 0.03 : 0), f]], s)), M.light, { crease: 20 });
+    skin([[4.05, -1.72, -2.42, 0.53], [6.35, -2.98, -3.44, 0.34], [6.74, -3.0, -3.5, 0.305]].map(([x, f, r, y]) => flip([[x, y + 0.085 - (x > 6 ? 0.03 : 0), f], [x, y + 0.03, r - 0.02], [x, y - 0.03, r - 0.02], [x, y - 0.085 + (x > 6 ? 0.03 : 0), f]], s)), M.band, { crease: 20 });
     bar([4.45 * s, 0.5, -0.14], [6.45 * s, 0.33, -2.43], 0.07, 0.09, M.dark); bar([5.5 * s, 0.42, -1.38], [6.72 * s, 0.31, -2.74], 0.1, 0.12, M.black);
     for (const x of [5.9, 6.4]) bar([x * s, 0.36, -1.9 - (x - 5.9)], [(x + 0.12) * s, 0.36, -1.62 - (x - 5.9)], 0.025, 0.025, M.black);
   });
@@ -785,6 +919,14 @@ export function buildF7C(THREE, a7 = false) {
     else { decal(onSide(s, -1.13, 9.75), 'reg', 0.66); decal(onSide(s, -0.72, 9.7), 'tri', 0.42); }
     decal(onSide(s, 1.02, 1.55), 'reg', 0.5, 0, 0, M.decal, 0.03); decal(onSide(s, rise(-6.9) - 0.32, -6.9), 'reg', 0.7);
     decal(onSide(s, -0.35, 4.75), 'danger', 0.8); decal(onSide(s, -1.98, 1.15), 'keep', 1.1); decal(onSide(s, -0.62, 8.65), 'arrow', 0.24);
+  });
+  if (kind === 'r') both((s) => {
+    // Long aerials lying on the booms: dark well, red mount, thin rod past the tail.
+    const lie = (x, z, h) => [x * s, rise(z) + h, z];
+    bar(lie(2.56, -5.2, 0), lie(2.68, -6.5, 0.01), 0.24, 0.05, M.dark, { bevel: 0.01 });
+    bar(lie(2.6, -6.2, 0.09), lie(2.76, -7.9, 0.1), 0.1, 0.12, M.band, { bevel: 0.02 }); for (const z of [-6.4, -7.0, -7.7]) bar(lie(2.5, z, 0.08), lie(2.84, z, 0.08), 0.12, 0.16, z === -7.0 ? M.black : M.band, { bevel: 0.02 });
+    cylinder(0.05, 0.3, 2.77 * s, rise(-8) + 0.1, -8.0, M.black, 'z', { segments: 8 });
+    bar(lie(2.78, -8.0, 0.1), lie(3.05, -11.9, 0.24), 0.035, 0.035, M.steel);
   });
   const hatch = (g, w, h, material = M.hull) => {
     prism(rounded([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], 0.05, 2), -0.02, 0.014, material, { parent: g, bevel: 0.01 });
@@ -967,12 +1109,12 @@ export function buildF7C(THREE, a7 = false) {
     return (y > x && y > z ? [p[0], p[2]] : x > z ? [p[2], p[1]] : [p[0], p[1]]).map((v) => v / 4.4 + 0.33);
   };
   const moving = ['Canopy', 'Gear_F'];
-  if (a7) moving.push('Turret');
-  else moving.push('Cargo_R', 'Cargo_L');
+  if (a7 || kind === 'm') moving.push('Turret');
+  if (civil) moving.push('Cargo_R', 'Cargo_L');
   for (const s of ['R', 'L']) moving.push(`Gear_${s}`, `GearDoor_${s}`, `Wing_${s}`, `Gun_${s}`);
   return bake(THREE, root, {
     moving,
-    keep: (x, y, z) => (Math.abs(x) < 1.1 && y > -1 && z > 4.9 && z < 8.9) || Math.hypot(x, z - RING) < 1.7 || (Math.abs(x) < 0.8 && y < -1.2 && z > 5 && z < 8.4),
+    keep: (x, y, z) => (Math.abs(x) < 1.1 && y > -1 && z > 4.9 && z < 8.9) || (!red && Math.hypot(x, z - RING) < 1.7) || (Math.abs(x) < 0.8 && y < -1.2 && z > 5 && z < 8.4),
     noShadow: ['Glass', 'Lamp', 'Strip', 'NavRed', 'NavGreen', 'Decal', 'Screen', 'EngineGlow'],
     uv: (material, p, n) => {
       if (material === M.decal || material === M.screen) {
