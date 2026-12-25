@@ -85,5 +85,10 @@ export function crusader(THREE, K, M) {
   /** Hexagonal armour tiles filling an outline. */
   const tiles = (poly, f, size, h, material, options = {}) => { const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]), dx = size * 1.5, dz = size * Math.sqrt(3); let i = 0; for (let x = Math.min(...xs); x < Math.max(...xs); x += dx, i++) for (let z = Math.min(...zs) + (i % 2) * dz * 0.5; z < Math.max(...zs); z += dz) { const p = [0, 1, 2, 3, 4, 5].map((k) => [x + Math.cos((k * Math.PI) / 3) * size * 0.94, z + Math.sin((k * Math.PI) / 3) * size * 0.94]); if (p.every((c) => inside(c, poly))) lay(p, f, h, material, options); } };
 
-  return { line, sheet, lay, inside, tiles, stadium, capsule, throat, face, nozzles, intake, leg };
+  /** Slot thruster: frame, pale louvre. */
+  const slot = (x, y, z, w, l, turn = [0, 0, 0]) => { const g = K.group('', x, y, z), o = { parent: g }; g.rotation.set(...turn); K.box(w * 1.6, 0.1, l * 1.3, 0, 0, 0, M.dark, { ...o, bevel: 0.04 }); K.box(w, 0.18, l, 0, 0.02, 0, M.steel, { ...o, bevel: 0.05 }); K.box(w * 0.55, 0.22, l * 0.75, 0, 0.02, 0, M.black, o); };
+  /** Twin gun on its mount, `k` times life size; `up` = −1 hangs it. */
+  const gun = (x, y, z, k, up = 1) => { for (const e of [-0.42, 0.42]) { K.box(0.3 * k, 0.32 * k, 1.5 * k, x + e * k, y, z, (M.pale ?? M.steel), { bevel: 0.05 }); K.cylinder(0.07 * k, 2.2 * k, x + e * k, y, z + 1.7 * k, M.steel, 'z', { segments: 10 }); K.box(0.16 * k, 0.14 * k, 0.9 * k, x + e * k, y + 0.02, z + 1.1 * k, M.dark); } K.cylinder(0.4 * k, 0.5 * k, x, y - 0.35 * k * up, z - 0.2 * k, M.dark, 'y', { segments: 18 }); K.box(0.6 * k, 0.4 * k, 0.9 * k, x, y, z - 0.3 * k, M.shade, { bevel: 0.08 }); };
+
+  return { slot, gun, line, sheet, lay, inside, tiles, stadium, capsule, throat, face, nozzles, intake, leg };
 }
