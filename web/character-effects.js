@@ -6,10 +6,11 @@ const { damp, clamp } = THREE.MathUtils;
 const WORN = ['Armour', 'Plate', 'Olive', 'Metal', 'Cloth', 'Suit', 'Webbing'];
 const AMBER = new THREE.Color(0xff8a1c), ALARM = new THREE.Color(0xff1f14);
 
-/** Soot, bare metal and scratches laid over a material as `uDamage` grows, fixed to the body. */
-function wear(material, uniform, unit, plate) {
+/** Soot, bare metal and scratches laid over a material as `uDamage` grows, rime as `uFrost` does, fixed to the body. */
+function wear(material, uniform, frost, unit, plate) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uDamage = uniform;
+    shader.uniforms.uFrost = frost;
     shader.uniforms.uUnit = { value: unit };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vBody; uniform float uUnit;')
@@ -21,7 +22,7 @@ function wear(material, uniform, unit, plate) {
         #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vBody; uniform float uDamage;
+        varying vec3 vBody; uniform float uDamage, uFrost;
         float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float lump(vec3 x) {
           vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -39,6 +40,12 @@ function wear(material, uniform, unit, plate) {
           float line = smoothstep(0.86, 0.93, lump(vec3(s.x * 1.1, s.y * 13.0, s.z * 1.1))) * step(0.5, lump(s * 0.9 + 3.0));
           float chip = smoothstep(edge - 0.13, edge - 0.12, big) * (1.0 - smoothstep(edge - 0.115, edge - 0.09, big)) * step(0.5, lump(vBody * 11.0));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.48, 0.45), clamp(line * 0.75 + chip * 0.4, 0.0, 1.0) * min(1.0, uDamage * 1.6));` : ''}
+        }
+        if (uFrost > 0.002) {
+          float ice = lump(vBody * 0.8 + 21.0) * 0.5 + lump(vBody * 3.1) * 0.3 + lump(vBody * 14.0) * 0.2;
+          float rime = smoothstep(0.76 - uFrost * 0.26, 1.0 - uFrost * 0.2, ice);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.84, 0.92), rime * 0.62);
+          harm = max(harm, rime * 0.7);
         }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, harm);');
   };
@@ -69,6 +76,7 @@ function wristScreen() {
 export class Effects {
   constructor(root, scene) {
     this.damage = { value: 0 };
+    this.frost = { value: 0 };
     const seen = new Set();
     // Size of the stored coordinates, in decimetres, read from the farthest point of the first mesh.
     let unit = 0;
@@ -84,7 +92,7 @@ export class Effects {
       const m = o.material;
       if (!m || seen.has(m)) return;
       seen.add(m);
-      if (WORN.includes(m.name)) wear(m, this.damage, unit, !/Cloth|Suit|Webbing/.test(m.name));
+      if (WORN.includes(m.name)) wear(m, this.damage, this.frost, unit, !/Cloth|Suit|Webbing/.test(m.name));
       if (m.name === 'Amber') this.amber = m;
       if (m.name === 'Torch') this.torchGlass = m;
     });
@@ -118,8 +126,9 @@ export class Effects {
     return new THREE.CanvasTexture(c);
   }
 
-  /** After the pose. `light`: torch on; `pilot`: vitals (pulse). */
-  update(pose, light, pilot, t, dt) {
+  /** After the pose. `light`: torch on; `pilot`: vitals (pulse); `frost`: 0…1. */
+  update(pose, light, pilot, t, dt, frost = 0) {
+    this.frost.value = damp(this.frost.value, frost, 0.8, dt);
     const n = pose.now;
     this.damage.value = clamp(n.hurt * 0.5 + n.critical * 0.45, 0, 1);
 

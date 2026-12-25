@@ -4,6 +4,8 @@
 
 import * as THREE from 'three';
 
+import { Alarms, dangers } from './character-alerts.js';
+
 const { clamp, damp, smoothstep } = THREE.MathUtils;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const Q = () => new THREE.Quaternion();
@@ -81,6 +83,7 @@ export class Pose {
     this.now = condition(null);
     this.offAt = null; // place of the helmet on its way: 0 on the head, HELMET_TIME under the arm
     this.wipe = this.wrist = Infinity;
+    this.alarms = new Alarms();
     this.breath = 0;
     this.saved = new Map();
   }
@@ -174,8 +177,8 @@ export class Pose {
     for (const [o, { p, q }] of this.saved) { o.position.copy(p); o.quaternion.copy(q); }
   }
 
-  /** After the clips: adds the posture. `goal`: condition() of the vitals; `helmetOn`: what to show. */
-  apply(goal, helmetOn, dt) {
+  /** After the clips: adds the posture. `goal`: condition() of the vitals; `helmetOn`: what to show; `danger`: dangers(). */
+  apply(goal, helmetOn, dt, danger = dangers(null)) {
     for (const o of Object.values(this.bones)) {
       let s = this.saved.get(o);
       if (!s) this.saved.set(o, (s = { p: V(), q: Q() }));
@@ -190,6 +193,12 @@ export class Pose {
     const aim = helmetOn ? 0 : HELMET_TIME;
     this.offAt = first ? aim : aim > this.offAt ? Math.min(aim, this.offAt + dt) : Math.max(aim, this.offAt - dt * 1.05);
     this.wipe += dt; this.wrist += dt;
+    const { alarms } = this, asked = (this.offAt > 0 && this.offAt < HELMET_TIME) || this.wrist < WRIST_TIME;
+    alarms.step(danger, helmetOn, !asked && !goal.down && goal.critical < 0.1, dt);
+    // Cold and heat are felt between the gestures too.
+    n.shiver = damp(n.shiver ?? 0, danger.frost * 0.75, 1.6, dt);
+    n.sweat = damp(n.sweat ?? 0, danger.heat * 0.6, 1.6, dt);
+    if (alarms.name === 'fan' && alarms.time === 0) this.wipe = 0;
     this.time = (this.time ?? 0) + dt;
     this.root.updateMatrixWorld(true);
     this.posture(n, dt);
@@ -198,21 +207,23 @@ export class Pose {
 
   posture(n, dt) {
     const t = this.time, d = n.down, up = 1 - d;
-    const h = n.hurt, c = n.critical;
+    const h = n.hurt, c = n.critical, act = this.alarms.weights, since = this.alarms.time;
+    const cold = Math.max(n.cold, n.shiver), hot = Math.max(n.hot, n.sweat);
+    const cough = act.choke * Math.max(0, Math.sin(since * 7.5)) ** 4 * (Math.sin(since * 1.9) > -0.2 ? 1 : 0);
     const feet = ['L', 'R'].map((s) => ({ p: this.bones[`${s}_Foot`].getWorldPosition(V()), q: this.bones[`${s}_Foot`].getWorldQuaternion(Q()) }));
 
     // Breathing: pace by pulse, wounds and lack of air.
-    const effort = Math.max(n.effort * 0.6, h * 0.45, c * 0.8, n.breathless, n.hot * 0.6) * (1 - d * 0.6);
+    const effort = Math.max(n.effort * 0.6, h * 0.45, c * 0.8, n.breathless, hot * 0.6, act.choke) * (1 - d * 0.6);
     this.breath += dt * (0.24 + effort * 0.42);
     const cycle = this.breath % 1, air = cycle < 0.42 ? ease(0, 0.42, cycle) : 1 - ease(0.42, 0.95, cycle);
     const lift = air * (0.006 + effort * 0.06);
-    const shake = n.cold * up * (Math.sin(t * 61) * 0.6 + Math.sin(t * 47 + 1)) * (0.6 + 0.4 * Math.sin(t * 1.3)) * 0.011;
-    const sway = (c * 0.5 + n.breathless * 0.35 + n.hot * 0.3) * up;
+    const shake = cold * up * (Math.sin(t * 61) * 0.6 + Math.sin(t * 47 + 1)) * (0.6 + 0.4 * Math.sin(t * 1.3)) * 0.011;
+    const sway = (c * 0.5 + n.breathless * 0.35 + hot * 0.3 + act.choke * 0.6) * up;
 
     // Weight on the right leg, hips lower; on both knees when down.
     const hips = this.bones.Pelvis, place = hips.getWorldPosition(V());
     place.x += (-0.018 * h - 0.03 * c) * up + Math.sin(t * 0.9) * 0.014 * sway;
-    place.y -= (0.012 * h + 0.045 * c + 0.012 * n.cold) * up;
+    place.y -= (0.012 * h + 0.045 * c + 0.012 * cold + 0.035 * act.choke + 0.02 * act.shield + 0.025 * act.watch) * up;
     place.z += Math.sin(t * 0.63 + 1) * 0.01 * sway - 0.03 * c * up;
     place.lerp(V(0, 0.475 + Math.sin(t * 0.8) * 0.003, -0.05), d);
     hips.position.copy(hips.parent.worldToLocal(place));
@@ -220,16 +231,20 @@ export class Pose {
     this.turn('Pelvis', Z, (0.035 * h + 0.03 * c) * up);
     this.turn('Pelvis', X, 0.05 * c * up + 0.05 * d);
 
-    const stoop = 0.07 * h + 0.17 * c * up + 0.24 * d + 0.05 * n.hot + 0.05 * n.cold;
+    const stoop = 0.07 * h + 0.17 * c * up + 0.24 * d + 0.05 * hot + 0.05 * cold + 0.13 * act.choke + 0.05 * act.shield + 0.03 * act.watch + 0.09 * cough;
     this.turn('Spine', X, stoop + Math.sin(t * 0.7) * 0.02 * sway);
     this.turn('Spine1', X, stoop * 0.8);
     this.turn('Spine2', X, stoop * 0.7 - lift);
     for (const b of ['Spine', 'Spine1']) this.turn(b, Z, -(0.045 * h + 0.05 * c * up + 0.03 * d) + Math.sin(t * 0.9) * 0.012 * sway);
     this.turn('Spine1', Y, 0.05 * h + 0.06 * c * up + shake);
-    this.turn('Neck', X, 0.05 * h + 0.09 * c * up + 0.2 * d + 0.06 * n.hot - 0.1 * n.breathless * up + lift * 0.6);
-    this.turn('Head', X, 0.06 * h + 0.1 * c * up + 0.3 * d + 0.08 * n.hot - 0.1 * n.breathless * up + lift * 0.4);
+    this.turn('Neck', X, 0.05 * h + 0.09 * c * up + 0.2 * d + 0.06 * hot - 0.1 * n.breathless * up + lift * 0.6);
+    this.turn('Head', X, 0.06 * h + 0.1 * c * up + 0.3 * d + 0.08 * hot - 0.1 * n.breathless * up + lift * 0.4 + 0.14 * act.choke + 0.12 * cough + 0.12 * act.shield);
+    // Away from the rays; over one shoulder, then the other.
+    const look = Math.tanh(Math.sin(since * 2.1) * 2.5) * act.watch * 0.95 - 0.5 * act.shield;
+    this.turn('Spine1', Y, look * 0.3); this.turn('Neck', Y, look * 0.3); this.turn('Head', Y, look * 0.55);
+    this.turn('Head', Z, Math.sin(since * 3.2) * 0.06 * act.seal);
     this.turn('Head', Z, -0.05 * c - 0.08 * d + shake * 1.5);
-    for (const [s, k] of [['L', 1], ['R', -1]]) this.turn(`${s}_Clavicle`, Z, k * (lift * 1.6 + 0.1 * n.cold - 0.05 * h - 0.04 * d));
+    for (const [s, k] of [['L', 1], ['R', -1]]) this.turn(`${s}_Clavicle`, Z, k * (lift * 1.6 + 0.1 * cold - 0.05 * h - 0.04 * d));
 
     // Feet stay where they were; the left leg is spared, set a little forward.
     [['L', 1], ['R', -1]].forEach(([s, k], i) => {
@@ -274,9 +289,10 @@ export class Pose {
     const both = lifting > 0 && off < 1;
     const wrist = ease(0, 0.7, this.wrist) * (1 - ease(WRIST_TIME - 0.8, WRIST_TIME, this.wrist)) * (1 - lifting);
     const wiping = ease(0, 0.4, this.wipe) * (1 - ease(WIPE_TIME - 0.45, WIPE_TIME, this.wipe)) * (1 - lifting);
+    const act = this.alarms.weights, since = this.alarms.time, freeL = (1 - lifting) * (1 - wrist), freeR = 1 - ease(0, 0.6, t), cold = Math.max(n.cold, act.hug);
     const wound = Math.max(n.hurt * 0.9, n.critical, d) * (n.hurt > 0.02 ? 1 : 0);
     this.hand('L', this.on('Spine', 0.11, 1.195, 0.24), dir(-1, -0.12, 0.1), dir(-0.1, 0, -1), dir(1, -0.35, -0.35), ease(0.05, 0.75, wound) * (1 - lifting), 0.12);
-    if (n.cold > 0.02) this.hand('L', this.on('Spine2', -0.04, 1.27, 0.27), dir(-1, 0.25, 0.05), dir(0, 0, -1), dir(1, -0.7, 0.2), n.cold * up * (1 - wound) * (1 - lifting), 0.2);
+    if (cold > 0.02) this.hand('L', this.on('Spine2', -0.04, 1.27, 0.27), dir(-1, 0.25, 0.05), dir(0, 0, -1), dir(1, -0.7, 0.2), cold * up * (1 - wound) * (1 - lifting), 0.2);
     this.hand('L', onHelmet(0.125, -0.06, 0.03), inHelmet(-0.1, 0.75, 0.65), inHelmet(-1, 0, 0), dir(1, -0.9, 0.35), lifting, 0.2);
     this.hand('L', this.on('Spine2', -0.05, 1.33, 0.42), dir(-1, 0.12, 0.12), dir(0, -1, -0.15), dir(1, -0.9, 0.1), wrist, 0.35);
     if (wrist > 0.01) { this.turn('Neck', X, 0.16 * wrist); this.turn('Head', X, 0.2 * wrist); this.turn('Head', Y, 0.1 * wrist); }
@@ -285,7 +301,7 @@ export class Pose {
     const lean = ease(0.2, 0.9, n.critical) * up * (1 - ease(0, 0.6, t));
     this.hand('R', this.on('R_Thigh', -0.15, 0.73, 0.15), V(0.25, -0.75, 0.6), V(0.25, -0.35, -0.9), V(-1, 0.1, -0.4), lean, 0.25);
     this.hand('R', V(-0.27, 0.2, 0.3), V(0.1, -0.9, 0.45), V(0.4, -0.3, -0.8), V(-1, 0.2, -0.5), d, 0.4);
-    if (n.cold > 0.02) this.hand('R', this.on('Spine2', 0.03, 1.2, 0.3), dir(1, 0.25, 0.05), dir(0, 0, -1), dir(-1, -0.7, 0.2), n.cold * up * (1 - lean) * (1 - ease(0, 0.6, t)), 0.2);
+    if (cold > 0.02) this.hand('R', this.on('Spine2', 0.03, 1.2, 0.3), dir(1, 0.25, 0.05), dir(0, 0, -1), dir(-1, -0.7, 0.2), cold * up * (1 - lean) * (1 - ease(0, 0.6, t)), 0.2);
     const hold = ease(2.35, HELMET_TIME, t), grip = ease(0, 0.72, t) * (1 - d * ease(2.6, HELMET_TIME, t));
     if (grip > 0) {
       const side = onHelmet(-0.125, -0.06, 0.03), under = onHelmet(-0.125, -0.03, 0.1);
@@ -294,6 +310,13 @@ export class Pose {
       const palm = inHelmet(1, 0, 0).lerp(inHelmet(1, 0, -0.35), hold);
       this.hand('R', p, along, palm, dir(-1, -0.9, 0.35 - hold * 1.5), grip, 0.2);
     }
+    // Dangers around: both hands on the seal of the helmet; at the throat; a palm against the rays; a hand for a fan.
+    this.hand('L', onHelmet(0.13, -0.09, 0.03), inHelmet(-0.1, 0.8, 0.55), inHelmet(-1, 0, 0), dir(1, -1.3, -0.9), act.seal * freeL * freeR, 0.2);
+    this.hand('R', onHelmet(-0.13, -0.09, 0.03), inHelmet(0.1, 0.8, 0.55), inHelmet(1, 0, 0), dir(-1, -1.3, -0.9), act.seal * freeL * freeR, 0.2);
+    this.hand('L', this.on('Head', 0.02, this.bare ? 1.625 : 1.555, this.bare ? 0.15 : 0.2), dir(-0.85, 0.55, 0), dir(-0.1, 0, -1), dir(1, -0.8, 0.2), act.choke * freeL, 0.45);
+    this.hand('L', this.on('Spine2', 0.1, 1.7, 0.42), dir(-0.35, 1, 0), dir(0.25, 0.05, 1), dir(1, -0.8, 0.1), act.shield * freeL, 0.08);
+    const breeze = Math.sin(since * 10) * 0.4, fan = act.fan * ease(1.7, 2.3, since) * freeL;
+    this.hand('L', this.on('Spine2', 0.25 + breeze * 0.06, 1.66, 0.3), dir(-0.2 - breeze * 0.3, 1, 0.15), dir(-1, breeze * 0.4, -0.55 + breeze * 0.8), dir(1, -0.9, 0.1), fan, 0.08);
     // Wiping: the free hand passes twice over the visor (or the face).
     if (wiping > 0 && !both) {
       const s = this.bare ? 'L' : 'R', k = s === 'R' ? -1 : 1, z = this.bare ? 0.17 : 0.225;

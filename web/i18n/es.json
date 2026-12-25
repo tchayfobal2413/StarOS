@@ -2037,5 +2037,14 @@
  "Crans Armes": "Niveles de armas",
  "Crans Moteurs": "Niveles de motores",
  "Crans Boucliers": "Niveles de escudos",
- "Appeler": "Llamar"
+ "Appeler": "Llamar",
+ "Air": "Aire",
+ "Irrespirable": "Irrespirable",
+ "Extérieur": "Exterior",
+ "Radiations": "Radiación",
+ "REM/s": "REM/s",
+ "Ton personnage réagit au danger": "Tu personaje reacciona al peligro",
+ "Fini les encarts d'alerte : froid, chaleur, radiations, air irrespirable, manque d'oxygène ou crimestat, c'est le personnage qui te le montre.": "Se acabaron los avisos en recuadros: frío, calor, radiación, aire irrespirable, falta de oxígeno o crimestat, tu personaje te lo muestra.",
+ "Premiers véhicules terrestres en 3D": "Primeros vehículos terrestres en 3D",
+ "Les six Cyclone, le char Nova, le Storm et le Storm AA de Tumbril : roues et chenilles tournent quand tu roules.": "Los seis Cyclone, el tanque Nova, el Storm y el Storm AA de Tumbril: ruedas y orugas giran cuando conduces."
 }

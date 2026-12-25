@@ -1,0 +1,4 @@
+{
+  "look": [-0.6, 0.3, 0.8],
+  "wheels": { "nodes": ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"], "radius": 1.12 }
+}

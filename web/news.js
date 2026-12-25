@@ -13,6 +13,14 @@ const html = htm.bind(h);
 /** Newest first. `items`: icon (icons.js), title, one or two sentences. */
 export const NEWS = [
   {
+    id: 2,
+    date: '2026-12-25',
+    items: [
+      ['person', 'Ton personnage réagit au danger', "Fini les encarts d'alerte : froid, chaleur, radiations, air irrespirable, manque d'oxygène ou crimestat, c'est le personnage qui te le montre."],
+      ['ship', 'Premiers véhicules terrestres en 3D', 'Les six Cyclone, le char Nova, le Storm et le Storm AA de Tumbril : roues et chenilles tournent quand tu roules.'],
+    ],
+  },
+  {
     id: 1,
     date: '2026-12-24',
     items: [

@@ -22,16 +22,20 @@ const DIRECTIONS = Array.from({ length: 420 }, (_, i) => {
 /** The outermost points of an object, in the space of `root`: enough to know its outline from any side. */
 export function outline(object, root) {
   const COLS = 64, ROWS = 32, far = new Float32Array(COLS * ROWS), best = new Array(COLS * ROWS);
-  const into = new THREE.Matrix4(), v = new THREE.Vector3();
+  const into = new THREE.Matrix4(), copy = new THREE.Matrix4(), v = new THREE.Vector3();
   root.updateWorldMatrix(true, true);
   const back = new THREE.Matrix4().copy(root.matrixWorld).invert();
   object.traverse((o) => {
     const at = o.isMesh && !o.userData.effect && o.geometry.attributes.position;
     if (!at) return;
-    into.multiplyMatrices(back, o.matrixWorld);
-    const step = max(1, Math.floor(at.count / 40000));
-    for (let i = 0; i < at.count; i += step) {
-      v.fromBufferAttribute(at, i).applyMatrix4(into);
+    // A repeated part (the links of a track) is where its copies are.
+    const copies = o.isInstancedMesh ? o.count : 1, step = max(1, Math.floor((at.count * copies) / 40000));
+    for (let i = 0; i < at.count * copies; i += step) {
+      if (i < step || i % at.count < step) {
+        into.multiplyMatrices(back, o.matrixWorld);
+        if (o.isInstancedMesh) { o.getMatrixAt(Math.floor(i / at.count), copy); into.multiply(copy); }
+      }
+      v.fromBufferAttribute(at, i % at.count).applyMatrix4(into);
       const r = v.length();
       if (r < 1e-3) continue;
       const k = min(ROWS - 1, Math.floor((Math.acos(v.y / r) / PI) * ROWS)) * COLS + min(COLS - 1, Math.floor((Math.atan2(v.z, v.x) / (2 * PI) + 0.5) * COLS));

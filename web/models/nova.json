@@ -1,0 +1,11 @@
+{
+  "look": [-0.5, 0.3, 0.8],
+  "ramp": { "node": "Ramp", "axis": "x", "angle": -90 },
+  "wheels": [
+    { "nodes": ["Road_L0", "Road_L1", "Road_L2", "Road_L3", "Road_L4", "Road_L5", "Road_L6", "Road_R0", "Road_R1", "Road_R2", "Road_R3", "Road_R4", "Road_R5", "Road_R6"], "radius": 0.5 },
+    { "nodes": ["Road_L8", "Road_R8", "Road_L9", "Road_R9"], "radius": 0.44 }
+  ],
+  "tracks": { "node": "Link", "pitch": 0.27, "paths": [
+    { "x": 2.68, "path": [[4.5, 1.46, 0.5], [5.6, 1.52, 0.42], [5.86, 0.86, 0.35], [4.25, 0.05, 0.5], [-4.95, 0.05, 0.6], [-7.1, 1.75, 0.4], [-6.6, 2.3, 0.4], [-2, 2.1, 1]] }
+  ] }
+}
