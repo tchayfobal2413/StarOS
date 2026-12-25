@@ -19,7 +19,7 @@ const PRESSES = [[false, 'Court'], [true, 'Long (1 s)']];
 export function shortcutTiles(connection, nav) {
   return Object.fromEntries((nav?.shortcuts ?? []).map((s) => [s.id, html`
     <${Tile} key=${s.id} label=${keyLabel(s.key)} value=${s.name} enabled=${nav.driver !== 'unavailable'}
-             title=${nav.driver === 'unavailable' ? 'Le relais doit tourner sur le PC du jeu' : undefined}
+             title=${nav.driver === 'unavailable' ? 'StarOS doit tourner sur le PC du jeu' : undefined}
              onPress=${() => connection.request('shortcut', { shortcut: s.id })} />`]));
 }
 

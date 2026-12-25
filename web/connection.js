@@ -195,7 +195,7 @@ export class Connection {
       return false;
     }
     if (this.socket?.readyState !== WebSocket.OPEN) {
-      this.showFeedback('Relais non connecté', true);
+      this.showFeedback('PC non connecté', true);
       done(false);
       return false;
     }
@@ -215,7 +215,7 @@ export class Connection {
   async request(type, payload, success = null) {
     const done = this.tracker?.() ?? (() => {});
     if (this.socket?.readyState !== WebSocket.OPEN) {
-      this.showFeedback('Relais non connecté', true);
+      this.showFeedback('PC non connecté', true);
       done(false);
       return null;
     }

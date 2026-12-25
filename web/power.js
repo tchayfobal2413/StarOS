@@ -48,7 +48,7 @@ const sender = (connection) => (type, payload) => connection.request(type, paylo
 /** Left area of the Énergie tab: one tall column per system, tap a step to go to that level. */
 export function PowerView({ connection, power, nav, vehicle }) {
   if (!power) {
-    return html`<section class="viewport pw-view"><p class="pw-empty muted">En attente du relais…</p></section>`;
+    return html`<section class="viewport pw-view"><p class="pw-empty muted">En attente du PC…</p></section>`;
   }
   const { levels, settings: s, max } = power;
   const busy = !!nav?.running && !power.pending; // another macro has the keyboard
@@ -97,7 +97,7 @@ export function PowerView({ connection, power, nav, vehicle }) {
 /** Right column of the Énergie page: whether the levels can be trusted, Synchroniser, and the rest behind a tap. */
 export function PowerContext({ connection, power, nav, onSettings }) {
   const [open, setOpen] = useState(null); // 'ship' or 'how'
-  if (!power) return html`<${Context} title="Énergie"><p class="muted">En attente du relais…</p><//>`;
+  if (!power) return html`<${Context} title="Énergie"><p class="muted">En attente du PC…</p><//>`;
   const { synced, settings: s, model, max, ship } = power;
   const working = (!!nav?.running && !power.pending) || power.pending;
   const layout = () => (ship ? setOpen('ship') : onSettings());

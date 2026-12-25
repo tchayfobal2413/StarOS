@@ -200,7 +200,7 @@ export const pending = (online) => (online?.asks?.length ?? 0) + (online?.group 
 
 /** Groupe in the settings: the group, the friends, the profile and the server. */
 export function GroupSettingsPage({ connection, state: { online } }) {
-  if (!online) return html`<p class="muted">Connexion au relais…</p>`;
+  if (!online) return html`<p class="muted">Connexion au PC…</p>`;
   const send = (type, payload, done) => connection.request(type, payload, done);
   return html`
     <div class="set-grid">

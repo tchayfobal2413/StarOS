@@ -76,7 +76,7 @@ export function SquadPage({ connection, state, picking, onPick, onSettings }) {
 
 /** No group yet: how to get one. */
 function Alone({ online, onSettings }) {
-  const [title, text, button] = !online ? ['Connexion au relais…']
+  const [title, text, button] = !online ? ['Connexion au PC…']
     : !online.usable ? ['Serveur StarOS coupé', "L'escadre passe par le serveur StarOS. Tu peux le rallumer dans les réglages.", 'Ouvrir les réglages']
     : !online.me ? (online.profile ? [online.error ?? 'Connexion au serveur StarOS…', null, 'Ouvrir les réglages']
       : ['Forme ton escadre', 'Choisis un pseudo, ajoute tes amis et créez un groupe : vos vaisseaux voleront ici en formation.', 'Créer mon profil'])

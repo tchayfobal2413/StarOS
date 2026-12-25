@@ -50,6 +50,7 @@ export function ShipQuestion({ ship, connection, onLater }) {
 // MARK: - The page
 
 let lastSection = 'ships'; // reopened where it was left
+export const openHangar = (id) => { lastSection = id; };
 const plural = (n, word, many = `${word}s`) => `${n} ${n > 1 ? many : word}`;
 
 export function HangarPage({ connection, state, onClose, onMap }) {
@@ -72,9 +73,9 @@ export function HangarPage({ connection, state, onClose, onMap }) {
       </nav>
       <div class="set-body" key=${section}>
         <header><h1>${{ ships: 'Mes vaisseaux', blueprints: 'Blueprints', sessions: 'Sessions de jeu' }[section]}</h1><button class="close" aria-label="Fermer le hangar" onClick=${onClose}>✕</button></header>
-        ${section === 'sessions' ? (sessions ? html`<${Sessions} connection=${connection} data=${sessions} />` : html`<p class="muted">Connexion au relais…</p>`)
-          : section === 'ships' ? (fleet ? html`<${Ships} connection=${connection} fleet=${fleet} catalogStatus=${state.catalog} onMap=${onMap} />` : html`<p class="muted">Connexion au relais…</p>`)
-          : blueprints ? html`<${Blueprints} connection=${connection} data=${blueprints} />` : html`<p class="muted">Connexion au relais…</p>`}
+        ${section === 'sessions' ? (sessions ? html`<${Sessions} connection=${connection} data=${sessions} />` : html`<p class="muted">Connexion au PC…</p>`)
+          : section === 'ships' ? (fleet ? html`<${Ships} connection=${connection} fleet=${fleet} catalogStatus=${state.catalog} onMap=${onMap} />` : html`<p class="muted">Connexion au PC…</p>`)
+          : blueprints ? html`<${Blueprints} connection=${connection} data=${blueprints} />` : html`<p class="muted">Connexion au PC…</p>`}
       </div>
     </section>`;
 }

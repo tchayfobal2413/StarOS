@@ -57,7 +57,7 @@ export function VoiceSettings({ connection, state: { voice } }) {
       <${Card} title="Écoute" note="Le micro du PC écoute, pas celui de l'iPad. Tout se passe sur le PC, en français : rien n'est enregistré ni envoyé sur Internet.">
         <${Switch} label="Commande vocale" on=${s.enabled} disabled=${voice.state === 'unavailable'} onChange=${(enabled) => save({ enabled })} />
         <div class="row setting"><span>État</span><b class=${tone}>${status}</b></div>
-        ${voice.state === 'unavailable' && html`<p class="warning small">Le relais doit tourner sur le PC Windows du jeu.</p>`}
+        ${voice.state === 'unavailable' && html`<p class="warning small">StarOS doit tourner sur le PC Windows du jeu.</p>`}
         ${s.enabled && voice.error && html`<p class="warning small">${voice.error}</p>`}
         ${heard && html`
           <div class="row setting">

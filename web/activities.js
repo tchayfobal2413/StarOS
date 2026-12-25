@@ -191,7 +191,7 @@ export function ActivityPage({ part: asked, connection, state, onMenu, onGroup, 
         <${GroupChip} online=${state.online} onOpen=${onGroup} />
         <button class="close" aria-label="Fermer l'activité" onClick=${onClose}>✕</button>
       </header>
-      ${!data || !part ? html`<p class="muted">Connexion au relais…</p>` : html`
+      ${!data || !part ? html`<p class="muted">Connexion au PC…</p>` : html`
         <nav class="cz-tabs" ref=${tabs}>${PARTS.map((p) => html`
           <button key=${p.id} class=${p === part ? 'on' : ''} aria-current=${p === part ? 'page' : undefined} onClick=${() => setTab(p.id)}>
             <b>${p.name}</b>

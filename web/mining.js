@@ -168,7 +168,7 @@ function useMarket(connection, mineral) {
     setState({ state: 'loading' });
     marketFor(connection, mineral).then((reply) => {
       if (cancelled) return;
-      if (!reply) setState({ state: 'error', error: 'Relais non connecté' });
+      if (!reply) setState({ state: 'error', error: 'PC non connecté' });
       else if (reply.error) setState({ state: 'error', error: reply.error });
       else setState({ state: 'ready', market: reply.data });
     });
@@ -319,7 +319,7 @@ function MarketPanel({ connection, deposit }) {
 }
 
 function ReaderLine({ mining }) {
-  if (!mining) return html`<p class="muted small">En attente du relais…</p>`;
+  if (!mining) return html`<p class="muted small">En attente du PC…</p>`;
   const [label, color] = READER[mining.reader?.state] ?? READER.off;
   return html`
     <p class="mv-reader"><span class="pill ${color}">● ${label}</span>

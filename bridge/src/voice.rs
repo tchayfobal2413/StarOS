@@ -830,7 +830,7 @@ impl Voice {
     /// Downloads it, then uses it at once.
     pub fn install_better(self: &Arc<Self>) -> TriggerReply {
         if !cfg!(windows) && !self.demo {
-            return TriggerReply::new("notAllowed", "Le relais doit tourner sur le PC Windows du jeu.");
+            return TriggerReply::new("notAllowed", "StarOS doit tourner sur le PC Windows du jeu.");
         }
         {
             let mut better = self.better.lock().unwrap();

@@ -70,7 +70,7 @@ export function SettingsPage({ connection, state, onClose }) {
       </nav>
       <div class="set-body" key=${id}>
         <header><h1>${nav ? name : 'Réglages'}</h1><button class="close" aria-label="Fermer les réglages" onClick=${onClose}>✕</button></header>
-        ${nav ? html`<${Body} connection=${connection} state=${state} />` : html`<p class="muted">Connexion au relais…</p>`}
+        ${nav ? html`<${Body} connection=${connection} state=${state} />` : html`<p class="muted">Connexion au PC…</p>`}
       </div>
     </section>`;
 }
@@ -83,7 +83,7 @@ function NavSettings({ connection, state: { nav, catalog: status, online } }) {
   return html`
     <div class="set-grid">
       <${Card} title="Tracer une route" note="StarOS cherche le lieu dans la Star Map du jeu à ta place : il doit savoir où cliquer.">
-        ${!usable && html`<p class="warning">La macro ne fonctionne que si le relais tourne sur le PC Windows du jeu.</p>`}
+        ${!usable && html`<p class="warning">La macro ne fonctionne que si StarOS tourne sur le PC Windows du jeu.</p>`}
         <div class="row setting">
           <span>Positions de la souris</span>
           <b class=${calibrated ? 'green-text' : 'orange'}>${calibrated ? '✓ Configurées' : 'À configurer'}</b>
@@ -224,7 +224,7 @@ function About({ connection, state: { app } }) {
   return html`
     <div class="set-grid">
       <${Card} title="Application">
-        <div class="row setting"><span>Version du relais</span><b>${app?.version ?? '—'}</b></div>
+        <div class="row setting"><span>Version de StarOS</span><b>${app?.version ?? '—'}</b></div>
         ${app?.update
           ? html`<p class="hint">La version ${app.update} est disponible : sur le PC, ouvre StarOS depuis l'icône près de l'horloge puis <b>Mettre à jour</b>.</p>`
           : html`<p class="muted small">StarOS est à jour.</p>`}
@@ -304,7 +304,7 @@ function CharacterSettings() {
 /** How the power estimate follows the keys: base level, pause, defaults and each configured ship. */
 function PowerTuning({ connection, state: { power } }) {
   const p = power?.settings;
-  if (!p) return html`<p class="muted">En attente du relais…</p>`;
+  if (!p) return html`<p class="muted">En attente du PC…</p>`;
   const save = powerSaver(connection, p);
   const ships = Object.entries(p.ships ?? {});
   return html`

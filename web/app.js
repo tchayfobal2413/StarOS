@@ -28,7 +28,8 @@ import { News, useNews } from './news.js';
 import { GroupNews, Welcome, pending, useWelcome } from './online.js';
 import { SettingsPage, openSection } from './settings.js';
 import { SquadPage, SquadReminder } from './squad.js';
-import { HangarPage, ShipQuestion, useNewShip } from './hangar.js';
+import { HangarPage, ShipQuestion, openHangar, useNewShip } from './hangar.js';
+import { ConnectScreen, Legal, useWaiting } from './connect.js';
 import { sweep, wave, centerOf, useTween, installTapFx } from './fx.js';
 import { shortcutTiles } from './shortcuts.js';
 import { Tile, ArrangedDeck, Context, Line, Segments } from './tiles.js';
@@ -82,6 +83,7 @@ function App() {
   const [alert, closeAlert] = useHathorAlert(state.hathor);
   useMiningSeat(state, () => openActivity('mining'));
   useHathorPreload(state.hathor);
+  const waiting = useWaiting(state);
   const vehicle = state.snapshot?.vehicle ?? null;
   // The game sends the vehicle only while the player sits at its controls: out of it, show the character.
   const onFoot = !vehicle && !!state.snapshot?.pilot;
@@ -92,7 +94,8 @@ function App() {
   const person = onFoot && (page === 'ship' || page === 'power');
   const tone = hathorOpen ? 'hx' : onFoot ? 'foot' : vehicle?.masterMode === 'scm' ? 'scm' : 'nav';
   useTone(tone);
-  const screen = person ? 'foot' : activity ?? page;
+  const linking = waiting && page === 'ship';
+  const screen = person ? 'foot' : linking ? 'linking' : activity ?? page;
   useSweep(screen);
   if (state.link === 'needCode') return html`<${CodeScreen} />`;
   const actions = state.actions;
@@ -110,13 +113,14 @@ function App() {
     : person ? html`<${CharacterViewport} key="foot" state=${state} />`
     : page === 'nav' ? html`<${StarMapView} key="nav" state=${state} connection=${connection} />`
     : page === 'power' ? html`<${PowerView} key="power" connection=${connection} power=${state.power} nav=${state.nav} vehicle=${vehicle} />`
+    : linking ? html`<${ConnectScreen} key="linking" state=${state} onOpen=${(id) => { if (id === 'blueprints') openHangar(id); openPage(id === 'blueprints' ? 'hangar' : id); }} />`
     : html`<${Viewport} key="ship" state=${state} vehicle=${vehicle} />`;
   const deck = person ? html`<${CharacterDeck} key="foot" state=${state} connection=${connection} onTrigger=${trigger} onViewReset=${reset} />`
     : page === 'power' ? html`<${PowerDeck} key="power" connection=${connection} power=${state.power} nav=${state.nav} layout=${state.layout} />`
-    : page === 'ship' ? html`<${ShipDeck} key="ship" vehicle=${vehicle} actions=${actions} layout=${state.layout} nav=${state.nav} onViewReset=${reset} />`
+    : page === 'ship' && !linking ? html`<${ShipDeck} key="ship" vehicle=${vehicle} actions=${actions} layout=${state.layout} nav=${state.nav} onViewReset=${reset} />`
     : null;
   // Right: the context column. Each gets its own key, so it opens scrolled to the top.
-  const right = wide || page === 'nav' ? null // the map takes the whole width
+  const right = wide || page === 'nav' || linking ? null // the map takes the whole width
     : hathorOpen ? html`
       <${Context} key="hathor">
         <${HathorPanel} hathor=${state.hathor} online=${state.online} onGroup=${openGroup} connection=${connection} guide=${guideOpen} onGuide=${() => setGuideOpen(!guideOpen)} onMenu=${() => openActivity(null)} onClose=${back} />
@@ -130,22 +134,21 @@ function App() {
     : html`<${ShipContext} key="ship" state=${state} vehicle=${vehicle} onPower=${() => openPage('power')} />`;
   return html`
     <div class="app">
-      <${TopBar} state=${state} connection=${connection} onActivity=${openActivity} />
-      <${Banner} state=${state} />
-      ${state.link === 'open' && actions.size === 0 && state.status?.state === 'connected' && html`
+      <${TopBar} state=${state} connection=${connection} onActivity=${openActivity} onLink=${() => openPage('ship')} />
+      ${!linking && state.link === 'open' && actions.size === 0 && state.status?.state === 'connected' && html`
         <p class="banner">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
       <main class=${hathorOpen ? 'floating' : ''}>${left}${right}</main>
       ${deck}
       <${TabBar} state=${state} page=${person ? 'ship' : page} onPage=${openPage} vehicle=${vehicle} actions=${actions} onFoot=${onFoot} />
       <${HathorAlert} alert=${alert} onClose=${closeAlert} />
-      ${!welcome && !news.length && html`<div class="asks">
+      ${!welcome && !news.length && !linking && html`<div class="asks">
         ${newShip && html`<${ShipQuestion} key=${newShip.id} ship=${newShip} connection=${connection} onLater=${askLater} />`}
         <${GroupNews} state=${state} connection=${connection} />
         <${SquadReminder} state=${state} wait=${!!newShip || picking || !!activity || page === 'settings'} open=${page === 'group'} onPick=${pickShip} />
         <${Onward} state=${state} connection=${connection} />
         <${Discovery} state=${state} connection=${connection} />
       </div>`}
-      <${PowerShipSetup} power=${state.power} connection=${connection} wait=${!!newShip || welcome || !!news.length} />
+      <${PowerShipSetup} power=${state.power} connection=${connection} wait=${!!newShip || welcome || !!news.length || linking} />
       ${!welcome && news.length > 0 && html`<${News} entries=${news} version=${state.app?.version} onClose=${endNews} />`}
       ${welcome && html`<${Welcome} online=${state.online} connection=${connection} onClose=${endWelcome} onGroup=${groupSettings} />`}
       <${Toast} feedback=${state.feedback} />
@@ -331,36 +334,37 @@ function CodeScreen() {
   return html`
     <form class="code-screen" onSubmit=${submit}>
       <h1>StarOS</h1>
-      <p>Saisis le code d'accès affiché par le relais sur le PC.</p>
+      <p>Saisis le code affiché par StarOS sur ton PC.</p>
       <input inputmode="numeric" autocomplete="one-time-code" maxlength="12" value=${code}
              onInput=${(e) => setCode(e.target.value)} placeholder="123456" autofocus />
       <button type="submit" disabled=${!code.trim()}>Se connecter</button>
+      <${Legal} />
     </form>`;
 }
 
-// MARK: - Top bar, banner, toast
+// MARK: - Top bar, toast
 
 function linkLabel(state) {
-  if (state.link === 'connecting') return ['Connexion au relais…', 'yellow'];
-  if (state.link === 'closed') return ['Relais injoignable', 'red'];
+  if (state.link === 'connecting') return ['Connexion au PC…', 'yellow'];
+  if (state.link === 'closed') return ['PC injoignable', 'red'];
   switch (state.status?.state) {
     case 'connected': return ['En direct', 'green'];
     case 'demo': return ['Démo', 'purple'];
-    case 'wrongPassphrase': return ['Passphrase refusée', 'red'];
+    case 'wrongPassphrase': return ['Connexion refusée', 'red'];
     case 'disconnected': return ['Jeu non connecté', 'orange'];
     default: return ['Connexion au jeu…', 'yellow'];
   }
 }
 
-function TopBar({ state, connection, onActivity }) {
+function TopBar({ state, connection, onActivity, onLink }) {
   const vehicle = state.snapshot?.vehicle;
   const location = state.snapshot?.pilot?.location ?? [];
-  const subtitle = location.length ? location.join(' › ') : vehicle?.manufacturer ?? state.snapshot?.seatName ?? 'En attente de la télémétrie';
+  const subtitle = location.length ? location.join(' › ') : vehicle?.manufacturer ?? state.snapshot?.seatName ?? '';
   const [label, color] = linkLabel(state);
   return html`
     <header>
       <div class="title">
-        <h1>${vehicle?.name ?? (state.snapshot?.pilot ? state.snapshot.pilot.playerName || 'Personnage' : 'Aucun vaisseau')}</h1>
+        <h1>${vehicle?.name ?? (state.snapshot?.pilot ? state.snapshot.pilot.playerName || 'Personnage' : 'StarOS')}</h1>
         <p>${subtitle}</p>
       </div>
       <div class="header-right">
@@ -368,7 +372,8 @@ function TopBar({ state, connection, onActivity }) {
         <${ActivityTimer} state=${state} onOpen=${onActivity} />
         ${state.status?.state === 'demo' && html`<${DemoSwitch} state=${state} connection=${connection} />`}
         <${MicButton} connection=${connection} voice=${state.voice} />
-        <span class="status ${color}"><i></i>${label}</span>
+        ${color === 'green' || color === 'purple' ? html`<span class="status ${color}"><i></i>${label}</span>`
+          : html`<button class="status ${color}" title="Voir où en est la connexion" onClick=${onLink}><i></i>${label}</button>`}
       </div>
     </header>`;
 }
@@ -401,14 +406,6 @@ function UpdateButton({ app }) {
           <button class="mode" onClick=${() => setOpen(false)}>OK</button>
         </div>`}
     </div>`;
-}
-
-function Banner({ state }) {
-  let message = null;
-  if (state.link === 'closed') message = "Le relais ne répond pas. Vérifie qu'il tourne sur le PC et que l'iPad est sur le même réseau.";
-  else if (state.status?.state === 'wrongPassphrase') message = 'Le jeu refuse la passphrase. Le relais la relit automatiquement dans les réglages du jeu ; sinon renseigne-la dans staros-bridge.toml.';
-  else if (state.status?.state === 'disconnected') message = `Le relais attend le jeu (Game Telemetry activé ?). ${state.status.error ?? ''}`;
-  return message && html`<div class="banner"><${Icon} name="warning" /> ${message}</div>`;
 }
 
 function Toast({ feedback }) {

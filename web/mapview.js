@@ -133,7 +133,7 @@ export function StarMapView({ state, connection }) {
       ${!catalog && html`
         <div class="empty">
           <${Icon} name="planet" className="big" /><br />
-          ${state.catalog?.state === 'loading' ? 'Téléchargement de la Star Map…' : 'Star Map indisponible : le relais n’a pas pu télécharger le catalogue UEX. Vérifie que le PC a accès à internet, puis actualise (en haut à droite).'}
+          ${state.catalog?.state === 'loading' ? 'Téléchargement de la Star Map…' : 'Star Map indisponible : StarOS n’a pas pu télécharger le catalogue UEX. Vérifie que le PC a accès à internet, puis actualise (en haut à droite).'}
         </div>`}
       <div class="sm-top">
         <${PlaceSearch} catalog=${catalog} tools=${tools} canRoute=${routeReady(nav)} onShow=${show} />
@@ -158,7 +158,7 @@ export function StarMapView({ state, connection }) {
                                        onForget=${node.mine && (() => { forgetPlace(connection, node); focus.select(null); })} />`}
           <div class="sm-notes">
             ${nav?.running && html`<p class="sm-note running">Macro en cours : ne touche ni la souris ni le clavier du PC.</p>`}
-            ${nav?.driver === 'unavailable' && html`<p class="sm-note">Tracer une route demande que le relais tourne sur le PC Windows du jeu.</p>`}
+            ${nav?.driver === 'unavailable' && html`<p class="sm-note">Tracer une route demande que StarOS tourne sur le PC Windows du jeu.</p>`}
             ${trip ? html`
               <div class="sm-note dest">
                 <button disabled=${watching} onClick=${() => focus.trip(trip.view)}>
