@@ -21,6 +21,7 @@ export const NEWS = [
       ['ship', 'Origin M80 en 3D', "Son escalier descend avec les portes, son train sort avec ses trappes et ses réacteurs s'allument."],
       ['ship', 'Vingt et une variantes en 3D', 'Les Cutlass Red, Blue et Steel, les Avenger Stalker et Warlock, toute la famille Constellation (Centaurus compris), les F7C Hornet Mk II, les Mustang et les Reliant ont chacun leur modèle.'],
       ['ship', 'Cutter, Vulture et Carrack en 3D', 'Le Cutter avec ses versions Scout et Rambler, le Vulture, le Carrack et le Carrack Expedition : portes, trains et moteurs bougent avec ton vaisseau.'],
+      ['ship', 'Neuf vaisseaux Crusader en 3D', 'Intrepid, Ares Ion et Inferno, Spirit A1 et C1, Mercury Star Runner, Hercules A2, C2 et M2 : rampes, trains et moteurs bougent avec ton vaisseau.'],
       ['person', 'Le personnage en mode démo', "En démo, un bouton en haut de l'écran passe du vaisseau au personnage."],
       ['view', 'Cette fenêtre', 'Elle résume ce qui change à chaque mise à jour. Retrouve-la dans Réglages, À propos.'],
     ],

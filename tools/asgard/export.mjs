@@ -26,6 +26,7 @@
 //   node tools/asgard/export.mjs arrow      → web/models/arrow.glb (tools/arrow/arrow.js)
 //   node tools/asgard/export.mjs {stalker,warlock} → web/models/avenger-….glb (tools/titan/titan.js, other holds)
 //   node tools/asgard/export.mjs {aquila,taurus,phoenix,phoenix-emerald} → web/models/constellation-….glb (tools/andromeda/andromeda.js)
+//   node tools/asgard/export.mjs hercules-a2 → web/models/hercules-a2.glb (also hercules-c2, hercules-m2; tools/hercules/hercules.js)
 //   node tools/asgard/export.mjs mercury → web/models/mercury.glb (tools/mercury/mercury.js)
 //   node tools/asgard/export.mjs spirit-a1 | spirit-c1 → the same names in web/models (tools/spirit/spirit.js)
 //   node tools/asgard/export.mjs ares-ion | ares-inferno → the same names in web/models (tools/ares/ares.js)
@@ -82,6 +83,9 @@ const SHIPS = {
   prospector: { module: '/tools/prospector/prospector.js', build: 'buildProspector', file: 'misc-prospector.glb' },
   freelancer: { module: '/tools/freelancer/freelancer.js', build: 'buildFreelancer', file: 'misc-freelancer.glb' },
   andromeda: { module: '/tools/andromeda/andromeda.js', build: 'buildAndromeda', file: 'constellation-andromeda.glb' },
+  'hercules-a2': { module: '/tools/hercules/hercules.js', build: 'buildHerculesA2', file: 'hercules-a2.glb' },
+  'hercules-c2': { module: '/tools/hercules/hercules.js', build: 'buildHerculesC2', file: 'hercules-c2.glb' },
+  'hercules-m2': { module: '/tools/hercules/hercules.js', build: 'buildHerculesM2', file: 'hercules-m2.glb' },
   mercury: { module: '/tools/mercury/mercury.js', build: 'buildMercury', file: 'mercury.glb' },
   'spirit-a1': { module: '/tools/spirit/spirit.js', build: 'buildSpiritA1', file: 'spirit-a1.glb' },
   'spirit-c1': { module: '/tools/spirit/spirit.js', build: 'buildSpiritC1', file: 'spirit-c1.glb' },

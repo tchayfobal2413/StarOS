@@ -19,7 +19,9 @@ export const baseShip = (name) =>
  * names ("Drake Corsair", but "Corsair PYAM Exec"). */
 export function shipWords(name) {
   const all = slug(baseShip(name)).replace(/\bmk-?(ii|2)\b/, 'mk2').replace(/\bmk-?(iv|4)\b/, 'mk4').replace(/\bmk-?(i|1)\b/, 'mk1')
-    .replace(/\bf7c([rsm])\b/, 'f7c-$1').split('-').filter(Boolean);
+    .replace(/\bf7c([rsm])\b/, 'f7c-$1')
+    // Crusader's class names say the type, not the ship.
+    .replace(/\bstarlifter\b/, 'hercules').replace(/\bstarfighter\b/, 'ares').replace(/\bstar-runner\b/, 'mercury').split('-').filter(Boolean);
   const words = all.filter((w) => !MAKERS.has(w));
   return words.length ? words : all;
 }
