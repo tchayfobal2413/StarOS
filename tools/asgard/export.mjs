@@ -26,6 +26,11 @@
 //   node tools/asgard/export.mjs arrow      → web/models/arrow.glb (tools/arrow/arrow.js)
 //   node tools/asgard/export.mjs {stalker,warlock} → web/models/avenger-….glb (tools/titan/titan.js, other holds)
 //   node tools/asgard/export.mjs {aquila,taurus,phoenix,phoenix-emerald} → web/models/constellation-….glb (tools/andromeda/andromeda.js)
+//   node tools/asgard/export.mjs glaive → web/models/glaive.glb (tools/glaive/glaive.js)
+//   node tools/asgard/export.mjs prowler → web/models/prowler.glb (also prowler-utility; tools/prowler/prowler.js)
+//   node tools/asgard/export.mjs stinger → web/models/stinger.glb (tools/stinger/stinger.js)
+//   node tools/asgard/export.mjs blade → web/models/blade.glb (tools/blade/blade.js)
+//   node tools/asgard/export.mjs talon → web/models/talon.glb (also talon-shrike; tools/talon/talon.js)
 //   node tools/asgard/export.mjs marauder → web/models/marauder.glb (tools/marauder/marauder.js)
 //   node tools/asgard/export.mjs ironclad → web/models/ironclad.glb (also ironclad-assault; tools/ironclad/ironclad.js)
 //   node tools/asgard/export.mjs caterpillar → web/models/caterpillar.glb (also caterpillar-pirate, caterpillar-best-in-show; tools/caterpillar/caterpillar.js)
@@ -90,6 +95,13 @@ const SHIPS = {
   prospector: { module: '/tools/prospector/prospector.js', build: 'buildProspector', file: 'misc-prospector.glb' },
   freelancer: { module: '/tools/freelancer/freelancer.js', build: 'buildFreelancer', file: 'misc-freelancer.glb' },
   andromeda: { module: '/tools/andromeda/andromeda.js', build: 'buildAndromeda', file: 'constellation-andromeda.glb' },
+  glaive: { module: '/tools/glaive/glaive.js', build: 'buildGlaive', file: 'glaive.glb' },
+  prowler: { module: '/tools/prowler/prowler.js', build: 'buildProwler', file: 'prowler.glb' },
+  'prowler-utility': { module: '/tools/prowler/prowler.js', build: 'buildProwlerUtility', file: 'prowler-utility.glb' },
+  stinger: { module: '/tools/stinger/stinger.js', build: 'buildStinger', file: 'stinger.glb' },
+  blade: { module: '/tools/blade/blade.js', build: 'buildBlade', file: 'blade.glb' },
+  talon: { module: '/tools/talon/talon.js', build: 'buildTalon', file: 'talon.glb' },
+  'talon-shrike': { module: '/tools/talon/talon.js', build: 'buildTalonShrike', file: 'talon-shrike.glb' },
   marauder: { module: '/tools/marauder/marauder.js', build: 'buildMarauder', file: 'marauder.glb' },
   ironclad: { module: '/tools/ironclad/ironclad.js', build: 'buildIronclad', file: 'ironclad.glb' },
   'ironclad-assault': { module: '/tools/ironclad/ironclad.js', build: 'buildIroncladAssault', file: 'ironclad-assault.glb' },

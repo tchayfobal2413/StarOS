@@ -23,6 +23,7 @@ export const NEWS = [
       ['ship', 'Cutter, Vulture et Carrack en 3D', 'Le Cutter avec ses versions Scout et Rambler, le Vulture, le Carrack et le Carrack Expedition : portes, trains et moteurs bougent avec ton vaisseau.'],
       ['ship', 'Neuf vaisseaux Crusader en 3D', 'Intrepid, Ares Ion et Inferno, Spirit A1 et C1, Mercury Star Runner, Hercules A2, C2 et M2 : rampes, trains et moteurs bougent avec ton vaisseau.'],
       ['ship', 'Neuf vaisseaux Drake en 3D', 'Golem et Golem OX, Buccaneer, Herald, Pitbull, Caterpillar, Ironclad et Ironclad Assault, Marauder : portes, trains et moteurs bougent avec ton vaisseau.'],
+      ['ship', 'Sept vaisseaux Esperia en 3D', 'Talon et Talon Shrike, Blade, Glaive, Stinger, Prowler et Prowler Utility : trains, ailes du Glaive et moteurs du Prowler bougent avec ton vaisseau.'],
       ['person', 'Le personnage en mode démo', "En démo, un bouton en haut de l'écran passe du vaisseau au personnage."],
       ['view', 'Cette fenêtre', 'Elle résume ce qui change à chaque mise à jour. Retrouve-la dans Réglages, À propos.'],
     ],

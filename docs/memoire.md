@@ -61,7 +61,7 @@ Dernière mise à jour : 24/12/2026.
 - [ ] Voix améliorée (#125, #126) : essayée avec des voix de synthèse et du bruit, jamais avec un vrai micro ni sous Windows.
 
 **À faire ou à décider**
-- [ ] Modèles 3D par constructeur (choix d'Alexis, 25/12) : Crusader (#49 à #53) et Drake (#54, #55, #57 à #61) terminés sur `feature/alexis`, à publier. Reste chez Drake : Dragonfly et MULE. Constructeur suivant à choisir.
+- [ ] Modèles 3D par constructeur (choix d'Alexis, 25/12) : Crusader (#49 à #53), Drake (#54, #55, #57 à #61) et Esperia (#63 à #67) terminés sur `feature/alexis`, à publier. Reste chez Drake : Dragonfly et MULE. Constructeur suivant dans la liste des issues : Gatac (#68 à #71).
 - [ ] Structure de l'app (#132) : audit et maquettes demandés par Alexis le 25/12, rien à développer avant son accord.
 - [ ] Traduction automatique : le secret GitHub `ANTHROPIC_API_KEY` (API payante) n'est pas renseigné. Sans lui, le build liste les textes manquants sans les traduire : il faut demander à Claude de les écrire. À jour au 24/12 (0 manquant).
 - [ ] Discord : le plan (`docs/discord-guilde.md`) et le prompt de création (`docs/prompt-discord.md`) sont sur la branche `claude/funny-allen-3i4apq`, pas sur `PROD`. Il manque la date de la première sortie.
