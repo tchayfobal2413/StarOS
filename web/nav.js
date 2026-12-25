@@ -19,7 +19,6 @@ const html = htm.bind(h);
 export const SPEEDS = [[0.7, 'Rapide'], [1, 'Normale'], [1.5, 'Lente'], [2.5, 'Très lente']];
 /** The two positions the macro clicks to plot a route, taught once in the wizard; cancelling one needs its own. */
 export const POINTS = ['search', 'result'];
-const SETUP_SEEN = 'staros.navSetupSeen';
 
 const DIRECT_KEY = 'staros.favDirect';
 /** Whether a tap on a favorite plots the route at once, on this device; off, it only shows the place. */
@@ -107,18 +106,11 @@ export async function cancelRoute(connection) {
   onward.clear();
 }
 
-/** The setup wizard, opened once by itself on a device where the macro was never set up. */
+/** The setup wizard, for whoever skipped it at the first opening (start.js). */
 export function useWizard(nav) {
   const [open, setOpen] = useState(false);
   const missing = !!nav && nav.driver !== 'unavailable' && !POINTS.every((id) => nav.calibrated[id]);
-  useEffect(() => {
-    if (missing && !localStorage.getItem(SETUP_SEEN)) setOpen(true);
-  }, [!!nav]);
-  const close = () => {
-    try { localStorage.setItem(SETUP_SEEN, '1'); } catch { /* private browsing */ }
-    setOpen(false);
-  };
-  return { open, missing, show: () => setOpen(true), close };
+  return { open, missing, show: () => setOpen(true), close: () => setOpen(false) };
 }
 
 /** The favorites as the relay keeps them. */
@@ -278,7 +270,7 @@ export function Portal({ children }) {
   return null;
 }
 
-export function SetupWizard({ nav, connection, onClose }) {
+export function SetupWizard({ nav, connection, inline = false, onClose, onDone = onClose }) {
   const s = nav.settings;
   // Set up before the last step existed: straight to it.
   const [step, setStep] = useState(() => (POINTS.every((id) => nav.calibrated[id]) && !nav.calibrated.cancel ? CANCEL_STEP : 0));
@@ -294,16 +286,10 @@ export function SetupWizard({ nav, connection, onClose }) {
   };
   const test = () => {
     connection.request('navGo', { destination: first.id }, `Route vers ${first.name} envoyée`);
-    onClose();
+    onDone();
   };
 
-  return html`<${Portal}>
-    <div class="modal-backdrop" onClick=${(e) => e.target === e.currentTarget && onClose()}>
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="wizard-title">
-        <div class="modal-head">
-          <h2 id="wizard-title"><${Icon} name="nav" /> Configurer la navigation</h2>
-          <button class="close" aria-label="Fermer" onClick=${onClose}>✕</button>
-        </div>
+  const steps = html`
         <ol class="stepper">
           ${[...STEPS.map((x) => x.title), 'Prêt'].map((label, i) => html`
             <li class="${i < step ? 'done' : ''} ${i === step ? 'current' : ''}">
@@ -321,7 +307,7 @@ export function SetupWizard({ nav, connection, onClose }) {
           </div>
           <div class="modal-foot">
             <button class="mode" onClick=${() => (step === 0 ? onClose() : setStep(step - 1))}>${step === 0 ? 'Plus tard' : 'Précédent'}</button>
-            ${STEPS[step].optional && html`<button class="mode" onClick=${() => setStep(step + 1)}>Passer</button>`}
+            ${(STEPS[step].optional || inline) && html`<button class="mode" onClick=${() => (STEPS[step].optional ? setStep(step + 1) : onDone())}>Passer</button>`}
             <button class="mode on primary" disabled=${busy || nav.running} onClick=${capture}>
               ${busy ? 'Capture…' : 'Capturer la position'}
             </button>
@@ -338,8 +324,17 @@ export function SetupWizard({ nav, connection, onClose }) {
           <div class="modal-foot compact">
             <button class="mode" onClick=${() => setStep(0)}>Recommencer</button>
             ${first && html`<button class="mode" disabled=${nav.running} onClick=${test}>Tester : ${first.name}</button>`}
-            <button class="mode on primary" onClick=${onClose}>Terminer</button>
-          </div>`}
+            <button class="mode on primary" onClick=${onDone}>${inline ? 'Continuer' : 'Terminer'}</button>
+          </div>`}`;
+  if (inline) return html`<div class="ob-wizard">${steps}</div>`;
+  return html`<${Portal}>
+    <div class="modal-backdrop" onClick=${(e) => e.target === e.currentTarget && onClose()}>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="wizard-title">
+        <div class="modal-head">
+          <h2 id="wizard-title"><${Icon} name="nav" /> Configurer la navigation</h2>
+          <button class="close" aria-label="Fermer" onClick=${onClose}>✕</button>
+        </div>
+        ${steps}
       </div>
     </div>
   <//>`;

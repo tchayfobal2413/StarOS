@@ -35,13 +35,14 @@ const KEY = 'staros.news';
 const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 const write = () => { try { localStorage.setItem(KEY, String(NEWS[0].id)); } catch { /* private mode: shown again next time */ } };
 
+/** Nothing was ever kept on this device: StarOS opens there for the first time (start.js). */
+export const firstLaunch = (() => { try { return !Object.keys(localStorage).some((k) => k.startsWith('staros.')); } catch { return false; } })();
+
 /** What this device has not seen: nothing on its very first launch, the last update when it never kept count. */
 function unseen() {
   const seen = read();
   if (seen != null) return NEWS.filter((n) => n.id > Number(seen));
-  try {
-    if (Object.keys(localStorage).some((k) => k.startsWith('staros.'))) return NEWS.slice(0, 1);
-  } catch { /* private mode */ }
+  if (!firstLaunch) return NEWS.slice(0, 1);
   write();
   return [];
 }

@@ -20,6 +20,7 @@ import { BetterVoice, VoiceHome, VoiceMore, VoiceSay, VoiceTrigger } from './voi
 import { GameKeys, KeyOffers, useGameKeys } from './game-keys.js';
 import { AfkButtons, afkLeft } from './afk.js';
 import { ConnectSteps, stepOf } from './connect.js';
+import { startDone } from './start.js';
 import { showGear, useGear } from './character-gear.js';
 import { LANGS, LOCALE, lang, setLang, tr } from './i18n.js';
 import { NEWS, NewsList } from './news.js';
@@ -54,7 +55,7 @@ let last = { section: 'screen', page: null }; // reopened where it was left
 export const openSection = (section, page = null) => { last = { section, page }; };
 
 /** The whole screen: the search and the sections on the left, the one chosen on the right. */
-export function SettingsPage({ connection, state, onClose }) {
+export function SettingsPage({ connection, state, onStart, onClose }) {
   const [at, setAt] = useState(last);
   const [query, setQuery] = useState('');
   const [wizard, setWizard] = useState(false);
@@ -97,7 +98,7 @@ export function SettingsPage({ connection, state, onClose }) {
                 <span>Il te reste une étape : tracer une route d'un appui<small>Deux positions à montrer à StarOS, environ une minute</small></span>
                 <button class="mode on" disabled=${nav.running} onClick=${() => setWizard(true)}>Configurer</button>
               </div>`}
-            <${Body} connection=${connection} state=${state} onOpen=${openPage} onWizard=${() => setWizard(true)} />`}
+            <${Body} connection=${connection} state=${state} onOpen=${openPage} onWizard=${() => setWizard(true)} onStart=${onStart} />`}
       </div>
       ${wizard && nav && html`<${SetupWizard} nav=${nav} connection=${connection} onClose=${() => setWizard(false)} />`}
     </section>`;
@@ -218,7 +219,8 @@ function KeysHome({ connection, state, onOpen }) {
 
 const LINKED = { 1: ['PC injoignable', 'orange'], 2: ['En attente du jeu', 'orange'], 3: ['En attente du vaisseau', 'orange'], 4: ['✓ Tout est relié', 'green'] };
 
-function HelpHome({ state, onOpen }) {
+function HelpHome({ state, onOpen, onStart }) {
+  const made = startDone(state).slice(1).filter(Boolean).length;
   const { app, status } = state;
   const [link, tone] = status?.state === 'demo' ? ['Démo', ''] : LINKED[stepOf(state)];
   return html`
@@ -226,6 +228,7 @@ function HelpHome({ state, onOpen }) {
       <${Card} title="Aide">
         <div class="rows">
           <${Row} label="Connexion" hint="iPad, PC et jeu : où ça bloque" value=${link} tone=${tone} onPress=${() => onOpen('link')} />
+          <${Row} label="Première ouverture" hint="Ton vaisseau, ta carte, tes amis" value=${made === 3 ? '✓ Terminée' : `${made} sur 3`} tone=${made === 3 ? 'green' : ''} onPress=${onStart} />
           <${Row} label="Nouveautés" hint="Ce que les mises à jour apportent" onPress=${() => onOpen('news')} />
           <${Row} label="Signaler un bug" hint="Prépare un rapport que tu relis avant de l'envoyer" onPress=${() => onOpen('bug')} />
         </div>

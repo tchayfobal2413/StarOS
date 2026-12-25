@@ -192,6 +192,9 @@ export function ShipLayout({ max, model, onChange }) {
 
 const DISMISSED = 'staros.powerSetupLater';
 
+/** The ship's steps are asked again at the next opening, not before. */
+export const skipShipSetup = (id) => { try { if (id) sessionStorage.setItem(DISMISSED, id); } catch { /* private browsing */ } };
+
 /**
  * Opens by itself the first time the player flies a ship whose power isn't configured, to set its
  * steps per system. "Plus tard" closes it for this ship until the app is reopened.
@@ -201,7 +204,7 @@ export function PowerShipSetup({ power, connection, wait }) {
   const [later, setLater] = useState(() => sessionStorage.getItem(DISMISSED) ?? '');
   if (wait || !ship || ship.configured || later === ship.id) return null;
   const close = () => {
-    try { sessionStorage.setItem(DISMISSED, ship.id); } catch { /* private browsing */ }
+    skipShipSetup(ship.id);
     setLater(ship.id);
   };
   return html`<${ShipDialog} key=${ship.id} ship=${ship} power=${power} connection=${connection} onClose=${close} first />`;

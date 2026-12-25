@@ -25,6 +25,7 @@ export function useNewShip(fleet) {
   const [later, setLater] = useState(() => sessionStorage.getItem(LATER) ?? '');
   const ship = fleet?.known === 'new' && fleet.flown.id !== later ? fleet.flown : null;
   return [ship, () => {
+    if (!ship) return;
     try { sessionStorage.setItem(LATER, ship.id); } catch { /* private browsing */ }
     setLater(ship.id);
   }];

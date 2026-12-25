@@ -121,10 +121,11 @@ function track() {
     // Leave the progress bar a moment on screen, even for an instant reply.
     const wait = Math.max(0, 350 - (performance.now() - started));
     setTimeout(() => {
-      if (tap.button.isConnected) place();
+      if (!tap.button.isConnected) { frame.remove(); return; } // the tap led to another screen
+      place();
       frame.className = `fx-frame ${ok ? 'ok' : 'fail'}`;
       frame.querySelector('em').textContent = ok ? '✓ OK' : '✕ Refusé';
-      if (!ok && tap.button.isConnected && !reduced()) replay(tap.button, 'fx-shake');
+      if (!ok && !reduced()) replay(tap.button, 'fx-shake');
       setTimeout(() => {
         frame.remove();
         tap.button.classList.remove('fx-shake');

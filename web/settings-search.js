@@ -46,7 +46,7 @@ const INDEX = [
     ['Groupe', 'créer, rejoindre, inviter, quitter'], ['Amis', 'ajouter, code, demandes'], ['Mon profil', 'pseudo, code de secours, supprimer'],
     ['Serveur StarOS', 'adresse, en ligne, confidentialité, carte partagée'],
   ]],
-  ['help', null, [['Connexion', 'bloqué, télémétrie, jeu, relier'], ['Nouveautés', 'mise à jour'], ['Signaler un bug', 'problème, rapport'], ['Version de StarOS', 'mise à jour'], ['Projet non officiel', 'à propos, CIG']]],
+  ['help', null, [['Connexion', 'bloqué, télémétrie, jeu, relier'], ['Première ouverture', 'reprendre, étapes, bienvenue'], ['Nouveautés', 'mise à jour'], ['Signaler un bug', 'problème, rapport'], ['Version de StarOS', 'mise à jour'], ['Projet non officiel', 'à propos, CIG']]],
 ];
 
 const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').toLowerCase();

@@ -10,8 +10,8 @@ import htm from 'htm';
 import * as F from './format.js';
 import * as A from './actions.js';
 import { Connection, saveAccessCode } from './connection.js';
-import { ShipScene } from './scene.js';
-import { modelFor } from './models.js';
+import { leaveShip, useShipModel } from './ship-model.js';
+import { StartScreen, startDone, useStart } from './start.js';
 import { Icon } from './icons.js';
 import { CharacterViewport, CharacterContext, CharacterDeck } from './character.js';
 import { viewReset } from './nav.js';
@@ -25,7 +25,7 @@ import { HathorView, HathorPanel, HathorAlert, useHathorAlert, useHathorPreload 
 import { ActivityList, ActivityPage, ActivityTimer } from './activities.js';
 import { POWER_SYSTEMS, PowerView, PowerContext, PowerDeck, PowerShipSetup, PresetButtons } from './power.js';
 import { News, useNews } from './news.js';
-import { GroupNews, Welcome, pending, useWelcome } from './online.js';
+import { GroupNews, pending } from './online.js';
 import { SettingsPage, openSection } from './settings.js';
 import { SquadPage, SquadReminder } from './squad.js';
 import { HangarPage, ShipQuestion, openHangar, useNewShip } from './hangar.js';
@@ -56,7 +56,7 @@ function App() {
   const [opened, setOpened] = useState(savedActivity);
   const [part, setPart] = useState(null);
   const [picking, setPicking] = useState(false); // the ship to show the group
-  const [welcome, endWelcome] = useWelcome(state.online);
+  const [start, setStart] = useStart(state); // the first opening
   const [news, endNews] = useNews();
   const [newShip, askLater] = useNewShip(state.fleet);
   const [guideOpen, setGuideOpen] = useState(false); // Hathor's
@@ -87,7 +87,7 @@ function App() {
   const vehicle = state.snapshot?.vehicle ?? null;
   // The game sends the vehicle only while the player sits at its controls: out of it, show the character.
   const onFoot = !vehicle && !!state.snapshot?.pilot;
-  if (onFoot) boarded = null;
+  if (onFoot) leaveShip();
   // A jump starts: the map follows it (trip.js); this device may also open the map by itself.
   useTripTracking(state, useCatalog(state.catalog), () => { if (autoNav.get() && !wide) openPage('nav'); });
   // On foot the character takes the place of the ship, which has no energy to share either.
@@ -98,11 +98,19 @@ function App() {
   const screen = person ? 'foot' : linking ? 'linking' : activity ?? page;
   useSweep(screen);
   if (state.link === 'needCode') return html`<${CodeScreen} />`;
+  if (start != null) {
+    return html`
+      <div class="app">
+        <${TopBar} state=${state} connection=${connection} first onLink=${() => setStart(0)} />
+        <main><${StartScreen} state=${state} connection=${connection} step=${start} onStep=${setStart} onShipLater=${askLater} onGroup=${groupSettings} /></main>
+        <${Toast} feedback=${state.feedback} />
+      </div>`;
+  }
   const actions = state.actions;
   const reset = viewReset(connection, state.nav, actions);
   const trigger = (action) => connection.trigger(action);
   // Left: the big view of the screen. Below it, the screen's action tiles.
-  const left = page === 'settings' ? html`<${SettingsPage} key="settings" connection=${connection} state=${state} onClose=${back} />`
+  const left = page === 'settings' ? html`<${SettingsPage} key="settings" connection=${connection} state=${state} onStart=${() => setStart(Math.max(1, startDone(state).indexOf(false)))} onClose=${back} />`
     : page === 'hangar' ? html`<${HangarPage} key="hangar" connection=${connection} state=${state} onClose=${back} onMap=${() => openPage('nav')} />`
     : page === 'group' ? html`<${SquadPage} key="group" connection=${connection} state=${state} picking=${picking} onPick=${setPicking} onSettings=${groupSettings} />`
     : activity === 'exec' ? html`<${ActivityPage} key="exec" part=${part} connection=${connection} state=${state} onMenu=${() => openActivity(null)} onGroup=${openGroup} onClose=${back} />`
@@ -141,16 +149,15 @@ function App() {
       ${deck}
       <${TabBar} state=${state} page=${person ? 'ship' : page} onPage=${openPage} vehicle=${vehicle} actions=${actions} onFoot=${onFoot} />
       <${HathorAlert} alert=${alert} onClose=${closeAlert} />
-      ${!welcome && !news.length && !linking && html`<div class="asks">
+      ${!news.length && !linking && html`<div class="asks">
         ${newShip && page === 'ship' && html`<${ShipQuestion} key=${newShip.id} ship=${newShip} connection=${connection} onLater=${askLater} />`}
         <${GroupNews} state=${state} connection=${connection} />
         <${SquadReminder} state=${state} wait=${!!newShip || picking || !!activity || page === 'settings'} open=${page === 'group'} onPick=${pickShip} />
         <${Onward} state=${state} connection=${connection} />
         <${Discovery} state=${state} connection=${connection} />
       </div>`}
-      <${PowerShipSetup} power=${state.power} connection=${connection} wait=${!!newShip || welcome || !!news.length || linking} />
-      ${!welcome && news.length > 0 && html`<${News} entries=${news} version=${state.app?.version} onClose=${endNews} />`}
-      ${welcome && html`<${Welcome} online=${state.online} connection=${connection} onClose=${endWelcome} onGroup=${groupSettings} />`}
+      <${PowerShipSetup} power=${state.power} connection=${connection} wait=${!!newShip || !!news.length || linking} />
+      ${news.length > 0 && html`<${News} entries=${news} version=${state.app?.version} onClose=${endNews} />`}
       <${Toast} feedback=${state.feedback} />
     </div>`;
 }
@@ -356,7 +363,8 @@ function linkLabel(state) {
   }
 }
 
-function TopBar({ state, connection, onActivity, onLink }) {
+/** `first`: at the first opening, nothing but the connection. */
+function TopBar({ state, connection, first = false, onActivity, onLink }) {
   const vehicle = state.snapshot?.vehicle;
   const location = state.snapshot?.pilot?.location ?? [];
   const subtitle = location.length ? location.join(' › ') : vehicle?.manufacturer ?? state.snapshot?.seatName ?? '';
@@ -364,12 +372,12 @@ function TopBar({ state, connection, onActivity, onLink }) {
   return html`
     <header>
       <div class="title">
-        <h1>${vehicle?.name ?? (state.snapshot?.pilot ? state.snapshot.pilot.playerName || 'Personnage' : 'StarOS')}</h1>
-        <p>${subtitle}</p>
+        <h1>${first ? 'StarOS' : vehicle?.name ?? (state.snapshot?.pilot ? state.snapshot.pilot.playerName || 'Personnage' : 'StarOS')}</h1>
+        <p>${first ? 'Première ouverture' : subtitle}</p>
       </div>
       <div class="header-right">
         <${UpdateButton} app=${state.app} />
-        <${ActivityTimer} state=${state} onOpen=${onActivity} />
+        ${!first && html`<${ActivityTimer} state=${state} onOpen=${onActivity} />`}
         ${state.status?.state === 'demo' && html`<${DemoSwitch} state=${state} connection=${connection} />`}
         <${MicButton} connection=${connection} voice=${state.voice} />
         ${color === 'green' || color === 'purple' ? html`<span class="status ${color}"><i></i>${label}</span>`
@@ -414,50 +422,9 @@ function Toast({ feedback }) {
 
 // MARK: - 3D viewport and overlays
 
-/** The ship the camera already flew to: it does again after a walk, or in another ship. */
-let boarded = null;
-
 function Viewport({ state, vehicle }) {
   const container = useRef(null);
-  const scene = useRef(null);
-  useEffect(() => {
-    scene.current = new ShipScene(container.current);
-    return () => scene.current.dispose();
-  }, []);
-  useEffect(() => scene.current?.update(vehicle), [vehicle]);
-
-  // A model from the bridge's models/ folder, when one matches the ship.
-  const [model, setModel] = useState({ state: 'none' });
-  const shipKey = vehicle ? `${vehicle.name}|${vehicle.className}` : '';
-  const arrive = () => {
-    if (!shipKey || boarded === shipKey) return;
-    boarded = shipKey;
-    scene.current.board();
-  };
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const found = await modelFor(vehicle);
-      if (cancelled) return;
-      if (!found) {
-        setModel({ state: 'none' });
-        await scene.current.useModel(null);
-        arrive();
-        return;
-      }
-      setModel({ state: 'loading', file: found.file });
-      try {
-        await scene.current.useModel(found.url, found.options);
-        if (!cancelled) { setModel({ state: 'ready', file: found.file }); arrive(); }
-      } catch (error) {
-        console.error(error);
-        if (!cancelled) setModel({ state: 'error', file: found.file });
-        await scene.current.useModel(null);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [shipKey]);
-
+  const model = useShipModel(container, vehicle);
   const generic = vehicle && model.state !== 'ready' && !/asgard/i.test(`${vehicle.name} ${vehicle.className}`);
   return html`
     <section class="viewport ship-view">

@@ -102,51 +102,23 @@ export function GroupRow({ online, onOpen }) {
 
 // MARK: - The first time
 
-const WELCOMED = 'staros.welcomed';
-
-/** Whether to welcome the player: the first time StarOS is opened without a profile, once the server answers. */
-export function useWelcome(online) {
-  const [open, setOpen] = useState(false);
-  const fresh = !!online?.usable && !online.profile && online.map.ready && !online.map.error;
-  useEffect(() => { if (fresh && !localStorage.getItem(WELCOMED)) setOpen(true); }, [fresh]);
-  return [open, () => {
-    try { localStorage.setItem(WELCOMED, '1'); } catch { /* private browsing */ }
-    setOpen(false);
-  }];
-}
-
-/** A name, then friends. Both can wait: the settings have the same. */
-export function Welcome({ online, connection, onClose, onGroup }) {
+/** At the first opening (start.js): a name, then friends. Both can wait: the settings have the same. */
+export function FriendsStart({ online, connection, onGroup }) {
   const [back, setBack] = useState(false);
   const send = (type, payload, done) => connection.request(type, payload, done);
-  const named = online.profile;
+  if (!online?.usable) return html`<p class="ob-sub">Il faut le serveur StarOS. Tu pourras le faire plus tard dans Réglages, Groupe et amis.</p>`;
+  if (!online.profile) {
+    return html`
+      <p class="ob-sub">Choisis un pseudo pour jouer avec tes amis : vous cocherez les étapes de Hathor et du hangar exécutif ensemble. Ni mot de passe, ni compte RSI.</p>
+      <div class="set-card">
+        ${back ? html`<${RestoreField} send=${send} />` : html`<${NameField} send=${send} />`}
+        <button class="mode" onClick=${() => setBack(!back)}>${back ? 'Choisir un pseudo' : "J'ai déjà un profil"}</button>
+      </div>`;
+  }
+  if (!online.me) return html`<p class="ob-sub">${online.error ?? 'Connexion au serveur StarOS…'}</p>`;
   return html`
-    <${Portal}>
-      <div class="modal-backdrop">
-        <div class="modal grp-welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
-          <div class="modal-head">
-            <h2 id="welcome-title"><${Icon} name="group" /> Bienvenue dans StarOS</h2>
-            <button class="close" aria-label="Plus tard" onClick=${onClose}>✕</button>
-          </div>
-          <ol class="stepper">
-            ${['Ton pseudo', 'Tes amis'].map((label, i) => html`
-              <li class=${i === +named ? 'current' : i < +named ? 'done' : ''}><span>${i < +named ? '✓' : i + 1}</span><small>${label}</small></li>`)}
-          </ol>
-          ${!named ? html`
-            <p>Choisis un pseudo pour jouer avec tes amis : vous cocherez les étapes de Hathor et du hangar exécutif ensemble. Ni mot de passe, ni compte RSI.</p>
-            ${back ? html`<${RestoreField} send=${send} />` : html`<${NameField} send=${send} />`}`
-          : online.me ? html`<p>Donne ton code à tes amis, ou entre le leur. Ils reçoivent ta demande dans StarOS.</p><${Friends} online=${online} send=${send} />`
-          : html`<p class="muted">${online.error ?? 'Connexion au serveur StarOS…'}</p>`}
-          <div class="modal-foot compact">
-            ${named ? html`
-              <button class="mode" onClick=${() => { onClose(); onGroup(); }}>Créer un groupe</button>
-              <button class="mode on" onClick=${onClose}>Terminer</button>` : html`
-              <button class="mode" onClick=${() => setBack(!back)}>${back ? 'Choisir un pseudo' : "J'ai déjà un profil"}</button>
-              <button class="mode" onClick=${onClose}>Plus tard</button>`}
-          </div>
-        </div>
-      </div>
-    <//>`;
+    <p class="ob-sub">Donne ton code à tes amis, ou entre le leur. Ils reçoivent ta demande dans StarOS.</p>
+    <div class="set-card"><${Friends} online=${online} send=${send} /><button class="mode" onClick=${onGroup}>Créer un groupe</button></div>`;
 }
 
 const NameField = ({ send }) => html`<${Field} label="Pseudo" button="Créer" placeholder="Ton pseudo" onSend=${(name) => send('profileCreate', { name }, 'Profil créé')} />`;
