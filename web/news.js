@@ -17,6 +17,7 @@ export const NEWS = [
     date: '2026-12-25',
     items: [
       ['ship', 'Cinq blindés Anvil en 3D', "Les Ballista (standard, Dunestalker et Snowblind), le Centurion et le Spartan : les huit roues tournent quand tu roules, la porte arrière du Spartan s'abaisse en rampe."],
+      ['mining', "Le Minage s'ouvre au bon moment", "La page ne s'affiche plus toute seule quand tu quittes ton siège, en tourelle ou en copilote : seulement au poste d'un vaisseau ou véhicule de minage."],
     ],
   },
   {

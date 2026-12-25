@@ -1122,6 +1122,10 @@
  "Ferme la Star Map dans le jeu avant de tester : la macro l'ouvre elle-même.": "Schließe die Star Map im Spiel vor dem Test: Das Makro öffnet sie selbst.",
  "Recommencer": "Neu beginnen",
  "Configurer la navigation": "Navigation einrichten",
+ "Cinq blindés Anvil en 3D": "Fünf Anvil-Panzerfahrzeuge in 3D",
+ "Les Ballista (standard, Dunestalker et Snowblind), le Centurion et le Spartan : les huit roues tournent quand tu roules, la porte arrière du Spartan s'abaisse en rampe.": "Die Ballista (Standard, Dunestalker und Snowblind), der Centurion und der Spartan: Alle acht Räder drehen sich beim Fahren, die Hecktür des Spartan senkt sich als Rampe.",
+ "Le Minage s'ouvre au bon moment": "Bergbau öffnet sich zur richtigen Zeit",
+ "La page ne s'affiche plus toute seule quand tu quittes ton siège, en tourelle ou en copilote : seulement au poste d'un vaisseau ou véhicule de minage.": "Die Seite erscheint nicht mehr von selbst, wenn du deinen Sitz verlässt, im Geschützturm oder als Copilot sitzt: nur noch am Platz eines Bergbauschiffs oder -fahrzeugs.",
  "Ton personnage réagit au danger": "Dein Charakter reagiert auf Gefahr",
  "Fini les encarts d'alerte : froid, chaleur, radiations, air irrespirable, manque d'oxygène ou crimestat, c'est le personnage qui te le montre.": "Keine Warnbanner mehr: Kälte, Hitze, Strahlung, nicht atembare Luft, Sauerstoffmangel oder Crimestat – dein Charakter zeigt es dir.",
  "Premiers véhicules terrestres en 3D": "Erste Bodenfahrzeuge in 3D",
@@ -2046,7 +2050,5 @@
  "Crans Armes": "Waffenstufen",
  "Crans Moteurs": "Triebwerksstufen",
  "Crans Boucliers": "Schildstufen",
- "Appeler": "Rufen",
- "Cinq blindés Anvil en 3D": "Fünf Anvil-Panzerfahrzeuge in 3D",
- "Les Ballista (standard, Dunestalker et Snowblind), le Centurion et le Spartan : les huit roues tournent quand tu roules, la porte arrière du Spartan s'abaisse en rampe.": "Die Ballista (Standard, Dunestalker und Snowblind), der Centurion und der Spartan: Alle acht Räder drehen sich beim Fahren, die Hecktür des Spartan senkt sich als Rampe."
+ "Appeler": "Rufen"
 }

@@ -1122,6 +1122,10 @@
  "Ferme la Star Map dans le jeu avant de tester : la macro l'ouvre elle-même.": "Close the Star Map in the game before testing: the macro opens it itself.",
  "Recommencer": "Start over",
  "Configurer la navigation": "Set up navigation",
+ "Cinq blindés Anvil en 3D": "Five Anvil armoured vehicles in 3D",
+ "Les Ballista (standard, Dunestalker et Snowblind), le Centurion et le Spartan : les huit roues tournent quand tu roules, la porte arrière du Spartan s'abaisse en rampe.": "The Ballista (standard, Dunestalker and Snowblind), the Centurion and the Spartan: all eight wheels turn as you drive, and the Spartan's rear door lowers into a ramp.",
+ "Le Minage s'ouvre au bon moment": "Mining opens at the right time",
+ "La page ne s'affiche plus toute seule quand tu quittes ton siège, en tourelle ou en copilote : seulement au poste d'un vaisseau ou véhicule de minage.": "The page no longer pops up when you leave your seat, or in a turret or co-pilot seat: only at the controls of a mining ship or vehicle.",
  "Ton personnage réagit au danger": "Your character reacts to danger",
  "Fini les encarts d'alerte : froid, chaleur, radiations, air irrespirable, manque d'oxygène ou crimestat, c'est le personnage qui te le montre.": "No more alert banners: cold, heat, radiation, unbreathable air, low oxygen or a crimestat, your character shows it to you.",
  "Premiers véhicules terrestres en 3D": "First ground vehicles in 3D",
@@ -2046,7 +2050,5 @@
  "Crans Armes": "Weapon steps",
  "Crans Moteurs": "Engine steps",
  "Crans Boucliers": "Shield steps",
- "Appeler": "Call",
- "Cinq blindés Anvil en 3D": "Five Anvil armoured vehicles in 3D",
- "Les Ballista (standard, Dunestalker et Snowblind), le Centurion et le Spartan : les huit roues tournent quand tu roules, la porte arrière du Spartan s'abaisse en rampe.": "The Ballista (standard, Dunestalker and Snowblind), the Centurion and the Spartan: all eight wheels turn as you drive, and the Spartan's rear door lowers into a ramp."
+ "Appeler": "Call"
 }
