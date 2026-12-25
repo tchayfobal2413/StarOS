@@ -9,8 +9,8 @@ import htm from 'htm';
 
 import * as F from './format.js';
 import * as A from './actions.js';
-import { Icon } from './icons.js';
 import { CharacterScene } from './character3d.js';
+import { LOW_OXYGEN, TOO_COLD, TOO_HOT, TOO_MANY_RAYS, dangers } from './character-alerts.js';
 import { useTween } from './fx.js';
 import { gearUsed } from './character-gear.js';
 import { shortcutTiles } from './shortcuts.js';
@@ -22,19 +22,19 @@ const LOCOMOTION = { onFoot: 'À pied', eva: 'En EVA', seated: 'Assis', unknown:
 
 const ratio = (level) => (level && level.max > 0 ? level.current / level.max : null);
 
-/** Warnings worth a glance, most urgent first: [level, text]. */
+/** Warnings, most urgent first. The 3D soldier plays them (character-alerts.js); these words are for screen readers. */
 export function characterAlerts(snapshot) {
   const p = snapshot?.pilot;
   if (!p) return [];
   const alerts = [];
   const health = ratio(p.health);
   const oxygen = ratio(p.oxygen);
-  if (health != null && health < 0.3) alerts.push(['red', `Santé basse : ${F.percent(health)}`]);
-  if (oxygen != null && oxygen < 0.25) alerts.push(['red', `Oxygène bas : ${F.percent(oxygen)}`]);
-  if (!p.breathableAtmosphere && snapshot.locomotion !== 'seated') alerts.push(['orange', 'Air non respirable : garde ton casque']);
-  if (p.radiationRate > 1) alerts.push(['orange', `Radiations : ${F.decimal(p.radiationRate, 2)} REM/s`]);
-  if (p.externalTemperature > 60 || p.externalTemperature < -30) alerts.push(['orange', `Température extérieure : ${F.temperature(p.externalTemperature)}`]);
-  if (p.crimeStat > 0) alerts.push(['yellow', `Crimestat ${p.crimeStat}`]);
+  if (health != null && health < 0.3) alerts.push(`Santé basse : ${F.percent(health)}`);
+  if (oxygen != null && oxygen < LOW_OXYGEN) alerts.push(`Oxygène bas : ${F.percent(oxygen)}`);
+  if (!p.breathableAtmosphere && snapshot.locomotion !== 'seated') alerts.push('Air non respirable : garde ton casque');
+  if (p.radiationRate > TOO_MANY_RAYS) alerts.push(`Radiations : ${F.decimal(p.radiationRate, 2)} REM/s`);
+  if (p.externalTemperature > TOO_HOT || p.externalTemperature < TOO_COLD) alerts.push(`Température extérieure : ${F.temperature(p.externalTemperature)}`);
+  if (p.crimeStat > 0) alerts.push(`Crimestat ${p.crimeStat}`);
   return alerts;
 }
 
@@ -56,14 +56,15 @@ export function CharacterViewport({ state }) {
     scene.current = new CharacterScene(container.current);
     return () => scene.current.dispose();
   }, []);
-  useEffect(() => scene.current?.update(p), [p]);
-  const alerts = characterAlerts(s);
+  const seated = s?.locomotion === 'seated';
+  useEffect(() => scene.current?.update(p, seated), [p, seated]);
+  const alerts = characterAlerts(s), danger = dangers(p, seated);
   const health = ratio(p?.health);
   const shown = useTween(health == null ? null : Math.round(health * 100));
   const where = [LOCOMOTION[s?.locomotion] ?? LOCOMOTION.unknown, s?.seatName, p?.armisticeZone ? "Zone d'armistice" : null].filter(Boolean);
   return html`
     <section class="viewport ship-view">
-      <div class="canvas" ref=${container}></div>
+      <div class="canvas" ref=${container} role="img" aria-label=${['Personnage', ...alerts].join('. ')}></div>
       ${p && html`
         <div class="hero-hud">
           <div class="tone-tag rv"><i></i>${where.join(' · ')}</div>
@@ -76,11 +77,12 @@ export function CharacterViewport({ state }) {
           <div class="hero-sub rv">
             <div><span>Temp.</span><b>${p.bodyTemperature == null ? '—' : F.temperature(p.bodyTemperature)}</b></div>
             <div><span>Pouls</span><b>${p.heartRate ? Math.round(p.heartRate) : '—'}</b></div>
+            ${danger.air > 0 && html`<div class="warn"><span>Air</span><b>Irrespirable</b></div>`}
+            ${danger.frost + danger.heat > 0 && html`<div class="warn"><span>Extérieur</span><b>${F.temperature(p.externalTemperature)}</b></div>`}
+            ${danger.rays > 0 && html`<div class="warn"><span>Radiations</span><b>${F.decimal(p.radiationRate, 1)} REM/s</b></div>`}
             ${p.intoxication > 0 && html`<div class="warn"><span>Intoxication</span><b>${p.intoxication}</b></div>`}
           </div>
         </div>`}
-      ${alerts.length > 0 && html`
-        <ul class="overlay alerts">${alerts.map(([level, text]) => html`<li class=${level}><${Icon} name="warning" />${text}</li>`)}</ul>`}
     </section>`;
 }
 

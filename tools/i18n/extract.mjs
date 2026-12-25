@@ -7,7 +7,7 @@ import * as acorn from 'acorn';
 import * as walk from 'acorn-walk';
 
 // 3D models, shaders, icons and data that hold no text shown to the player.
-const SKIP_FILES = new Set(['icons.js', 'ships-data.js', 'character-pose.js', 'hathor-models.js', 'models.js', 'scene.js',
+const SKIP_FILES = new Set(['icons.js', 'ships-data.js', 'character-pose.js', 'character-alerts.js', 'tracks.js', 'hathor-models.js', 'models.js', 'scene.js',
   'shield.js', 'exhaust.js', 'fx.js', 'bleed.js', 'character3d.js', 'i18n.js', 'ship-camera.js', 'navfocus.js', 'stations.js',
   'zones3d.js', 'squad3d.js', 'hathor3d.js']);
 const FR = /[àâäéèêëîïôöùûüçœÀÂÉÈÊÎÔÙÛÇ’]|\b(le|la|les|des|du|de|un|une|et|ou|ton|ta|tes|ici|pas|est|sur|dans|avec|pour|sans|en|au|aux|à|vers|par|plus|tout|aucun|aucune|déjà)\b/i;

@@ -385,13 +385,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 .chips .mode { font-size: 12px; padding: 10px 12px; }
 
 /* Character view (out of the ship) */
-.overlay.alerts { bottom: 12px; left: 12px; right: 12px; list-style: none; margin: 0; display: flex; flex-wrap: wrap; gap: 8px;
-  background: none; border: 0; clip-path: none; backdrop-filter: none; padding: 0; }
-.alerts li { display: flex; align-items: center; gap: 8px; padding: 10px 14px; font-weight: 600; font-size: 14px; border-left: 3px solid;
-  backdrop-filter: blur(8px); }
-.alerts li.red { color: #ffb3b3; border-color: var(--red); background: rgba(60, 14, 14, 0.85); }
-.alerts li.orange { color: #ffd1a6; border-color: var(--orange); background: rgba(60, 34, 10, 0.85); }
-.alerts li.yellow { color: #ffe6a6; border-color: var(--yellow); background: rgba(55, 45, 10, 0.85); }
+/* The figures stay beside the soldier, not over it. */
+.vitals + .hero-sub { max-width: 340px; }
 .gauge .row { font-size: 15px; }
 .gauge .track { height: 8px; border-radius: 0; }
 .gauge .track div { border-radius: 0; }

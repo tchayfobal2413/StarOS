@@ -26,6 +26,10 @@
 //   node tools/asgard/export.mjs arrow      → web/models/arrow.glb (tools/arrow/arrow.js)
 //   node tools/asgard/export.mjs {stalker,warlock} → web/models/avenger-….glb (tools/titan/titan.js, other holds)
 //   node tools/asgard/export.mjs {aquila,taurus,phoenix,phoenix-emerald} → web/models/constellation-….glb (tools/andromeda/andromeda.js)
+//   node tools/asgard/export.mjs cyclone → web/models/cyclone.glb (also cyclone-{tr,rn,rc,aa,mt}; tools/cyclone/cyclone.js)
+//   node tools/asgard/export.mjs ursa → web/models/ursa.glb (also ursa-fortuna, ursa-medivac; tools/ursa/ursa.js)
+//   node tools/asgard/export.mjs storm → web/models/storm.glb (also storm-aa; tools/storm/storm.js)
+//   node tools/asgard/export.mjs nova → web/models/nova.glb (tools/nova/nova.js)
 //   node tools/asgard/export.mjs glaive → web/models/glaive.glb (tools/glaive/glaive.js)
 //   node tools/asgard/export.mjs prowler → web/models/prowler.glb (also prowler-utility; tools/prowler/prowler.js)
 //   node tools/asgard/export.mjs stinger → web/models/stinger.glb (tools/stinger/stinger.js)
@@ -95,6 +99,18 @@ const SHIPS = {
   prospector: { module: '/tools/prospector/prospector.js', build: 'buildProspector', file: 'misc-prospector.glb' },
   freelancer: { module: '/tools/freelancer/freelancer.js', build: 'buildFreelancer', file: 'misc-freelancer.glb' },
   andromeda: { module: '/tools/andromeda/andromeda.js', build: 'buildAndromeda', file: 'constellation-andromeda.glb' },
+  cyclone: { module: '/tools/cyclone/cyclone.js', build: 'buildCyclone', file: 'cyclone.glb' },
+  'cyclone-tr': { module: '/tools/cyclone/cyclone.js', build: 'buildCycloneTR', file: 'cyclone-tr.glb' },
+  'cyclone-rn': { module: '/tools/cyclone/cyclone.js', build: 'buildCycloneRN', file: 'cyclone-rn.glb' },
+  'cyclone-rc': { module: '/tools/cyclone/cyclone.js', build: 'buildCycloneRC', file: 'cyclone-rc.glb' },
+  'cyclone-aa': { module: '/tools/cyclone/cyclone.js', build: 'buildCycloneAA', file: 'cyclone-aa.glb' },
+  'cyclone-mt': { module: '/tools/cyclone/cyclone.js', build: 'buildCycloneMT', file: 'cyclone-mt.glb' },
+  ursa: { module: '/tools/ursa/ursa.js', build: 'buildUrsa', file: 'ursa.glb' },
+  'ursa-fortuna': { module: '/tools/ursa/ursa.js', build: 'buildUrsaFortuna', file: 'ursa-fortuna.glb' },
+  'ursa-medivac': { module: '/tools/ursa/ursa.js', build: 'buildUrsaMedivac', file: 'ursa-medivac.glb' },
+  storm: { module: '/tools/storm/storm.js', build: 'buildStorm', file: 'storm.glb' },
+  'storm-aa': { module: '/tools/storm/storm.js', build: 'buildStormAA', file: 'storm-aa.glb' },
+  nova: { module: '/tools/nova/nova.js', build: 'buildNova', file: 'nova.glb' },
   glaive: { module: '/tools/glaive/glaive.js', build: 'buildGlaive', file: 'glaive.glb' },
   prowler: { module: '/tools/prowler/prowler.js', build: 'buildProwler', file: 'prowler.glb' },
   'prowler-utility': { module: '/tools/prowler/prowler.js', build: 'buildProwlerUtility', file: 'prowler-utility.glb' },

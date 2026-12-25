@@ -12,6 +12,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
+import { addTracks } from './tracks.js';
 import { bleed, watch } from './bleed.js';
 import { Exhaust, findNozzles, thrustOf } from './exhaust.js';
 import { Shield, outline } from './shield.js';
@@ -197,6 +198,13 @@ export class ShipScene {
     this.state.thrust = ease(this.state.thrust, thrust, thrust > this.state.thrust ? 0.07 : 0.03);
     this.rampHinge.rotation.x = -1.75 * this.state.ramp;
     if (this.model) this.model.animate(this.state);
+    if (this.model?.rolls && !this.still) {
+      // Slower than the real speed when it is high: the eye would see the wheels turn backward.
+      const speed = this.vehicle?.instruments?.speed ?? 0;
+      this.pace.shown = ease(this.pace.shown ?? 0, speed, 1 - 0.94 ** beats);
+      this.rolled = (this.rolled ?? 0) + 7 * Math.tanh(this.pace.shown / 7) * Math.min(0.1, beats * 0.0167);
+      this.model.roll(this.rolled);
+    }
     for (const leg of this.gear) {
       const s = 0.2 + 0.8 * this.state.gear;
       leg.scale.setScalar(s);
@@ -258,7 +266,7 @@ export class ShipScene {
     const seconds = now - this.pace.at;
     if (seconds < 0.05) return this.pace.gain;
     const gain = seconds < 2 ? (speed - this.pace.speed) / seconds : 0;
-    this.pace = { speed, at: now, gain: this.pace.gain + (gain - this.pace.gain) * 0.3 };
+    this.pace = { ...this.pace, speed, at: now, gain: this.pace.gain + (gain - this.pace.gain) * 0.3 };
     return this.pace.gain;
   }
 
@@ -391,6 +399,7 @@ export class LoadedModel {
   constructor(gltf, options) {
     const deg = THREE.MathUtils.degToRad;
     const model = gltf.scene;
+    this.tracks = addTracks(THREE, model, options.tracks);
     model.rotation.set(deg(options.rotateX ?? 0), deg(options.rotateY ?? 0), deg(options.rotateZ ?? 0));
     model.updateMatrixWorld(true);
 
@@ -449,6 +458,10 @@ export class LoadedModel {
     this.gear = part(options.gear, /gear|landing|train/i);
     this.vtol = part(options.vtol, /vtol/i);
     this.turn = new THREE.Quaternion();
+    // Wheels of a ground vehicle, turning about X; the distance travelled rolls them.
+    this.wheels = (options.wheels ? [options.wheels].flat() : []).flatMap(({ nodes, radius }) =>
+      nodes.map((n) => model.getObjectByName(n)).filter(Boolean).map((n) => ({ n, base: n.quaternion.clone(), radius })));
+    this.rolls = !!this.tracks || this.wheels.length > 0;
     // Jets behind the nozzles, before any part moves.
     this.enginesOn = false;
     const nozzles = [];
@@ -489,6 +502,12 @@ export class LoadedModel {
     });
   }
 
+  /** Wheels and tracks after `distance` metres. */
+  roll(distance) {
+    for (const { n, base, radius } of this.wheels) n.quaternion.copy(base).multiply(this.turn.setFromAxisAngle(AXES.x, (distance / radius) % (2 * Math.PI)));
+    this.tracks?.roll(distance);
+  }
+
   animate(state) {
     let changed = false;
     for (const [moving, value = 0] of [[this.ramp, state.ramp], [this.gear, state.gear], [this.vtol, state.vtol]]) {
@@ -512,6 +531,7 @@ export class LoadedModel {
   dispose() {
     this.mixer.stopAllAction();
     this.exhaust.dispose();
+    this.tracks?.dispose();
     this.root.traverse((o) => {
       if (!o.isMesh) return;
       o.geometry.dispose();

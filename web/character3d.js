@@ -1,8 +1,8 @@
 // The player's character in 3D, shown in place of the ship when out of it: a soldier in Antium armour
 // modelled by hand (tools/antium/), playing idle clips from the Microsoft Rocketbox library (MIT, see
 // characters/README.md). Nothing is taken from the game.
-// Its posture and armour follow the vitals (character-pose.js, character-effects.js); helmet and torch follow
-// character-gear.js.
+// Its posture and armour follow the vitals (character-pose.js, character-effects.js); it plays the dangers around the
+// player (character-alerts.js); helmet and torch follow character-gear.js.
 // The ring on the floor follows the vitals: its colour by health, a red pulse on low oxygen.
 
 import * as THREE from 'three';
@@ -13,6 +13,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { bleed, watch } from './bleed.js';
 import { Pose, condition } from './character-pose.js';
 import { Effects } from './character-effects.js';
+import { Surroundings, dangers } from './character-alerts.js';
 import { gear, onGear } from './character-gear.js';
 
 const CHARACTER = 'characters/antium.glb';
@@ -114,6 +115,7 @@ export class CharacterScene {
     this.figure.add(root);
     this.pose = new Pose(root);
     this.effects = new Effects(root, this.scene);
+    this.surroundings = new Surroundings(this.scene);
     this.mixer = new THREE.AnimationMixer(root);
     const clip = (name) => character.animations.find((c) => c.name === name);
     this.idle = this.mixer.clipAction(clip('idle'));
@@ -142,9 +144,10 @@ export class CharacterScene {
 
   // MARK: - State
 
-  /** Applies the pilot part of a snapshot (vitals). */
-  update(pilot) {
+  /** Applies the pilot part of a snapshot (vitals and what is around). */
+  update(pilot, seated = false) {
     this.pilot = pilot;
+    this.danger = dangers(pilot, seated);
     vitalColor(ratio(pilot?.health), this.health ?? (this.health = new THREE.Color()));
   }
 
@@ -160,11 +163,12 @@ export class CharacterScene {
     if (this.mixer) {
       this.pose.restore();
       this.mixer.update(dt);
-      const now = condition(this.pilot);
+      const now = condition(this.pilot), danger = this.danger ?? dangers(null);
       // Looking around calmly is for the healthy.
-      if (t > this.nextVariation && !now.hurt && !now.breathless && !this.pose.busy) this.playVariation();
-      this.pose.apply(now, this.gear.helmet, dt);
-      this.effects.update(this.pose, this.gear.light, this.pilot, t, dt);
+      if (t > this.nextVariation && !now.hurt && !now.breathless && !this.pose.busy && !Object.values(danger).some(Boolean)) this.playVariation();
+      this.pose.apply(now, this.gear.helmet, dt, danger);
+      this.effects.update(this.pose, this.gear.light, this.pilot, t, dt, danger.frost);
+      this.surroundings.update(this.pose, danger, t, dt, this.renderer.domElement.height);
     }
     this.ring.rotation.z = t * 0.2;
     const oxygen = ratio(this.pilot?.oxygen);
