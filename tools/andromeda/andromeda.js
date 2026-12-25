@@ -6,6 +6,10 @@
 // Named nodes for the app: "Ramp" (the belly cargo floor, hinged at its aft edge: turning +X lowers
 // its front end) and "Gear_*" (two legs under each low engine pod; folded = as stored, turning +90°
 // about X deploys them). Materials named "EngineGlow" light up with engine power.
+//
+// The other Mk IV versions come from the same hull: the Aquila (round bubble bridge), the Taurus (freighter:
+// no fighter, no launch rails, a tractor turret), the Phoenix and the Phoenix Emerald (raised roof with a
+// skylight, tall flank windows), each in its own paint.
 
 import { detailKit, bake } from '../asgard/detail.js';
 
@@ -87,16 +91,33 @@ const FONT = {
   N: ['00', '06', '40', '46'], O: ['00', '40', '46', '06', '00'], S: ['46', '06', '03', '43', '40', '00'], T: ['06', '46', null, '26', '20'],
 };
 
-export function buildAndromeda(THREE) {
+/** Paint of each version. main: midship; pod: inner engine pods; edge: wing tips; floor: belly of the hold. */
+const LOOKS = {
+  aquila: { hull: 0x55615d, shade: 0x46514e, dark: 0x313836, trim: 0xc8481a, snub: 0xb9bab8 },
+  taurus: { hull: 0x87898b, shade: 0x5d6063, dark: 0x343638, trim: 0xc9971a, main: 0x5b5e61, floor: 0x4a4d50 },
+  phoenix: { hull: 0xa9a9a7, shade: 0x9a9a99, dark: 0x35363a, trim: 0x2b2c30, snub: 0xc6c6c4 },
+  emerald: { hull: 0x0c5a3a, shade: 0x0a4a31, dark: 0x25292a, trim: 0xb9b7a4, pod: 0xb3b19e, edge: 0xb3b19e, floor: 0xa9a797, snub: 0xc6c6c4 },
+};
+const NAMES = { andromeda: 'Andromeda', aquila: 'Aquila', taurus: 'Taurus', phoenix: 'Phoenix', emerald: 'PhoenixEmerald' };
+
+export const buildAndromeda = (THREE) => build(THREE, 'andromeda');
+export const buildAquila = (THREE) => build(THREE, 'aquila');
+export const buildTaurus = (THREE) => build(THREE, 'taurus');
+export const buildPhoenix = (THREE) => build(THREE, 'phoenix');
+export const buildPhoenixEmerald = (THREE) => build(THREE, 'emerald');
+
+function build(THREE, version) {
+  const look = LOOKS[version] ?? {};
+  const luxe = version === 'phoenix' || version === 'emerald';
   const skinMap = plating(THREE);
   const mat = (name, color, extra = {}) => new THREE.MeshStandardMaterial({ name, color, metalness: 0.3, roughness: 0.5, ...extra });
   const M = {
-    hull: mat('Hull', 0x64686c, { map: skinMap, metalness: 0.35, roughness: 0.42 }),
-    shade: mat('HullShade', 0x50555c, { map: skinMap, metalness: 0.4, roughness: 0.45 }),
-    dark: mat('Dark', 0x34363a, { map: skinMap, metalness: 0.5, roughness: 0.55 }),
+    hull: mat('Hull', look.hull ?? 0x64686c, { map: skinMap, metalness: 0.35, roughness: 0.42 }),
+    shade: mat('HullShade', look.shade ?? 0x50555c, { map: skinMap, metalness: 0.4, roughness: 0.45 }),
+    dark: mat('Dark', look.dark ?? 0x34363a, { map: skinMap, metalness: 0.5, roughness: 0.55 }),
     black: mat('Black', 0x17181b, { metalness: 0.4, roughness: 0.65 }),
     steel: mat('Steel', 0xa3a7ab, { metalness: 0.85, roughness: 0.34 }),
-    trim: mat('Trim', 0x2c4f9e, { metalness: 0.25, roughness: 0.42 }),
+    trim: mat('Trim', look.trim ?? 0x2c4f9e, { metalness: 0.25, roughness: 0.42 }),
     amber: mat('Amber', 0xb5562a, { roughness: 0.6 }),
     seat: mat('Seat', 0x2a2e35, { roughness: 0.8 }),
     glass: mat('Glass', 0x1a3550, { metalness: 0.2, roughness: 0.05, transparent: true, opacity: 0.4 }),
@@ -109,8 +130,18 @@ export function buildAndromeda(THREE) {
     navGreen: mat('NavGreen', 0x0fa034, { emissive: 0x10ff40, emissiveIntensity: 1.0 }),
   };
 
+  // Regions that some versions paint apart; the others keep the common material.
+  const region = (key, name, usual) => { M[key] = look[key] ? mat(name, look[key], { map: skinMap, metalness: 0.35, roughness: 0.42 }) : usual; };
+  region('main', 'Midship', M.hull);
+  region('pod', 'Pod', M.shade);
+  region('edge', 'Edge', M.shade);
+  region('floor', 'Floor', M.shade);
+  region('snub', 'Snub', M.hull);
+  M.floorEdge = look.floor ? M.shade : M.hull;
+  if (luxe) M.skylight = mat('Skylight', 0x123640, { emissive: 0x0c3a44, emissiveIntensity: 0.5, metalness: 0.3, roughness: 0.08 });
+
   const root = new THREE.Group();
-  root.name = 'RSIConstellationAndromeda';
+  root.name = `RSIConstellation${NAMES[version]}`;
   const kit = detailKit(THREE, root);
   const { skin, slab, prism, lathe, cylinder, group } = kit;
   /** Chamfered box; thin parts keep plain corners, their chamfer would not be seen. */
@@ -400,8 +431,9 @@ export function buildAndromeda(THREE) {
   const K = (n, i, s) => [cage[n][i + 1][0] * s, cage[n][i + 1][1], cage[n][0]];
   const quad = (n, i, s) => [K(n, i, s), K(n + 1, i, s), K(n + 1, i + 1, s), K(n, i + 1, s)];
   const middleBar = (n, i, w, h, m) => bar(K(n, i, 1), K(n, i, -1), w, h, m);
+  const bubble = version === 'aquila', first = bubble ? 3 : 0;
   both((s) => {
-    for (let n = 0; n < 5; n++) {
+    for (let n = first; n < 5; n++) {
       for (let i = 0; i < 4; i++) {
         const window = n < 2 || ((i === 1 || i === 2) && n < 4);
         const q = quad(n, i, s);
@@ -411,12 +443,14 @@ export function buildAndromeda(THREE) {
       // Frame along the edges.
       for (const [i, w] of [[0, 0.34], [1, 0.28], [2, 0.3], [3, 0.3], [4, 0.34]]) bar(K(n, i, s), K(n + 1, i, s), w, i === 2 && n > 1 ? 0.3 : 0.2, i === 2 && n > 1 ? M.steel : M.dark);
     }
-    for (const [n, w] of [[2, 0.22], [3, 0.26], [4, 0.3]]) for (let i = 0; i < 4; i++) bar(K(n, i, s), K(n, i + 1, s), 0.2, w * 1.3, M.dark);
+    for (const [n, w] of [[2, 0.22], [3, 0.26], [4, 0.3]].filter(([n]) => n >= first)) for (let i = 0; i < 4; i++) bar(K(n, i, s), K(n, i + 1, s), 0.2, w * 1.3, M.dark);
     // Inner frames, set back from the panes.
-    for (const n of [2, 3]) for (const i of [1, 2]) {
+    for (const n of bubble ? [3] : [2, 3]) for (const i of [1, 2]) {
       const q = quad(n, i, s), c = mean(q);
       for (let k = 0; k < 4; k++) bar(mix(q[k], c, 0.16), mix(q[(k + 1) % 4], c, 0.16), 0.07, 0.1, M.black);
     }
+    for (const z of [26.9, 25.9, 24.0].slice(bubble ? 1 : 0)) box(0.14, 0.34, 0.2, 4.95 * s, -0.36, z, M.black);
+    if (bubble) return;
     // Slanted struts of the big lower side panes.
     bar(K(0, 4, s), K(2, 3, s), 0.3, 0.16, M.dark);
     bar(K(1, 0, s), K(1, 1, s), 0.14, 0.12, M.dark);
@@ -429,18 +463,42 @@ export function buildAndromeda(THREE) {
     bar([2.05 * s, 0.42, 30.35], [4.6 * s, -0.12, 27.35], 0.05, 0.09, M.steel);
     for (const [n, i] of [[0, 0], [0, 4], [1, 0], [2, 0], [2, 1], [2, 3], [2, 4]]) { const p = K(n, i, s); box(0.3, 0.26, 0.34, ...p, M.dark, { bevel: 0.07 }); box(0.12, 0.3, 0.12, ...p, M.steel); }
     box(0.12, 0.12, 0.5, 2.05 * s, 0.32, 30.5, M.steel);
-    for (const z of [26.9, 25.9, 24.0]) box(0.14, 0.34, 0.2, 4.95 * s, -0.36, z, M.black);
   });
-  for (let n = 0; n < 5; n++) {
+  for (let n = first; n < 5; n++) {
     const roof = [K(n, 0, 1), K(n + 1, 0, 1), K(n + 1, 0, -1), K(n, 0, -1)], floor = [K(n, 4, 1), K(n + 1, 4, 1), K(n + 1, 4, -1), K(n, 4, -1)];
     panel(roof, n < 3 ? M.glass : M.dark, n < 3 ? 0.012 : 0.05);
     panel(floor, n < 1 ? M.glass : M.dark, n < 1 ? 0.012 : 0.05);
   }
-  for (const [n, i, w] of [[0, 0, 0.16], [0, 4, 0.16], [1, 0, 0.22], [1, 4, 0.26], [2, 0, 0.22], [2, 4, 0.2]]) middleBar(n, i, w * 1.4, 0.18, M.dark);
-  box(3.4, 0.42, 0.06, 0, 0.21, 30.7, M.black);
-  bar([-1.6, 0.42, 30.8], [1.6, 0.42, 30.8], 0.05, 0.08, M.trim);
-  bar([-1.5, 0.05, 30.76], [1.5, 0.05, 30.76], 0.06, 0.06, M.steel);
-  bar([0, 1.14, 27.1], [0, 1.24, 25.8], 0.3, 0.16, M.dark);
+  if (!bubble) {
+    for (const [n, i, w] of [[0, 0, 0.16], [0, 4, 0.16], [1, 0, 0.22], [1, 4, 0.26], [2, 0, 0.22], [2, 4, 0.2]]) middleBar(n, i, w * 1.4, 0.18, M.dark);
+    box(3.4, 0.42, 0.06, 0, 0.21, 30.7, M.black);
+    bar([-1.6, 0.42, 30.8], [1.6, 0.42, 30.8], 0.05, 0.08, M.trim);
+    bar([-1.5, 0.05, 30.76], [1.5, 0.05, 30.76], 0.06, 0.06, M.steel);
+    bar([0, 1.14, 27.1], [0, 1.24, 25.8], 0.3, 0.16, M.dark);
+  } else {
+    // Bubble of the Aquila: a flattened dome, a: angle in plan from the nose, e: height angle.
+    const soft = (q, k) => Math.sign(q) * Math.abs(q) ** k;
+    const at = (a, e, k = 1) => { const c = soft(Math.cos(e), 0.62); return [4.86 * Math.sin(a) * c * k, -0.26 + 1.52 * soft(Math.sin(e), 0.9) * k, 25.8 + 5.05 * Math.cos(a) * c * k]; };
+    const H = Math.PI / 2;
+    const sheet = (e0, e1, n, m, k = 1) => {
+      const list = [];
+      for (let i = 0; i < 28; i++) for (let j = 0; j < n; j++) {
+        const [a0, a1] = [-H + (i / 28) * 2 * H, -H + ((i + 1) / 28) * 2 * H], [b0, b1] = [e0 + ((e1 - e0) * j) / n, e0 + ((e1 - e0) * (j + 1)) / n];
+        const [p, q, w, o] = [at(a0, b0, k), at(a1, b0, k), at(a1, b1, k), at(a0, b1, k)];
+        list.push([p, q, w], [p, w, o]);
+      }
+      kit.soup(list, m, undefined, root, 40);
+    };
+    sheet(-0.95, 0.98, 14, M.glass);
+    sheet(0.98, H, 6, M.dark, 1.012); sheet(-H, -0.95, 6, M.dark, 1.012);
+    const run = (points, w, h, m) => points.slice(1).forEach((p, i) => bar(points[i], p, w, h, m));
+    const arch = (a, w, m) => run(Array.from({ length: 13 }, (_, i) => at(a, -1.0 + (i / 12) * 2.02, 1.012)), w, 0.14, m);
+    const hoop = (e, w, h, m, k = 1.012) => run(Array.from({ length: 29 }, (_, i) => at(-H + (i / 28) * 2 * H, e, k)), w, h, m);
+    for (const a of [0.3, 0.98]) { arch(a, 0.2, M.dark); arch(-a, 0.2, M.dark); }
+    hoop(0.98, 0.16, 0.24, M.dark); hoop(-0.95, 0.16, 0.24, M.dark);
+    hoop(0.42, 0.07, 0.08, M.trim, 1.016); hoop(1.08, 0.12, 0.08, M.trim, 1.03); hoop(-1.05, 0.12, 0.08, M.trim, 1.03);
+    both((s) => run([...Array.from({ length: 13 }, (_, i) => at(H * s, -1.0 + (i / 12) * 2.02, 1.0))], 0.36, 0.3, M.dark));
+  }
   // Inside: deck, consoles, three seats, back wall with its door.
   box(6.6, 0.12, 4.6, 0, -1.5, 25.5, M.black);
   box(1.5, 0.3, 1.0, 0, -1.0, 28.1, M.black, { bevel: 0.08 });
@@ -633,7 +691,7 @@ export function buildAndromeda(THREE) {
       [9.7, [6.16, 0.84], [7.45, 0.68], [8.2, 0.2], [7.9, -0.15], [6.16, -0.7]],
       [6.05, [6.0, 0.28], [6.16, 0.28], [6.28, 0.05], [6.2, -0.2], [6.0, -0.2]],
     ], { s, name: `Wing${side(s)}` });
-    for (const i of [1, 2]) for (const [a, b] of [[21.6, 20.5], [20.4, 16.45], [16.35, 12.05], [11.95, 9.75], [9.65, 6.3]]) patch(w, i, rect(a, b, 0.03, 0.97), 0.03, M.shade, { s });
+    for (const i of [1, 2]) for (const [a, b] of [[21.6, 20.5], [20.4, 16.45], [16.35, 12.05], [11.95, 9.75], [9.65, 6.3]]) patch(w, i, rect(a, b, 0.03, 0.97), 0.03, M.edge, { s });
     const slope = Math.atan2(0.26, 3);
     for (const v of [1, -1]) {
       const c = v > 0 ? w.at(0, 17.5, 0.5, s) : w.at(3, 17.5, 0.56, s);
@@ -716,9 +774,9 @@ export function buildAndromeda(THREE) {
     }
   });
 
-  // MARK: - Main body
+  // MARK: - Main body: under the raised roof of the Phoenix, its bays and ridge are left out
 
-  const main = body(M.hull, [
+  const main = body(M.main, [
     [7.0, [0.9, 0.95], [2.4, 0.92], [3.9, 0.85], [4.42, 0.5], [4.42, -0.72], [4.0, -0.95]],
     [5.0, [1.0, 1.95], [2.9, 1.75], [4.55, 1.05], [5.0, 0.72], [5.0, -1.2], [4.6, -1.5]],
     [2.0, [1.2, 3.18], [3.42, 2.24], [5.0, 1.5], [5.42, 1.05], [5.42, -1.3], [5.1, -1.58]],
@@ -726,7 +784,7 @@ export function buildAndromeda(THREE) {
     [-9.0, [1.25, 3.05], [3.45, 2.3], [4.6, 1.8], [5.05, 1.3], [5.1, -1.3], [4.8, -1.58]],
     [-14.0, [1.25, 2.7], [3.3, 2.2], [4.3, 1.75], [4.7, 1.2], [4.7, -1.1], [4.4, -1.5]],
   ], { sym: true });
-  const ridge = body(M.hull, [
+  const ridge = body(M.main, [
     [3.2, [0.5, 2.75], [0.9, 2.6], [1.1, 2.2]],
     [1.6, [0.7, 3.3], [1.05, 3.2], [1.3, 2.8]],
     [1.0, [0.72, 3.58], [1.02, 3.4], [1.3, 2.9]],
@@ -736,79 +794,121 @@ export function buildAndromeda(THREE) {
     [-6.0, [0.74, 3.72], [1.04, 3.5], [1.3, 2.9]],
     [-13.1, [0.7, 3.12], [0.98, 2.95], [1.2, 2.5]],
   ], { sym: true });
-  box(1.9, 0.12, 0.55, 0, 3.6, -0.42, M.black);
-  box(1.0, 0.1, 0.5, 0, 3.66, -0.42, M.dark);
-  box(0.5, 0.08, 0.6, 0, 3.88, -4.5, M.steel); box(0.16, 0.12, 0.36, 0, 3.94, -5.1, M.amber);
+  if (luxe) {
+    // Raised roof: skylight between dark coamings, light seams along the shoulders.
+    const roof = body(M.main, [
+      [5.2, [0.9, 2.25], [2.6, 1.95], [4.3, 1.2], [4.8, 0.7]],
+      [2.9, [1.75, 4.12], [3.3, 3.62], [4.85, 2.05], [5.55, 1.1]],
+      [-10.6, [1.75, 4.12], [3.3, 3.62], [4.85, 2.05], [5.55, 1.1]],
+      [-14.4, [1.3, 2.72], [2.7, 2.42], [4.1, 1.85], [4.8, 1.1]],
+    ], { sym: true, radius: 0.12 });
+    raise([[-1.6, 3.0], [1.6, 3.0], [1.6, -10.8], [-1.6, -10.8]].map(([x, z]) => [x, z < -10.6 ? 4.05 : 4.12, z]), [0, 1, 0], 0.05, M.dark);
+    raise([[-1.34, 2.7], [1.34, 2.7], [1.34, -10.4], [-1.34, -10.4]].map(([x, z]) => [x, 4.17, z]), [0, 1, 0], 0.04, M.skylight);
+    for (const z of [-0.6, -3.8, -7.1]) box(2.8, 0.1, 0.22, 0, 4.22, z, M.dark, { bevel: 0.02 });
+    box(3.0, 0.16, 0.3, 0, 4.2, 2.85, M.steel, { bevel: 0.04 });
+    both((s) => {
+      box(0.16, 0.16, 13.4, 1.5 * s, 4.2, -3.9, M.dark, { bevel: 0.04 });
+      patch(roof, 1, [[2.5, 0.12], [-10.2, 0.12], [-10.2, 0.8], [1.6, 0.8], [2.5, 0.55]], 0.06, M.main, { s });
+      stripe(roof, 1, [[2.2, 0.88], [-10.2, 0.88]], 0.14, M.trim, { s });
+      stripe(roof, 0, [[2.7, 0.5], [-10.4, 0.5]], 0.09, M.trim, { s });
+      stripe(roof, 2, [[3.4, 0.5], [2.4, 0.42], [-10.4, 0.42], [-13.2, 0.42]], 0.16, M.dark, { s });
+      stripe(roof, 1, [[5.0, 0.9], [3.0, 0.95]], 0.14, M.trim, { s });
+      for (const [z, l] of [[-0.4, 1.8], [-5.6, 2.6]]) stripe(roof, 1, [[z, 0.45], [z - l, 0.45]], 0.1, M.steel, { s, h: 0.09 });
+      patch(roof, 0, rect(-11.0, -13.8, 0.15, 0.9), 0.05, M.dark, { s });
+    });
+  }
+  if (!luxe) {
+    box(1.9, 0.12, 0.55, 0, 3.6, -0.42, M.black);
+    box(1.0, 0.1, 0.5, 0, 3.66, -0.42, M.dark);
+    box(0.5, 0.08, 0.6, 0, 3.88, -4.5, M.steel); box(0.16, 0.12, 0.36, 0, 3.94, -5.1, M.amber);
+  }
   both((s) => {
-    // Lift hatches on the ridge.
-    for (const [z, y] of [[-2.5, 3.85], [-3.6, 3.86], [-6.85, 3.66]]) { box(0.56, 0.08, 0.62, 0.5 * s, y, z, M.hull, { bevel: 0.03 }); box(0.38, 0.05, 0.42, 0.5 * s, y + 0.045, z, M.black); }
-    box(0.1, 0.05, 2.2, 1.0 * s, 3.58, -1.2, M.lamp);
-    plates(ridge, 1, -7.4, -13.0, { s, rows: [0.05, 0.95], chance: 0.9 });
-    bar([0.95 * s, 3.55, 0.8], [0.95 * s, 3.55, -0.6], 0.06, 0.06, M.steel);
-    // Slanted roof: bays with their machinery, amber edge, plates.
-    patch(main, 0, [[1.7, 0.1], [1.7, 0.42], [0.95, 0.96], [-4.65, 0.96], [-4.65, 0.1]], 0.03, M.black, { s });
-    patch(main, 0, rect(0.1, -2.05, 0.18, 0.88), 0.3, M.hull, { s });
-    patch(main, 0, rect(-2.25, -4.2, 0.18, 0.88), 0.34, M.hull, { s });
-    for (const u of [0.36, 0.56]) patch(main, 0, rect(0.0, -1.95, u - 0.07, u + 0.07), 0.36, M.dark, { s });
-    patch(main, 0, rect(-2.9, -3.9, 0.45, 0.8, 0.12), 0.38, M.shade, { s });
-    patch(main, 0, rect(-3.55, -3.8, 0.55, 0.7), 0.41, M.black, { s });
-    for (let i = 0; i < 5; i++) for (const z of [0.32, -4.42]) patch(main, 0, rect(z + 0.12, z - 0.12, 0.17 + i * 0.15, 0.27 + i * 0.15), 0.16, M.dark, { s });
-    patch(main, 0, rect(1.5, -0.8, 0.03, 0.08), 0.06, M.amber, { s });
-    patch(main, 0, rect(-1.9, -3.9, 0.03, 0.08), 0.06, M.amber, { s });
-    for (const z of [-0.45, -1.7, -2.8, -4.0]) { const q = main.at(0, z, 0.93, s); cylinder(0.13, 0.12, q[0] + 0.0 * s, q[1] + 0.2, z, M.steel, 'x', { segments: 10 }); }
-    patch(main, 0, [[4.7, 0.15], [2.3, 0.35], [2.1, 0.95], [4.3, 0.95]], 0.05, M.hull, { s });
-    patch(main, 1, [[4.5, 0.06], [2.1, 0.06], [2.1, 0.92], [3.4, 0.95]], 0.05, M.hull, { s });
-    patch(main, 1, [[0.9, 0.08], [-4.5, 0.08], [-4.2, 0.9], [0.9, 0.9]], 0.04, M.hull, { s });
-    patch(main, 0, [[-4.95, 0.1], [-7.8, 0.1], [-7.8, 0.45], [-6.1, 0.92], [-4.95, 0.92]], 0.14, M.hull, { s });
-    patch(main, 0, rect(-4.85, -4.98, 0.08, 0.95), 0.16, M.dark, { s });
-    patch(main, 1, [[-4.95, 0.1], [-8.5, 0.1], [-8.5, 0.9], [-4.8, 0.9]], 0.05, M.hull, { s });
-    patch(main, 1, [[-5.2, 0.6], [-7.6, 0.25], [-5.2, 0.25]], 0.075, M.black, { s });
-    patch(main, 1, rect(-5.35, -5.55, 0.32, 0.45), 0.09, M.screen, { s });
-    stripe(main, 0, [[-8.3, 0.55], [-13.4, 0.55]], 0.26, M.shade, { s, h: 0.07 });
-    stripe(main, 0, [[-8.3, 0.12], [-13.6, 0.12]], 0.16, M.dark, { s, h: 0.03 });
-    plates(main, 0, -8.6, -13.7, { s, rows: [0.62, 0.97], chance: 0.9 });
-    plates(main, 1, -9.1, -13.7, { s, rows: [0.05, 0.95], chance: 0.9 });
-    // Name of the ship's mark on the slope.
-    const q = main.at(1, 0, 0.72, s), r = main.at(1, 0, 0.4, s);
-    write('MK4', [q[0] + 0.03 * s, q[1] + 0.075, -3.2 + 0.7 * s], [0, 0, -s], unit(sub(r, q)), 0.55);
+    if (!luxe) {
+      // Lift hatches on the ridge.
+      for (const [z, y] of [[-2.5, 3.85], [-3.6, 3.86], [-6.85, 3.66]]) { box(0.56, 0.08, 0.62, 0.5 * s, y, z, M.main, { bevel: 0.03 }); box(0.38, 0.05, 0.42, 0.5 * s, y + 0.045, z, M.black); }
+      box(0.1, 0.05, 2.2, 1.0 * s, 3.58, -1.2, M.lamp);
+      plates(ridge, 1, -7.4, -13.0, { s, rows: [0.05, 0.95], chance: 0.9 });
+      bar([0.95 * s, 3.55, 0.8], [0.95 * s, 3.55, -0.6], 0.06, 0.06, M.steel);
+      // Slanted roof: bays with their machinery, amber edge, plates.
+      patch(main, 0, [[1.7, 0.1], [1.7, 0.42], [0.95, 0.96], [-4.65, 0.96], [-4.65, 0.1]], 0.03, M.black, { s });
+      patch(main, 0, rect(0.1, -2.05, 0.18, 0.88), 0.3, M.main, { s });
+      patch(main, 0, rect(-2.25, -4.2, 0.18, 0.88), 0.34, M.main, { s });
+      for (const u of [0.36, 0.56]) patch(main, 0, rect(0.0, -1.95, u - 0.07, u + 0.07), 0.36, M.dark, { s });
+      patch(main, 0, rect(-2.9, -3.9, 0.45, 0.8, 0.12), 0.38, M.shade, { s });
+      patch(main, 0, rect(-3.55, -3.8, 0.55, 0.7), 0.41, M.black, { s });
+      for (let i = 0; i < 5; i++) for (const z of [0.32, -4.42]) patch(main, 0, rect(z + 0.12, z - 0.12, 0.17 + i * 0.15, 0.27 + i * 0.15), 0.16, M.dark, { s });
+      patch(main, 0, rect(1.5, -0.8, 0.03, 0.08), 0.06, M.amber, { s });
+      patch(main, 0, rect(-1.9, -3.9, 0.03, 0.08), 0.06, M.amber, { s });
+      for (const z of [-0.45, -1.7, -2.8, -4.0]) { const q = main.at(0, z, 0.93, s); cylinder(0.13, 0.12, q[0] + 0.0 * s, q[1] + 0.2, z, M.steel, 'x', { segments: 10 }); }
+      patch(main, 0, [[4.7, 0.15], [2.3, 0.35], [2.1, 0.95], [4.3, 0.95]], 0.05, M.main, { s });
+      patch(main, 1, [[4.5, 0.06], [2.1, 0.06], [2.1, 0.92], [3.4, 0.95]], 0.05, M.main, { s });
+      patch(main, 1, [[0.9, 0.08], [-4.5, 0.08], [-4.2, 0.9], [0.9, 0.9]], 0.04, M.main, { s });
+      patch(main, 0, [[-4.95, 0.1], [-7.8, 0.1], [-7.8, 0.45], [-6.1, 0.92], [-4.95, 0.92]], 0.14, M.main, { s });
+      patch(main, 0, rect(-4.85, -4.98, 0.08, 0.95), 0.16, M.dark, { s });
+      patch(main, 1, [[-4.95, 0.1], [-8.5, 0.1], [-8.5, 0.9], [-4.8, 0.9]], 0.05, M.main, { s });
+      patch(main, 1, [[-5.2, 0.6], [-7.6, 0.25], [-5.2, 0.25]], 0.075, M.black, { s });
+      patch(main, 1, rect(-5.35, -5.55, 0.32, 0.45), 0.09, M.screen, { s });
+      stripe(main, 0, [[-8.3, 0.55], [-13.4, 0.55]], 0.26, M.shade, { s, h: 0.07 });
+      stripe(main, 0, [[-8.3, 0.12], [-13.6, 0.12]], 0.16, M.dark, { s, h: 0.03 });
+      plates(main, 0, -8.6, -13.7, { s, rows: [0.62, 0.97], chance: 0.9 });
+      plates(main, 1, -9.1, -13.7, { s, rows: [0.05, 0.95], chance: 0.9 });
+      // Name of the ship's mark on the slope.
+      const q = main.at(1, 0, 0.72, s), r = main.at(1, 0, 0.4, s);
+      write('MK4', [q[0] + 0.03 * s, q[1] + 0.075, -3.2 + 0.7 * s], [0, 0, -s], unit(sub(r, q)), 0.55);
+    }
     // Cheeks and flank.
     stripe(main, 2, [[6.6, 0.3], [5.0, 0.3], [3.3, 0.35]], 0.1, M.trim, { s });
     stripe(main, 2, [[2.8, 0.2], [-4.2, 0.2]], 0.1, M.trim, { s });
-    patch(main, 3, [[6.9, 0.05], [2.4, 0.02], [0.9, 0.08], [0.9, 0.62], [1.4, 0.72], [6.4, 0.72], [6.9, 0.55]], 0.06, M.hull, { s });
+    patch(main, 3, [[6.9, 0.05], [2.4, 0.02], [0.9, 0.08], [0.9, 0.62], [1.4, 0.72], [6.4, 0.72], [6.9, 0.55]], 0.06, M.main, { s });
     patch(main, 3, [[6.5, 0.22], [2.3, 0.19], [2.0, 0.3], [2.0, 0.55], [2.4, 0.64], [6.2, 0.63], [6.5, 0.5]], 0.08, M.dark, { s });
     patch(main, 3, [[3.6, 0.22], [2.25, 0.22], [2.5, 0.38], [3.7, 0.38]], 0.1, M.black, { s });
     patch(main, 3, rect(2.1, 1.1, 0.28, 0.54, 0.15), 0.11, M.shade, { s });
     patch(main, 3, rect(3.8, 3.2, 0.52, 0.58), 0.1, M.black, { s });
     patch(main, 3, rect(1.3, 1.0, 0.14, 0.2), 0.09, M.lamp, { s });
-    // Round airlock door.
-    patch(main, 3, [[0.0, 0.0], [-3.7, 0.0], [-3.9, 0.1], [-3.9, 0.62], [-2.6, 0.78], [-2.1, 0.98], [0.45, 0.98], [0.45, 0.2]], 0.03, M.dark, { s });
-    patch(main, 3, [[-2.95, 0.05], [-3.65, 0.05], [-3.75, 0.55], [-2.8, 0.66], [-2.75, 0.4]], 0.08, M.hull, { s });
-    write('E', [5.6 * s, 0.15, -3.3 + 0.17 * s], [0, 0, -s], [0, 1, 0], 0.5, M.amber);
-    const door = group('', 5.46 * s, -0.22, -1.2);
-    door.rotation.z = -Math.PI / 2 * s;
-    lathe([[1.34, -0.1], [1.34, 0.2], [1.22, 0.3], [1.06, 0.3], [1.0, 0.14]], 0, 0, 0, M.dark, 'y', { parent: door, segments: 40 });
-    lathe([[0.18, 0.26], [0.16, 0.33], [0, 0.33]], 0, 0, 0, M.black, 'y', { parent: door, segments: 16 });
-    lathe([[1.0, 0.12], [0.98, 0.21], [0.3, 0.255], [0, 0.255]], 0, 0, 0, M.shade, 'y', { parent: door, segments: 32 });
-    lathe([[0.8, 0.2], [0.78, 0.27], [0.7, 0.27], [0.68, 0.2]], 0, 0, 0, M.dark, 'y', { parent: door, segments: 32 });
-    for (const a of [0.7, 2.7, 4.6]) box(0.07, 0.06, 0.72, Math.sin(a) * 0.62, 0.26, Math.cos(a) * 0.62, M.black, { parent: door, turn: [0, a, 0] });
-    for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2; box(0.1, 0.26, 0.12, Math.sin(a) * 1.33, 0.08, Math.cos(a) * 1.33, M.dark, { parent: door, turn: [0, a, 0] }); }
-    for (let i = 0; i < 6; i++) box(0.2, 0.05, 0.12, 0.3 + (i % 2) * 0.26, 0.25, -0.55 + Math.floor(i / 2) * 0.2, M.black, { parent: door });
-    // Engineering flank behind the door, with its scoop.
-    const eng = body(M.shade, [
-      [-4.35, [5.2, 1.3], [5.42, 1.1], [5.5, 0.5], [5.5, -0.7], [5.2, -1.0]],
-      [-5.3, [5.2, 1.5], [5.6, 1.4], [5.72, 0.8], [5.72, -0.9], [5.2, -1.3]],
-      [-13.8, [4.4, 1.4], [5.3, 1.3], [5.42, 0.8], [5.42, -0.4], [4.6, -0.7]],
-    ], { s });
-    plates(eng, 2, -9.0, -13.6, { s, rows: [0.03, 0.5], chance: 1, material: M.shade, step: 2.6 });
-    patch(eng, 1, rect(-9.2, -11.9, 0.15, 0.85, 0.2), 0.05, M.hull, { s });
-    write('MK4', [5.62 * s, 0.86, -11.2 + 0.35 * s], [0, 0, -s], [0, 1, 0], 0.26);
-    body(M.hull, [
-      [-5.15, [5.6, 0.4], [5.95, 0.36], [6.1, 0.1], [6.0, -0.3], [5.6, -0.35]],
-      [-8.2, [5.5, 0.6], [6.15, 0.56], [6.4, 0.2], [6.25, -0.35], [5.5, -0.42]],
-      [-8.8, [5.5, 0.66], [6.1, 0.62], [6.34, 0.2], [6.2, -0.4], [5.5, -0.46]],
-    ], { s });
-    raise([[5.55, 0.54], [6.0, 0.5], [6.2, 0.18], [6.1, -0.3], [5.55, -0.34]].map(([x, y]) => [x * s, y, -8.79]), [0, 0, -1], 0.02, M.black);
-    box(0.5, 0.05, 0.05, 5.85 * s, 0.4, -8.83, M.glow);
+    if (luxe) {
+      // Tall flank windows in a dark band.
+      patch(main, 3, [[0.8, 0.02], [-4.2, 0.02], [-4.2, 0.98], [0.2, 0.98], [0.8, 0.7]], 0.04, M.dark, { s });
+      patch(main, 3, [[0.1, 0.16], [-0.4, 0.08], [-3.9, 0.08], [-3.9, 0.68], [-3.4, 0.78], [-0.9, 0.78], [0.1, 0.5]], 0.08, M.skylight, { s });
+      stripe(main, 3, [[0.4, 0.86], [-4.0, 0.86]], 0.1, M.trim, { s, h: 0.07 });
+      const lounge = body(M.dark, [
+        [-4.35, [5.2, 1.4], [5.5, 1.1], [5.56, 0.8], [5.56, -1.0], [5.2, -1.3]],
+        [-5.3, [5.2, 1.5], [5.62, 1.25], [5.74, 0.9], [5.74, -1.0], [5.2, -1.3]],
+        [-13.8, [4.4, 1.4], [5.3, 1.2], [5.42, 0.8], [5.42, -0.6], [4.6, -0.8]],
+      ], { s });
+      patch(lounge, 2, [[-4.8, 0.1], [-8.6, 0.1], [-9.1, 0.35], [-9.1, 0.62], [-8.5, 0.8], [-4.8, 0.8]], 0.05, M.skylight, { s });
+      patch(lounge, 2, [[-9.5, 0.1], [-13.4, 0.1], [-13.4, 0.9], [-9.9, 0.9], [-9.5, 0.6]], 0.06, M.main, { s });
+      stripe(lounge, 1, [[-4.8, 0.5], [-13.4, 0.5]], 0.12, M.trim, { s });
+    } else {
+      // Round airlock door.
+      patch(main, 3, [[0.0, 0.0], [-3.7, 0.0], [-3.9, 0.1], [-3.9, 0.62], [-2.6, 0.78], [-2.1, 0.98], [0.45, 0.98], [0.45, 0.2]], 0.03, M.dark, { s });
+      patch(main, 3, [[-2.95, 0.05], [-3.65, 0.05], [-3.75, 0.55], [-2.8, 0.66], [-2.75, 0.4]], 0.08, M.main, { s });
+      write('E', [5.6 * s, 0.15, -3.3 + 0.17 * s], [0, 0, -s], [0, 1, 0], 0.5, M.amber);
+      const door = group('', 5.46 * s, -0.22, -1.2);
+      door.rotation.z = -Math.PI / 2 * s;
+      lathe([[1.34, -0.1], [1.34, 0.2], [1.22, 0.3], [1.06, 0.3], [1.0, 0.14]], 0, 0, 0, M.dark, 'y', { parent: door, segments: 40 });
+      lathe([[0.18, 0.26], [0.16, 0.33], [0, 0.33]], 0, 0, 0, M.black, 'y', { parent: door, segments: 16 });
+      lathe([[1.0, 0.12], [0.98, 0.21], [0.3, 0.255], [0, 0.255]], 0, 0, 0, M.shade, 'y', { parent: door, segments: 32 });
+      lathe([[0.8, 0.2], [0.78, 0.27], [0.7, 0.27], [0.68, 0.2]], 0, 0, 0, M.dark, 'y', { parent: door, segments: 32 });
+      for (const a of [0.7, 2.7, 4.6]) box(0.07, 0.06, 0.72, Math.sin(a) * 0.62, 0.26, Math.cos(a) * 0.62, M.black, { parent: door, turn: [0, a, 0] });
+      for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2; box(0.1, 0.26, 0.12, Math.sin(a) * 1.33, 0.08, Math.cos(a) * 1.33, M.dark, { parent: door, turn: [0, a, 0] }); }
+      for (let i = 0; i < 6; i++) box(0.2, 0.05, 0.12, 0.3 + (i % 2) * 0.26, 0.25, -0.55 + Math.floor(i / 2) * 0.2, M.black, { parent: door });
+      // Engineering flank behind the door, with its scoop.
+      const eng = body(M.shade, [
+        [-4.35, [5.2, 1.3], [5.42, 1.1], [5.5, 0.5], [5.5, -0.7], [5.2, -1.0]],
+        [-5.3, [5.2, 1.5], [5.6, 1.4], [5.72, 0.8], [5.72, -0.9], [5.2, -1.3]],
+        [-13.8, [4.4, 1.4], [5.3, 1.3], [5.42, 0.8], [5.42, -0.4], [4.6, -0.7]],
+      ], { s });
+      plates(eng, 2, -9.0, -13.6, { s, rows: [0.03, 0.5], chance: 1, material: M.shade, step: 2.6 });
+      patch(eng, 1, rect(-9.2, -11.9, 0.15, 0.85, 0.2), 0.05, M.main, { s });
+      write('MK4', [5.62 * s, 0.86, -11.2 + 0.35 * s], [0, 0, -s], [0, 1, 0], 0.26);
+      body(M.main, [
+        [-5.15, [5.6, 0.4], [5.95, 0.36], [6.1, 0.1], [6.0, -0.3], [5.6, -0.35]],
+        [-8.2, [5.5, 0.6], [6.15, 0.56], [6.4, 0.2], [6.25, -0.35], [5.5, -0.42]],
+        [-8.8, [5.5, 0.66], [6.1, 0.62], [6.34, 0.2], [6.2, -0.4], [5.5, -0.46]],
+      ], { s });
+      raise([[5.55, 0.54], [6.0, 0.5], [6.2, 0.18], [6.1, -0.3], [5.55, -0.34]].map(([x, y]) => [x * s, y, -8.79]), [0, 0, -1], 0.02, M.black);
+      box(0.5, 0.05, 0.05, 5.85 * s, 0.4, -8.83, M.glow);
+    }
     // Lower flank, slanted, dark.
     body(M.dark, [
       [3.0, [3.8, -1.45], [5.1, -1.5], [5.3, -1.75], [5.0, -2.4], [3.8, -2.6]],
@@ -826,27 +926,38 @@ export function buildAndromeda(THREE) {
     for (let i = 0; i < 17; i++) { box(0.5, 0.6, 0.1, 5.7 * s, -2.05, 1.5 - i * 0.78, M.black); box(0.05, 0.18, 0.12, 6.3 * s, -1.78, 1.2 - i * 0.78, M.black); }
     for (const z of [0.6, -1.4, -3.8]) box(1.9, 0.1, 0.5, 5.0 * s, -2.5, z, M.steel, { bevel: 0.03 });
     box(0.8, 0.5, 2.2, 5.6 * s, -2.05, -4.4, M.dark, { bevel: 0.12 });
-    // Launch rails: a long one high at the back, a shorter one low in the middle, each on two arms.
-    for (const [x, y, z0, z1, xi] of [[6.25, 0.1, -9.6, -22.4, 4.8], [7.25, -0.98, -3.6, -10.8, 5.3]]) {
-      const zc = (z0 + z1) / 2, l = z0 - z1;
-      const h = body(M.dark, [
-        [z0, [x - 0.26, y + 0.12], [x + 0.2, y + 0.12], [x + 0.34, y], [x + 0.2, y - 0.12], [x - 0.26, y - 0.12]],
-        [z0 - 0.7, [x - 0.42, y + 0.25], [x + 0.32, y + 0.24], [x + 0.52, y], [x + 0.32, y - 0.24], [x - 0.42, y - 0.25]],
-        [z1 + 0.5, [x - 0.42, y + 0.25], [x + 0.32, y + 0.24], [x + 0.52, y], [x + 0.32, y - 0.24], [x - 0.42, y - 0.25]],
-        [z1, [x - 0.36, y + 0.2], [x + 0.2, y + 0.2], [x + 0.36, y], [x + 0.2, y - 0.2], [x - 0.36, y - 0.2]],
+    if (version === 'taurus') {
+      // Plain cargo flank in place of the launch rails.
+      const flank = body(M.main, [
+        [-9.0, [4.4, 1.35], [5.3, 1.25], [5.55, 0.8], [5.55, -0.9], [4.6, -1.3]],
+        [-14.4, [4.0, 1.3], [5.3, 1.2], [5.55, 0.8], [5.5, -0.9], [4.4, -1.3]],
+        [-19.6, [2.8, 1.1], [4.6, 1.0], [4.9, 0.6], [4.8, -0.6], [3.0, -0.95]],
       ], { s });
-      for (const e of [1, -1]) box(0.1, 0.1, l * 0.55, (x + 0.42) * s, y + e * 0.24, zc, M.hull, { bevel: 0.03 });
-      box(0.08, 0.16, l * 0.3, (x + 0.5) * s, y, zc + l * 0.1, M.hull, { bevel: 0.02 });
-      box(0.06, 0.1, l * 0.22, (x + 0.5) * s, y, zc - l * 0.22, M.steel);
-      for (let i = 0; i < 10; i++) box(0.06, 0.2, 0.05, (x + 0.48) * s, y, z0 - 1.0 - i * 0.12, M.black);
-      stripe(h, 0, [[z0 - 0.9, 0.3], [z1 + 0.8, 0.3]], 0.12, M.hull, { s });
-      stripe(h, 0, [[z0 - 0.9, 0.75], [z1 + 0.8, 0.75]], 0.08, M.black, { s });
-      box(0.4, 0.05, 0.35, x * s, y + 0.27, z0 - 0.7, M.trim);
-      for (const z of [z0 - l * 0.2, z1 + l * 0.17]) {
-        for (const e of [1, -1]) { bar([xi * s, y + e * 0.42, z], [(x - 0.3) * s, y + e * 0.18, z], 0.7, 0.12, M.steel); bar([xi * s, y + e * 0.5, z - 0.5], [(x - 0.4) * s, y + e * 0.1, z - 0.1], 0.1, 0.1, M.dark); }
-        cylinder(0.22, 0.9, (x - 0.6) * s, y, z, M.dark, 'y', { segments: 14 });
-        cylinder(0.3, 0.12, (x - 0.6) * s, y + 0.42, z, M.steel, 'y', { segments: 14 });
-        cylinder(0.3, 0.12, (x - 0.6) * s, y - 0.42, z, M.steel, 'y', { segments: 14 });
+      for (let i = 0; i < 9; i++) patch(flank, 2, rect(-9.4 - i * 1.1, -10.2 - i * 1.1, 0.12, 0.85), 0.05, i % 3 === 2 ? M.dark : M.shade, { s });
+      stripe(flank, 1, [[-9.2, 0.5], [-19.0, 0.5]], 0.08, M.trim, { s });
+    } else {
+      // Launch rails: a long one high at the back, a shorter one low in the middle, each on two arms.
+      for (const [x, y, z0, z1, xi] of [[6.25, 0.1, -9.6, -22.4, 4.8], [7.25, -0.98, -3.6, -10.8, 5.3]]) {
+        const zc = (z0 + z1) / 2, l = z0 - z1;
+        const h = body(M.dark, [
+          [z0, [x - 0.26, y + 0.12], [x + 0.2, y + 0.12], [x + 0.34, y], [x + 0.2, y - 0.12], [x - 0.26, y - 0.12]],
+          [z0 - 0.7, [x - 0.42, y + 0.25], [x + 0.32, y + 0.24], [x + 0.52, y], [x + 0.32, y - 0.24], [x - 0.42, y - 0.25]],
+          [z1 + 0.5, [x - 0.42, y + 0.25], [x + 0.32, y + 0.24], [x + 0.52, y], [x + 0.32, y - 0.24], [x - 0.42, y - 0.25]],
+          [z1, [x - 0.36, y + 0.2], [x + 0.2, y + 0.2], [x + 0.36, y], [x + 0.2, y - 0.2], [x - 0.36, y - 0.2]],
+        ], { s });
+        for (const e of [1, -1]) box(0.1, 0.1, l * 0.55, (x + 0.42) * s, y + e * 0.24, zc, M.hull, { bevel: 0.03 });
+        box(0.08, 0.16, l * 0.3, (x + 0.5) * s, y, zc + l * 0.1, M.hull, { bevel: 0.02 });
+        box(0.06, 0.1, l * 0.22, (x + 0.5) * s, y, zc - l * 0.22, M.steel);
+        for (let i = 0; i < 10; i++) box(0.06, 0.2, 0.05, (x + 0.48) * s, y, z0 - 1.0 - i * 0.12, M.black);
+        stripe(h, 0, [[z0 - 0.9, 0.3], [z1 + 0.8, 0.3]], 0.12, M.hull, { s });
+        stripe(h, 0, [[z0 - 0.9, 0.75], [z1 + 0.8, 0.75]], 0.08, M.black, { s });
+        box(0.4, 0.05, 0.35, x * s, y + 0.27, z0 - 0.7, M.trim);
+        for (const z of [z0 - l * 0.2, z1 + l * 0.17]) {
+          for (const e of [1, -1]) { bar([xi * s, y + e * 0.42, z], [(x - 0.3) * s, y + e * 0.18, z], 0.7, 0.12, M.steel); bar([xi * s, y + e * 0.5, z - 0.5], [(x - 0.4) * s, y + e * 0.1, z - 0.1], 0.1, 0.1, M.dark); }
+          cylinder(0.22, 0.9, (x - 0.6) * s, y, z, M.dark, 'y', { segments: 14 });
+          cylinder(0.3, 0.12, (x - 0.6) * s, y + 0.42, z, M.steel, 'y', { segments: 14 });
+          cylinder(0.3, 0.12, (x - 0.6) * s, y - 0.42, z, M.steel, 'y', { segments: 14 });
+        }
       }
     }
   });
@@ -907,16 +1018,16 @@ export function buildAndromeda(THREE) {
 
   // Floor of the hold: the ramp.
   const ramp = group('Ramp', 0, -4.2, -8.9);
-  box(6.5, 0.26, 10.0, 0, 0.0, 5.0, M.shade, { parent: ramp, bevel: 0.07 });
+  box(6.5, 0.26, 10.0, 0, 0.0, 5.0, M.floor, { parent: ramp, bevel: 0.07 });
   box(5.9, 0.04, 9.4, 0, 0.14, 5.0, M.dark, { parent: ramp });
   for (let i = 0; i < 12; i++) box(5.6, 0.04, 0.08, 0, 0.17, 0.7 + i * 0.78, M.steel, { parent: ramp });
   both((s) => {
     box(0.1, 0.1, 9.4, 2.9 * s, 0.2, 5.0, M.steel, { parent: ramp, bevel: 0.02 });
-    for (const [x, z, w, l] of [[2.2, 1.2, 1.2, 1.6], [2.3, 3.7, 1.6, 2.0], [2.3, 6.2, 1.6, 2.0], [2.3, 8.7, 1.6, 1.8]]) box(w, 0.06, l, x * s, -0.14, z, M.shade, { parent: ramp, bevel: 0.02 });
+    for (const [x, z, w, l] of [[2.2, 1.2, 1.2, 1.6], [2.3, 3.7, 1.6, 2.0], [2.3, 6.2, 1.6, 2.0], [2.3, 8.7, 1.6, 1.8]]) box(w, 0.06, l, x * s, -0.14, z, M.floor, { parent: ramp, bevel: 0.02 });
     for (const z of [0.4, 2.4, 5.0, 7.4]) { box(0.24, 0.05, 0.6, 2.75 * s, -0.18, z, M.steel, { parent: ramp }); box(0.24, 0.06, 0.24, 1.9 * s, -0.17, z + 0.5, M.black, { parent: ramp }); }
     bar([0.6 * s, -0.16, 9.0], [1.4 * s, -0.16, 8.0], 0.24, 0.05, M.steel, { parent: ramp });
-    bar([1.4 * s, -0.16, 8.0], [1.4 * s, -0.16, 5.2], 0.24, 0.05, M.hull, { parent: ramp });
-    bar([1.4 * s, -0.16, 5.2], [0.7 * s, -0.16, 4.4], 0.24, 0.05, M.hull, { parent: ramp });
+    bar([1.4 * s, -0.16, 8.0], [1.4 * s, -0.16, 5.2], 0.24, 0.05, M.floorEdge, { parent: ramp });
+    bar([1.4 * s, -0.16, 5.2], [0.7 * s, -0.16, 4.4], 0.24, 0.05, M.floorEdge, { parent: ramp });
     box(0.14, 0.1, 1.5, 0.0, -0.17, 2.2 + 2.6 * (s > 0 ? 1 : 0), M.steel, { parent: ramp });
     bar([2.9 * s, 0.1, 9.7], [2.2 * s, 0.1, 9.98], 0.1, 0.12, M.lamp, { parent: ramp });
   });
@@ -1001,28 +1112,44 @@ export function buildAndromeda(THREE) {
     bar([1.9 * s, -1.0, -22.8], [0.7 * s, -1.9, -22.9], 0.9, 0.26, M.hull);
     bar([1.9 * s, -1.2, -13.6], [1.9 * s, -1.6, -20.0], 0.16, 0.16, M.steel);
   });
-  const snub = body(M.dark, [
-    [-16.0, [0.08, -2.02], [0.16, -2.08], [0.16, -2.2], [0.06, -2.28]],
-    [-17.6, [0.3, -1.72], [0.62, -1.95], [0.6, -2.35], [0.3, -2.52]],
-    [-20.0, [0.34, -1.55], [0.66, -1.85], [0.62, -2.4], [0.3, -2.62]],
-    [-23.5, [0.32, -1.5], [0.62, -1.8], [0.6, -2.5], [0.3, -2.8]],
-    [-26.4, [0.3, -1.55], [0.55, -1.8], [0.5, -2.4], [0.24, -2.65]],
-  ], { sym: true });
-  both((s) => {
-    patch(snub, 0, rect(-17.7, -19.8, 0.1, 0.95), 0.05, M.glass, { s });
-    body(M.hull, [
-      [-20.6, [0.6, -1.7], [1.0, -1.75], [1.1, -2.0], [0.9, -2.25], [0.55, -2.3]],
-      [-22.6, [0.5, -1.45], [1.5, -1.6], [1.7, -1.95], [1.4, -2.3], [0.5, -2.5]],
-      [-25.0, [0.4, -1.45], [1.3, -1.55], [1.5, -1.9], [1.2, -2.3], [0.4, -2.45]],
-      [-26.4, [0.3, -1.5], [1.0, -1.55], [1.12, -1.9], [0.95, -2.25], [0.3, -2.35]],
-    ], { s });
-    body(M.hull, [[-23.2, [0.3, -2.5], [0.9, -2.45], [1.0, -2.7], [0.7, -3.0], [0.3, -3.05]], [-26.3, [0.3, -2.55], [0.7, -2.5], [0.75, -2.7], [0.55, -2.9], [0.3, -2.95]]], { s });
-    lathe([[0.5, 0], [0.54, 0.3], [0.54, 0.8], [0.46, 0.95], [0.4, 0.95], [0.34, 0.5], [0, 0.45]], 0.58 * s, -1.9, -26.3, M.steel, 'z', { segments: 20 }).rotation.x = -Math.PI / 2;
-    lathe([[0.3, 0.52], [0.2, 0.6], [0, 0.62]], 0.58 * s, -1.9, -26.3, M.dark, 'z', { segments: 14 }).rotation.x = -Math.PI / 2;
-    for (let i = 0; i < 3; i++) box(0.05, 0.3, 0.05, (0.42 + i * 0.12) * s, -2.75, -26.32, M.lamp);
-    bar([1.5 * s, -1.9, -22.0], [2.4 * s, -1.6, -23.4], 0.7, 0.12, M.hull);
-  });
-  lathe([[0.95, 0], [0.95, 0.16], [0.75, 0.2], [0.7, 0.05]], 0, -2.8, -22.6, M.dark, 'y', { segments: 28 });
+  if (version === 'taurus') {
+    // Closed stern of the freighter, with its tractor beam turret in a well.
+    const belly = body(M.hull, [
+      [-13.6, [1.0, -0.8], [2.4, -0.9], [2.5, -1.3], [1.0, -1.4]],
+      [-19.4, [1.0, -0.8], [2.5, -0.9], [2.6, -1.4], [1.1, -1.75]],
+      [-21.0, [1.0, -0.8], [2.6, -0.9], [2.7, -1.5], [1.6, -2.3]],
+      [-25.6, [1.0, -0.8], [2.4, -0.9], [2.4, -1.4], [1.4, -2.2]],
+      [-27.6, [0.6, -0.7], [1.6, -0.8], [1.6, -1.0], [0.8, -1.3]],
+    ], { sym: true });
+    for (let i = 0; i < 8; i++) box(2.2, 0.1, 0.16, 0, -1.48 - i * 0.03, -14.0 - i * 0.6, M.black);
+    raise([[-1.1, -21.3], [1.1, -21.3], [1.1, -25.2], [-1.1, -25.2]].map(([x, z]) => [x, -2.29 - (-21.3 - z) * -0.02, z]), [0, -1, 0], 0.05, M.black);
+    both((s) => { stripe(belly, 2, [[-19.6, 0.4], [-25.4, 0.4]], 0.1, M.trim, { s }); bar([1.0 * s, -2.38, -21.4], [1.0 * s, -2.3, -25.0], 0.12, 0.12, M.steel); });
+    lathe([[0.7, -2.6], [0.72, -2.3], [0, -2.2]], 0, 0, -23.0, M.steel, 'y', { segments: 24 });
+    box(0.5, 0.5, 1.5, 0, -2.75, -23.2, M.dark, { bevel: 0.1 }); cylinder(0.2, 0.9, 0, -2.8, -22.2, M.steel, 'z', { segments: 14 }); cylinder(0.14, 0.06, 0, -2.8, -21.74, M.screen, 'z', { segments: 14 });
+  } else {
+    const snub = body(M.dark, [
+      [-16.0, [0.08, -2.02], [0.16, -2.08], [0.16, -2.2], [0.06, -2.28]],
+      [-17.6, [0.3, -1.72], [0.62, -1.95], [0.6, -2.35], [0.3, -2.52]],
+      [-20.0, [0.34, -1.55], [0.66, -1.85], [0.62, -2.4], [0.3, -2.62]],
+      [-23.5, [0.32, -1.5], [0.62, -1.8], [0.6, -2.5], [0.3, -2.8]],
+      [-26.4, [0.3, -1.55], [0.55, -1.8], [0.5, -2.4], [0.24, -2.65]],
+    ], { sym: true });
+    both((s) => {
+      patch(snub, 0, rect(-17.7, -19.8, 0.1, 0.95), 0.05, M.glass, { s });
+      body(M.snub, [
+        [-20.6, [0.6, -1.7], [1.0, -1.75], [1.1, -2.0], [0.9, -2.25], [0.55, -2.3]],
+        [-22.6, [0.5, -1.45], [1.5, -1.6], [1.7, -1.95], [1.4, -2.3], [0.5, -2.5]],
+        [-25.0, [0.4, -1.45], [1.3, -1.55], [1.5, -1.9], [1.2, -2.3], [0.4, -2.45]],
+        [-26.4, [0.3, -1.5], [1.0, -1.55], [1.12, -1.9], [0.95, -2.25], [0.3, -2.35]],
+      ], { s });
+      body(M.snub, [[-23.2, [0.3, -2.5], [0.9, -2.45], [1.0, -2.7], [0.7, -3.0], [0.3, -3.05]], [-26.3, [0.3, -2.55], [0.7, -2.5], [0.75, -2.7], [0.55, -2.9], [0.3, -2.95]]], { s });
+      lathe([[0.5, 0], [0.54, 0.3], [0.54, 0.8], [0.46, 0.95], [0.4, 0.95], [0.34, 0.5], [0, 0.45]], 0.58 * s, -1.9, -26.3, M.steel, 'z', { segments: 20 }).rotation.x = -Math.PI / 2;
+      lathe([[0.3, 0.52], [0.2, 0.6], [0, 0.62]], 0.58 * s, -1.9, -26.3, M.dark, 'z', { segments: 14 }).rotation.x = -Math.PI / 2;
+      for (let i = 0; i < 3; i++) box(0.05, 0.3, 0.05, (0.42 + i * 0.12) * s, -2.75, -26.32, M.lamp);
+      bar([1.5 * s, -1.9, -22.0], [2.4 * s, -1.6, -23.4], 0.7, 0.12, M.snub);
+    });
+    lathe([[0.95, 0], [0.95, 0.16], [0.75, 0.2], [0.7, 0.05]], 0, -2.8, -22.6, M.dark, 'y', { segments: 28 });
+  }
 
   // MARK: - High engine pods
 
@@ -1065,7 +1192,7 @@ export function buildAndromeda(THREE) {
 
   both((s) => {
     const X = (p) => p.map(([x, ...r]) => [x * s, ...r]);
-    const pod = body(M.shade, [
+    const pod = body(M.pod, [
       [-7.7, [4.9, 3.5], [5.2, 3.58], [6.1, 3.5], [6.3, 3.2], [6.0, 2.5], [5.4, 2.38], [5.05, 2.5]],
       [-10.0, [4.15, 3.85], [4.7, 4.1], [6.9, 4.1], [7.1, 3.6], [6.5, 2.5], [5.4, 2.2], [4.6, 2.8]],
       [-13.0, [3.7, 4.2], [4.3, 4.6], [7.3, 4.7], [7.5, 3.8], [6.6, 2.3], [5.3, 2.0], [4.1, 2.8]],
@@ -1074,10 +1201,10 @@ export function buildAndromeda(THREE) {
       [-24.2, [4.1, 4.1], [4.6, 4.55], [7.6, 4.4], [7.95, 3.7], [6.5, 2.3], [5.3, 2.0], [4.3, 2.9]],
       [-27.75, [4.6, 4.15], [5.05, 4.5], [7.95, 4.2], [8.3, 3.75], [6.0, 2.42], [5.4, 2.35], [5.0, 3.2]],
     ], { s, name: `PodTop${side(s)}` });
-    plates(pod, 0, -9.8, -14.8, { s, rows: [0.05, 0.95], chance: 0.8, material: M.shade });
-    plates(pod, 1, -8.2, -10.6, { s, rows: [0.1, 0.9], chance: 1, material: M.shade });
-    plates(pod, 5, -10.2, -27.0, { s, rows: [0.08, 0.92], chance: 0.6, material: M.shade, step: 2.4 });
-    plates(pod, 4, -10.2, -27.0, { s, rows: [0.05, 0.5, 0.95], chance: 0.55, material: M.shade, step: 2.4 });
+    plates(pod, 0, -9.8, -14.8, { s, rows: [0.05, 0.95], chance: 0.8, material: M.pod });
+    plates(pod, 1, -8.2, -10.6, { s, rows: [0.1, 0.9], chance: 1, material: M.pod });
+    plates(pod, 5, -10.2, -27.0, { s, rows: [0.08, 0.92], chance: 0.6, material: M.pod, step: 2.4 });
+    plates(pod, 4, -10.2, -27.0, { s, rows: [0.05, 0.5, 0.95], chance: 0.55, material: M.pod, step: 2.4 });
     patch(pod, 0, [[-9.0, 0.35], [-11.4, 0.3], [-11.4, 0.6], [-9.3, 0.75]], 0.04, M.black, { s });
     // Dark inner bay, with ribs.
     patch(pod, 6, [[-13.6, 0.12], [-22.5, 0.12], [-20.8, 0.92], [-15.2, 0.92]], 0.03, M.black, { s });
@@ -1122,8 +1249,8 @@ export function buildAndromeda(THREE) {
       [-18.9, [9.0, 4.6], [9.9, 4.1], [10.3, 3.6], [10.1, 2.7], [9.2, 2.55]],
       [-19.4, [9.0, 4.5], [9.7, 4.05], [10.0, 3.6], [9.9, 2.8], [9.2, 2.65]],
     ], { s });
-    patch(cowl, 3, [[-9.4, 0.15], [-13.8, 0.12], [-13.6, 0.6], [-9.4, 0.55]], 0.05, M.shade, { s });
-    patch(cowl, 3, rect(-19.8, -26.4, 0.05, 0.8), 0.05, M.shade, { s });
+    patch(cowl, 3, [[-9.4, 0.15], [-13.8, 0.12], [-13.6, 0.6], [-9.4, 0.55]], 0.05, M.pod, { s });
+    patch(cowl, 3, rect(-19.8, -26.4, 0.05, 0.8), 0.05, M.pod, { s });
     stripe(cowl, 2, [[-9.4, 0.9], [-12.4, 0.86]], 0.07, M.black, { s });
     // Under-slung sheets.
     body(M.hull, [
@@ -1137,24 +1264,24 @@ export function buildAndromeda(THREE) {
     blade(X([[8.3, 3.1, -22.4], [9.2, 3.05, -27.6], [9.15, 2.85, -28.1], [8.3, 2.7, -22.8]]), 0.12, M.hull);
     // Fin on the inner edge, leaning in, with its blue top line.
     const fin = [[3.85, 4.5, -12.9], [3.05, 6.0, -15.2], [3.1, 5.92, -17.0], [3.3, 5.55, -20.0], [3.95, 4.5, -22.6]];
-    blade(X(fin), 0.16, M.shade);
+    blade(X(fin), 0.16, M.pod);
     for (let i = 0; i < 4; i++) bar([(fin[i][0] + 0.06) * s, fin[i][1], fin[i][2]], [(fin[i + 1][0] + 0.06) * s, fin[i + 1][1], fin[i + 1][2]], 0.2, 0.08, M.trim);
     for (let i = 0; i < 4; i++) ribbon([(fin[i][0] + 0.22) * s, fin[i][1] - 0.28, fin[i][2]], [(fin[i + 1][0] + 0.22) * s, fin[i + 1][1] - 0.28, fin[i + 1][2]], 0, 4.6, 0.12, 0.04, M.trim);
     for (const z of [-16.4, -17.4, -18.4, -19.4]) bar([3.35 * s, 5.35, z], [3.9 * s, 4.5, z], 0.08, 0.3, M.dark);
     box(0.08, 0.1, 0.24, 3.2 * s, 6.0, -15.8, s > 0 ? M.navRed : M.navGreen);
     // Tail blades.
-    blade(X([[3.65, 4.3, -23.9], [3.55, 4.42, -27.6], [3.6, 4.4, -30.3], [3.95, 4.38, -31.2], [4.45, 4.36, -30.3], [4.5, 4.36, -27.6], [4.6, 4.3, -24.2]]), 0.14, M.shade, 1);
-    blade(X([[4.55, 4.55, -24.0], [4.95, 4.55, -28.2], [6.02, 4.42, -30.2], [6.45, 4.42, -26.0], [6.4, 4.5, -24.6]]), 0.22, M.shade, 1);
+    blade(X([[3.65, 4.3, -23.9], [3.55, 4.42, -27.6], [3.6, 4.4, -30.3], [3.95, 4.38, -31.2], [4.45, 4.36, -30.3], [4.5, 4.36, -27.6], [4.6, 4.3, -24.2]]), 0.14, M.pod, 1);
+    blade(X([[4.55, 4.55, -24.0], [4.95, 4.55, -28.2], [6.02, 4.42, -30.2], [6.45, 4.42, -26.0], [6.4, 4.5, -24.6]]), 0.22, M.pod, 1);
     bar([4.95 * s, 4.68, -24.6], [5.0 * s, 4.66, -27.8], 0.5, 0.05, M.hull);
     for (const [x, z0, z1, y] of [[8.05, -24.6, -31.25, 3.9], [8.6, -23.9, -30.1, 3.75], [9.05, -23.2, -29.0, 3.6]]) {
-      blade(X([[x + 0.25, y + 0.42, z0], [x, y + 0.3, z1 + 0.5], [x, y + 0.05, z1], [x + 0.05, y - 0.35, z1 + 1.9], [x + 0.2, y - 0.75, z0 - 1.6], [x + 0.3, y - 0.5, z0]]), 0.1, M.shade);
+      blade(X([[x + 0.25, y + 0.42, z0], [x, y + 0.3, z1 + 0.5], [x, y + 0.05, z1], [x + 0.05, y - 0.35, z1 + 1.9], [x + 0.2, y - 0.75, z0 - 1.6], [x + 0.3, y - 0.5, z0]]), 0.1, M.pod);
       bar([(x + 0.12) * s, y - 0.3, z0 - 1.4], [(x + 0.06) * s, y - 0.2, z1 + 2.0], 0.14, 0.3, M.dark);
     }
     box(1.3, 0.12, 1.6, 8.35 * s, 3.8, -25.0, M.dark, { bevel: 0.04 });
     stage([[5.1, 4.42], [7.85, 4.12], [8.22, 3.74], [5.98, 2.52], [5.5, 2.46], [4.72, 4.08]], -27.8, s, [5.92, 3.45, 0.82], [7.28, 3.72, 0.3]);
 
     // Bridge between pod and cowl, and the gun on top.
-    body(M.shade, [
+    body(M.pod, [
       [-8.4, [6.3, 3.55], [8.2, 3.7], [8.3, 3.3], [6.3, 3.0]],
       [-12.5, [6.3, 4.1], [8.2, 4.4], [8.3, 3.2], [6.3, 2.6]],
     ], { s });
@@ -1168,7 +1295,7 @@ export function buildAndromeda(THREE) {
 
   both((s) => {
     const X = (p) => p.map(([x, ...r]) => [x * s, ...r]);
-    const pod = body(M.shade, [
+    const pod = body(M.pod, [
       [-0.2, [7.75, -4.5], [9.8, -4.5], [10.05, -4.8], [9.9, -5.85], [9.6, -5.95], [7.75, -5.95], [7.55, -5.8]],
       [-2.0, [7.55, -4.25], [9.8, -4.2], [10.4, -4.6], [10.1, -6.0], [9.75, -6.55], [7.7, -6.55], [7.4, -5.9]],
       [-4.0, [7.45, -4.05], [9.7, -3.95], [10.6, -4.5], [10.2, -6.2], [9.85, -7.4], [7.65, -7.4], [7.3, -6.2]],
@@ -1180,12 +1307,12 @@ export function buildAndromeda(THREE) {
     const mouth = [[7.92, -4.62], [9.68, -4.62], [9.92, -4.85], [9.78, -5.72], [9.5, -5.84], [7.88, -5.84], [7.7, -5.7]];
     intake(mouth, -0.12, s);
     bar([9.4 * s, -4.82, -0.05], [9.05 * s, -5.52, -0.05], 0.11, 0.06, M.screen); bar([9.05 * s, -5.52, -0.05], [8.1 * s, -5.52, -0.05], 0.11, 0.06, M.screen);
-    patch(pod, 0, [[-0.7, 0.12], [-3.8, 0.1], [-3.8, 0.9], [-1.3, 0.88]], 0.04, M.shade, { s });
-    patch(pod, 0, [[-1.5, 0.3], [-3.2, 0.3], [-3.2, 0.75], [-1.5, 0.7]], 0.065, M.shade, { s });
-    patch(pod, 0, rect(-4.2, -6.8, 0.1, 0.85, 0.25), 0.05, M.shade, { s });
-    plates(pod, 6, -4.2, -20.0, { s, rows: [0.05, 0.95], chance: 0.55, material: M.shade, step: 2.2 });
-    plates(pod, 5, -4.2, -20.0, { s, rows: [0.05, 0.95], chance: 0.6, material: M.shade, step: 2.4 });
-    plates(pod, 3, -13.2, -20.2, { s, rows: [0.1, 0.9], chance: 0.8, material: M.shade, step: 2.2 });
+    patch(pod, 0, [[-0.7, 0.12], [-3.8, 0.1], [-3.8, 0.9], [-1.3, 0.88]], 0.04, M.pod, { s });
+    patch(pod, 0, [[-1.5, 0.3], [-3.2, 0.3], [-3.2, 0.75], [-1.5, 0.7]], 0.065, M.pod, { s });
+    patch(pod, 0, rect(-4.2, -6.8, 0.1, 0.85, 0.25), 0.05, M.pod, { s });
+    plates(pod, 6, -4.2, -20.0, { s, rows: [0.05, 0.95], chance: 0.55, material: M.pod, step: 2.2 });
+    plates(pod, 5, -4.2, -20.0, { s, rows: [0.05, 0.95], chance: 0.6, material: M.pod, step: 2.4 });
+    plates(pod, 3, -13.2, -20.2, { s, rows: [0.1, 0.9], chance: 0.8, material: M.pod, step: 2.2 });
     // Keel tread: the ribbed strip that hides the legs.
     const keel = (z) => (z > -2 ? -5.95 - (-0.2 - z) * 0.333 : z > -4 ? -6.55 - (-2 - z) * 0.425 : z > -12.8 ? -7.4 - ((-4 - z) / 8.8) * 0.3 : z > -15 ? -7.7 + ((-12.8 - z) / 2.2) * 0.6 : -7.1 + ((-15 - z) / 5.4) * 0.15);
     const strip = (z0, z1, w, h, m) => raise(X([[8.72 - w, keel(z0), z0], [8.72 + w, keel(z0), z0], [8.72 + w, keel(z1), z1], [8.72 - w, keel(z1), z1]]), [0, -1, 0], h, m, { bevel: 0 });
@@ -1253,8 +1380,8 @@ export function buildAndromeda(THREE) {
     blade(X([[10.5, -4.0, -21.4], [10.75, -4.12, -24.9], [10.6, -4.85, -24.2], [10.4, -4.85, -21.5]]), 0.14, M.hull);
     blade(X([[10.62, -4.25, -23.0], [10.8, -4.28, -24.6], [10.7, -4.7, -24.2], [10.6, -4.6, -22.8]]), 0.1, M.black);
     blade(X([[10.45, -5.2, -20.6], [10.9, -5.3, -24.8], [10.7, -5.45, -24.7], [10.4, -5.75, -22.8], [10.3, -5.7, -20.8]]), 0.14, M.hull);
-    blade(X([[8.95, -6.35, -20.8], [9.1, -6.3, -26.0], [8.95, -6.4, -26.9], [8.6, -6.6, -26.0], [8.4, -6.9, -21.2]]), 0.16, M.shade, 1);
-    blade(X([[8.1, -3.85, -21.2], [9.3, -3.9, -21.2], [9.5, -3.9, -25.6], [9.2, -3.95, -26.2], [8.3, -3.95, -25.0]]), 0.18, M.shade, 1);
+    blade(X([[8.95, -6.35, -20.8], [9.1, -6.3, -26.0], [8.95, -6.4, -26.9], [8.6, -6.6, -26.0], [8.4, -6.9, -21.2]]), 0.16, M.pod, 1);
+    blade(X([[8.1, -3.85, -21.2], [9.3, -3.9, -21.2], [9.5, -3.9, -25.6], [9.2, -3.95, -26.2], [8.3, -3.95, -25.0]]), 0.18, M.pod, 1);
     blade(X([[9.42, -3.9, -22.0], [9.52, -3.95, -25.8], [9.4, -4.85, -25.0], [9.3, -5.0, -22.2]]), 0.14, M.dark);
     // Thrusters in their white panel, and the louvred exhaust plate.
     raise(X([[10.32, -5.9, -15.4], [10.2, -5.86, -20.0], [10.08, -6.45, -19.8], [10.22, -6.75, -17.8], [10.24, -6.75, -15.4]]), [s, -0.2, 0], 0.06, M.hull);
@@ -1262,7 +1389,7 @@ export function buildAndromeda(THREE) {
     stage([[7.95, -4.12], [8.85, -4.08], [9.45, -4.55], [9.4, -5.6], [8.95, -6.05], [7.0, -6.3], [6.62, -6.0]], -22.45, s, [8.38, -5.02, 0.8], [7.3, -5.72, 0.3]);
     box(2.0, 0.2, 0.8, 8.4 * s, -6.62, -21.4, M.black, { bevel: 0.05 });
     // Bridge between pod and cowl.
-    cylinder(0.3, 1.0, 10.4 * s, -5.02, -2.1, M.shade, 'x', { segments: 14 }); cylinder(0.24, 0.5, 10.3 * s, -5.02, -1.75, M.steel, 'x', { segments: 14 });
+    cylinder(0.3, 1.0, 10.4 * s, -5.02, -2.1, M.pod, 'x', { segments: 14 }); cylinder(0.24, 0.5, 10.3 * s, -5.02, -1.75, M.steel, 'x', { segments: 14 });
     turret(10.35 * s, -6.6, -8.2, -1, `TurretBottom${side(s)}`);
     body(M.hull, [[-6.9, [9.9, -6.2], [10.8, -6.2], [10.7, -6.7], [10.0, -6.7]], [-9.4, [9.9, -6.2], [10.8, -6.2], [10.7, -6.7], [10.0, -6.7]]], { s });
 
@@ -1271,7 +1398,7 @@ export function buildAndromeda(THREE) {
     g.rotation.z = -0.62 * s;
     const armZ = [-7.2, -8.4, -18.0, -20.0];
     const across = [1.5, 2.05, 2.05, 1.6], thick = [0.28, 0.42, 0.42, 0.22];
-    skin(armZ.map((z, i) => { const w = across[i], h = thick[i]; return [[-w, -h + 0.1], [-w, h - 0.1], [-w + 0.12, h], [w - 0.12, h], [w, h - 0.1], [w, -h + 0.1], [w - 0.12, -h], [-w + 0.12, -h]].map(([x, y]) => [x, y, z]); }), M.shade, { parent: g, crease: 15 });
+    skin(armZ.map((z, i) => { const w = across[i], h = thick[i]; return [[-w, -h + 0.1], [-w, h - 0.1], [-w + 0.12, h], [w - 0.12, h], [w, h - 0.1], [w, -h + 0.1], [w - 0.12, -h], [-w + 0.12, -h]].map(([x, y]) => [x, y, z]); }), M.pod, { parent: g, crease: 15 });
     for (const v of [1, -1]) {
       const f = group('', 0, 0.42 * v, 0, g);
       if (v < 0) f.rotation.z = Math.PI;
@@ -1279,14 +1406,14 @@ export function buildAndromeda(THREE) {
       hatch(f, -10.0, 2.3, 2.1);
       hatch(f, -16.5, 2.3, 2.1);
       for (const z of [-11.7, -14.8]) box(2.8, 0.2, 0.3, 0, 0.06, z, M.black, { parent: f, bevel: 0.05 });
-      box(1.8, 0.14, 1.9, 0, 0.06, -13.25, M.shade, { parent: f, bevel: 0.05 });
+      box(1.8, 0.14, 1.9, 0, 0.06, -13.25, M.pod, { parent: f, bevel: 0.05 });
       slab([[-12.95, 0.06], [-13.55, 0.06], [-13.4, 0.3], [-13.1, 0.3]], -1.4, 1.4, M.dark, { parent: f });
       for (let i = 0; i < 4; i++) box(0.9, 0.1, 0.1, 0.4 * v, 0.16, -12.6 - i * 0.4, M.black, { parent: f });
     }
     for (const z of [-7.9, -18.9]) { cylinder(0.4, 0.8, -2.15 * s, 0, z, M.dark, 'z', { parent: g, segments: 18 }); cylinder(0.24, 0.9, -2.15 * s, 0, z, M.steel, 'z', { parent: g, segments: 14 }); }
     for (const z of [-7.6, -19.1]) { bar([-1.9 * s, -0.62, z], [1.9 * s, -0.7, z], 0.34, 0.14, M.hull, { parent: g }); bar([-1.7 * s, 0.62, z], [1.6 * s, 0.7, z], 0.16, 0.14, M.steel, { parent: g }); }
     // Belly shoulder the arm hangs from.
-    body(M.shade, [
+    body(M.pod, [
       [-7.0, [3.4, -2.2], [4.3, -2.3], [4.6, -2.7], [4.2, -3.1], [3.4, -3.3]],
       [-9.0, [3.4, -1.9], [4.6, -2.0], [5.0, -2.4], [4.5, -3.2], [3.4, -3.5]],
       [-19.0, [3.0, -1.7], [4.6, -1.9], [5.0, -2.3], [4.5, -3.0], [3.0, -3.1]],
@@ -1329,7 +1456,7 @@ export function buildAndromeda(THREE) {
     // The hold, shut until the ramp opens; the wall seen in the slits around the round doors.
     keep: (x, y, z) => (Math.abs(x) < 3.5 && z < 1.3 && z > -9.1 && y > -4.2 && y < -1.6)
       || (Math.abs(x) > 5.2 && Math.abs(x) < 5.8 && z < 1.2 && z > -3.2 && Math.abs(y) < 1.8),
-    noShadow: ['Glass', 'Lamp', 'Screen', 'Display', 'Duct', 'NavRed', 'NavGreen'],
+    noShadow: ['Glass', 'Lamp', 'Screen', 'Display', 'Duct', 'NavRed', 'NavGreen', 'Skylight'],
     maxEdge: 2.6,
     uv: (material, p, n) => boxMap(p, n),
   });

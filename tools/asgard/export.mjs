@@ -25,6 +25,7 @@
 //   node tools/asgard/export.mjs vanguard   → web/models/vanguard.glb (tools/vanguard/vanguard.js)
 //   node tools/asgard/export.mjs arrow      → web/models/arrow.glb (tools/arrow/arrow.js)
 //   node tools/asgard/export.mjs {stalker,warlock} → web/models/avenger-….glb (tools/titan/titan.js, other holds)
+//   node tools/asgard/export.mjs {aquila,taurus,phoenix,phoenix-emerald} → web/models/constellation-….glb (tools/andromeda/andromeda.js)
 //   node tools/asgard/export.mjs nomad      → web/models/nomad.glb (tools/nomad/nomad.js)
 //   node tools/asgard/export.mjs mustang    → web/models/mustang.glb (tools/mustang/mustang.js)
 //   node tools/asgard/export.mjs mustang-{vindicator,beta,gamma,delta,omega} → web/models/mustang-….glb (tools/mustang/mustang.js, other versions)
@@ -73,6 +74,10 @@ const SHIPS = {
   prospector: { module: '/tools/prospector/prospector.js', build: 'buildProspector', file: 'misc-prospector.glb' },
   freelancer: { module: '/tools/freelancer/freelancer.js', build: 'buildFreelancer', file: 'misc-freelancer.glb' },
   andromeda: { module: '/tools/andromeda/andromeda.js', build: 'buildAndromeda', file: 'constellation-andromeda.glb' },
+  aquila: { module: '/tools/andromeda/andromeda.js', build: 'buildAquila', file: 'constellation-aquila.glb' },
+  taurus: { module: '/tools/andromeda/andromeda.js', build: 'buildTaurus', file: 'constellation-taurus.glb' },
+  phoenix: { module: '/tools/andromeda/andromeda.js', build: 'buildPhoenix', file: 'constellation-phoenix.glb' },
+  'phoenix-emerald': { module: '/tools/andromeda/andromeda.js', build: 'buildPhoenixEmerald', file: 'constellation-phoenix-emerald.glb' },
   mole: { module: '/tools/mole/mole.js', build: 'buildMole', file: 'argo-mole.glb' },
   shiv: { module: '/tools/shiv/shiv.js', build: 'buildShiv', file: 'shiv.glb' },
   sabre: { module: '/tools/sabre/sabre.js', build: 'buildSabre', file: 'sabre.glb' },
