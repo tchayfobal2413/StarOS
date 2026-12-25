@@ -2,8 +2,8 @@
 // their concrete towers, the orbital laser platform, the control bunker, and the moon's ground. No game file
 // or texture is used; the paint on the towers is redrawn. One unit is about ten metres; distances are shortened to hold in one view.
 
-import * as THREE from 'three';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import * as THREE from './vendor/three.module.js';
+import { mergeVertices } from './vendor/addons/utils/BufferGeometryUtils.js';
 import { Kit } from './stations.js';
 import { random, rockShape, unit } from './worlds.js';
 

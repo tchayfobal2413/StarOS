@@ -28,6 +28,13 @@ body[data-tone="foot"] { --mode: var(--green); }
 body[data-tone="hx"] { --mode: var(--amber); }
 
 * { box-sizing: border-box; }
+/* While the app loads, and when it can't start (index.html). */
+#boot { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; background: var(--bg); }
+#boot[hidden] { display: none; }
+#boot h1 { margin: 0; font-size: 24px; font-weight: 300; }
+#boot p { margin: 0; max-width: 520px; color: var(--muted); }
+#boot button { padding: 12px 22px; font: inherit; color: var(--cyan); background: none; border: 1px solid currentColor; }
+#boot small { max-width: 520px; color: var(--muted); opacity: 0.8; user-select: text; -webkit-user-select: text; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
 body {
   font: 15px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;

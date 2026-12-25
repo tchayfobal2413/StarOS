@@ -2,9 +2,9 @@
 // of the executive hangar: red cards, contested zones with their 3D map, timers and steps (activities-data.js,
 // zones-data.js). Hathor and the mining have their own pages (hathor.js, mining.js).
 
-import { h } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useRef, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Icon } from './icons.js';
 import { GroupChip, GroupRow } from './online.js';

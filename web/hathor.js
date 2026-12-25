@@ -3,9 +3,9 @@
 // one before the end. The state lives on the PC (bridge/src/hathor.rs); the player ticks each step.
 // The scene is an original 3D model (hathor3d.js), with a 2D drawing where WebGL is missing; nothing is taken from the game.
 
-import { h } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useRef, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 import { Icon } from './icons.js';
 import { GroupChip } from './online.js';
 import { LOCALE } from './i18n.js';

@@ -1,9 +1,9 @@
 // The Carte page: the animated 3D Star Map (starmap.js) over the whole screen, with the search field at
 // the top left, and at the bottom the card of the place picked above the favorites.
 
-import { h } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useMemo, useRef, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Icon } from './icons.js';
 import { CatalogStatus, KINDS, PlaceSearch, ago, isFolder, routable, useCatalog } from './explorer.js';

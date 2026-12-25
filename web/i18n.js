@@ -29,7 +29,9 @@ export function setLang(code) {
 
 let exact = null; // normalized French text -> translation
 let patterns = []; // [regex, translation] for the keys with inserted values
-if (lang !== 'fr') {
+/** Settles once the dictionary is read: boot.js waits for it before it loads the app. No `await` at the top of a
+    module, which Safari has handled badly. */
+export const ready = lang === 'fr' ? Promise.resolve() : (async () => {
   try {
     const response = await fetch(`./i18n/${lang}.json`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -47,7 +49,7 @@ if (lang !== 'fr') {
   } catch (error) {
     console.warn('StarOS: dictionary not loaded, the app stays in French', error);
   }
-}
+})();
 
 function compile(key) {
   const parts = key.split(/(\{\d\})/);

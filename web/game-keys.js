@@ -1,9 +1,9 @@
 // Settings › Touches et voix › Aide-mémoire: the keys the player changed in the game (read by the bridge, gamekeys.rs)
 // and the game's default ones, to look up. Nothing here presses a key or changes the game.
 
-import { h } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useMemo, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Icon } from './icons.js';
 import { keyLabel } from './keys.js';

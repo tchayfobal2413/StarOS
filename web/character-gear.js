@@ -2,7 +2,7 @@
 // wears: this follows the taps made in StarOS once the game accepted them, and can be put right by hand.
 // Display only: nothing here sends anything to the game.
 
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from './vendor/preact-hooks.js';
 
 const KEY = 'staros.characterGear';
 

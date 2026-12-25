@@ -2,9 +2,9 @@
 // hathor-models.js. It only shows the state it is given (update) and tells which place was touched
 // (handlers.select): it never ticks a step nor starts the timer.
 
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import * as THREE from './vendor/three.module.js';
+import { OrbitControls } from './vendor/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from './vendor/addons/environments/RoomEnvironment.js';
 import { BUNKER, EMITTER, FEED, JOINT, LIVERY, MOON, OLP_AT, PAFS, PIT, bunker, deposit, grainTexture, ground, groundGeometry, paf, platform, stones } from './hathor-models.js';
 
 const { PI, abs, atan2, cos, exp, hypot, max, min, sin } = Math;

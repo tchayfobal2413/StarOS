@@ -1,8 +1,8 @@
 // The squadron in 3D: the ship each member of the group picked, in formation, turned with a finger.
 // The ships are StarOS's own models (models/); one that has none yet is drawn as a plain hologram.
 
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import * as THREE from './vendor/three.module.js';
+import { OrbitControls } from './vendor/addons/controls/OrbitControls.js';
 
 import { bleed, watch } from './bleed.js';
 import { LoadedModel, MODEL_SIZE, loadShip, studio } from './scene.js';

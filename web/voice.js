@@ -1,9 +1,9 @@
 // Voice commands: their part of the settings page. The PC listens (bridge/src/voice.rs) and runs the same macros as
 // the tiles; here the player turns it on, sees what it understood and chooses the phrases.
 
-import { h } from 'preact';
-import { useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { heardResult } from './connection.js';
 import { Portal } from './nav.js';

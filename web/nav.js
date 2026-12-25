@@ -2,9 +2,9 @@
 // bridge/src/nav.rs: it replays the player's inputs, as set up in the wizard below). The favorites
 // are kept on the PC, so every device sees the same ones. The Carte page itself is mapview.js.
 
-import { h, render } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h, render } from './vendor/preact.js';
+import { useEffect, useRef, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Icon } from './icons.js';
 import { viewResetAction } from './actions.js';

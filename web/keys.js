@@ -1,9 +1,9 @@
 // Game shortcuts as the bridge stores them ("LALT+F5", "F4+*") and as the app shows them
 // ("Alt G. + F5"), plus the editor used on the settings page: modifiers to hold, then the key.
 
-import { h } from 'preact';
-import { useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Portal } from './nav.js';
 

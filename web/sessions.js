@@ -1,8 +1,8 @@
 // Hangar › Sessions: the player's own play time, summed up on the PC (bridge/src/sessions.rs).
 
-import { h } from 'preact';
-import { useMemo, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useMemo, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Card } from './settings-parts.js';
 import { byDay, duration, totals } from './session-stats.js';

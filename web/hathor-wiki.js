@@ -2,9 +2,9 @@
 // what is found in the facilities. Written from public sources, listed at the end of the page; each fact says how sure
 // it is. Prices and contracts are a snapshot (CHECKED), not a live feed.
 
-import { h } from 'preact';
-import { useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 import { LOCALE } from './i18n.js';
 
 const html = htm.bind(h);

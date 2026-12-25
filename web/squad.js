@@ -2,9 +2,9 @@
 // tells the others what is flown: the player picks what the group sees, tap by tap. When another ship
 // is boarded, a reminder shows on this device only.
 
-import { h } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useMemo, useRef, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Icon } from './icons.js';
 import { baseShip, modelFor, shipWords } from './models.js';

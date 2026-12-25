@@ -1,9 +1,9 @@
 // The way to the game, one step at a time: the PC answers, Star Citizen answers, the buttons work. It takes the place of
 // the Vol page until then, and says what works without the game meanwhile. The first opening shows the same steps.
 
-import { h } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useRef, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Icon } from './icons.js';
 

@@ -5,12 +5,12 @@
 // A model the player provides (glTF/GLB, see useModel) can replace it.
 // Axes: 1 unit = 1 m, nose toward +Z, up = +Y, right wing = +X. Drag to orbit, pinch to zoom.
 
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import * as THREE from './vendor/three.module.js';
+import { OrbitControls } from './vendor/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from './vendor/addons/geometries/RoundedBoxGeometry.js';
+import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from './vendor/addons/loaders/DRACOLoader.js';
+import { RoomEnvironment } from './vendor/addons/environments/RoomEnvironment.js';
 
 import { addTracks } from './tracks.js';
 import { bleed, watch } from './bleed.js';

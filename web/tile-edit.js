@@ -3,9 +3,9 @@
 // game meanwhile: the tiles' own buttons are out of reach (style.css) and every click in the row is stopped here.
 // Each change is saved on the PC with the rest of the layout (layout.rs), or with the favorites (nav.js).
 
-import { h } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import { useEffect, useLayoutEffect, useRef, useState } from './vendor/preact-hooks.js';
+import htm from './vendor/htm.js';
 
 import { Portal } from './nav.js';
 import { SIZES } from './tiles.js';

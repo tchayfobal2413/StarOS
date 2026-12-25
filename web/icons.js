@@ -1,8 +1,8 @@
 // Original line icons in a cockpit-display style: 24 × 24, angular strokes, drawn in currentColor.
 // (Not taken from the game: its icons aren't licensed for reuse.)
 
-import { h } from 'preact';
-import htm from 'htm';
+import { h } from './vendor/preact.js';
+import htm from './vendor/htm.js';
 
 const html = htm.bind(h);
 

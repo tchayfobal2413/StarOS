@@ -2,7 +2,7 @@
 // noise, once per world, following hand-set looks (colors, seas, clouds, relief) chosen after seeing public
 // pictures of each world. No game image or texture is used, and the maps are not the real geography.
 
-import * as THREE from 'three';
+import * as THREE from './vendor/three.module.js';
 
 // MARK: - Small tools
 

@@ -8,8 +8,8 @@
 // coordinates: orbits are spaced evenly and places sit where their name hashes to. Only the hierarchy and
 // the order from the star are real. The worlds are painted in worlds.js, the stations modelled in stations.js.
 
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import * as THREE from './vendor/three.module.js';
+import { OrbitControls } from './vendor/addons/controls/OrbitControls.js';
 
 import { LoadedModel, MODEL_SIZE, loadShip, studio } from './scene.js';
 import { jumpPoint, stationMesh } from './stations.js';

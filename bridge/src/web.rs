@@ -244,14 +244,17 @@ async fn blueprint_how(State(state): State<AppState>, axum::extract::Path(id): a
     axum::Json(state.blueprints.how(&id).await).into_response()
 }
 
-async fn static_file(uri: Uri) -> Response {
+async fn static_file(uri: Uri, headers: axum::http::HeaderMap) -> Response {
     let path = uri.path().trim_start_matches('/');
     let path = if path.is_empty() { "index.html" } else { path };
     match Assets::get(path) {
         Some(file) => {
             let mime = mime_guess::from_path(path).first_or_octet_stream();
-            ([(header::CONTENT_TYPE, mime.as_ref().to_owned()), (header::CACHE_CONTROL, "no-cache".to_owned())], file.data)
-                .into_response()
+            // The tablet asks at each opening, but only downloads again what changed.
+            let tag = format!("\"{}\"", file.metadata.sha256_hash().iter().take(16).map(|b| format!("{b:02x}")).collect::<String>());
+            let known = headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).is_some_and(|v| v.contains(&tag));
+            let about = [(header::CONTENT_TYPE, mime.as_ref().to_owned()), (header::CACHE_CONTROL, "no-cache".to_owned()), (header::ETAG, tag)];
+            if known { (StatusCode::NOT_MODIFIED, about).into_response() } else { (about, file.data).into_response() }
         }
         None => (StatusCode::NOT_FOUND, "Not found").into_response(),
     }
@@ -749,6 +752,20 @@ mod tests {
     fn asgard_model_is_embedded() {
         assert!(Assets::get("models/anvil-asgard.glb").is_some());
         assert!(Assets::get("models/anvil-asgard.json").is_some());
+    }
+
+    #[tokio::test]
+    async fn files_already_there_are_not_sent_again() {
+        let ask = |tag: Option<header::HeaderValue>| {
+            let mut headers = axum::http::HeaderMap::new();
+            if let Some(tag) = tag { headers.insert(header::IF_NONE_MATCH, tag); }
+            static_file(Uri::from_static("/app.js"), headers)
+        };
+        let first = ask(None).await;
+        assert_eq!(first.status(), StatusCode::OK);
+        let tag = first.headers()[header::ETAG].clone();
+        assert_eq!(ask(Some(tag)).await.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(ask(Some(header::HeaderValue::from_static("\"old\""))).await.status(), StatusCode::OK);
     }
 
     #[test]

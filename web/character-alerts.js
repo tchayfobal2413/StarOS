@@ -2,7 +2,7 @@
 // cold, heat, radiation, a crime stat. Two halves: Alarms says which gesture plays now (character-pose.js draws it),
 // Surroundings draws what is in the air and the lights.
 
-import * as THREE from 'three';
+import * as THREE from './vendor/three.module.js';
 
 const { clamp, damp, smoothstep } = THREE.MathUtils;
 

@@ -1,7 +1,7 @@
 // What the Star Map is looking at: the folder open (a system, a planet…) and the place picked. The
 // map, its search field and the favorites all go through it.
 
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from './vendor/preact-hooks.js';
 
 const KEY = 'staros.navPath';
 
