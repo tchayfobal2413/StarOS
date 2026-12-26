@@ -8,5 +8,6 @@
     { "node": "Gear_F", "axis": "x", "angle": 97 },
     { "node": "Skid_F", "axis": "x", "angle": -97 },
     { "node": "GearDoor_F", "axis": "x", "angle": 13 }
-  ]
+  ],
+  "guns": [[-5.3, -1.72, 1.7, 0.3], [5.3, -1.72, 1.7, 0.3]]
 }

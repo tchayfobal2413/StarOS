@@ -9,5 +9,6 @@
     { "node": "WingTipL", "axis": "y", "angle": -36 },
     { "nodes": ["FinTopR", "FinTopL"], "axis": "x", "angle": -19.5 },
     { "nodes": ["FinLowR", "FinLowL"], "axis": "x", "angle": 18.3 }
-  ]
+  ],
+  "guns": [[-3.15, 4.51, 38.4, 0.13], [-2.55, 4.51, 38.4, 0.13], [2.55, 4.51, 38.4, 0.13], [3.15, 4.51, 38.4, 0.13]]
 }

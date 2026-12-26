@@ -13,6 +13,13 @@ const html = htm.bind(h);
 /** Newest first. `items`: icon (icons.js), title, one or two sentences. */
 export const NEWS = [
   {
+    id: 6,
+    date: '2026-12-26',
+    items: [
+      ['weapons', 'Ton vaisseau 3D tire avec toi', "Quand tu tires en jeu, des flammes et des traînées partent des canons de ton vaisseau dans StarOS. Le jeu indique seulement le recul : tous les canons s'animent ensemble, sans compter les tirs."],
+    ],
+  },
+  {
     id: 5,
     date: '2026-12-26',
     items: [

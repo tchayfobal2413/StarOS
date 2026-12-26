@@ -2069,5 +2069,7 @@
  "Crans Moteurs": "引擎格数",
  "Crans Boucliers": "护盾格数",
  "Appeler": "呼叫",
- "Allumer ou éteindre": "打开或关闭"
+ "Allumer ou éteindre": "打开或关闭",
+ "Ton vaisseau 3D tire avec toi": "你的 3D 飞船与你一同开火",
+ "Quand tu tires en jeu, des flammes et des traînées partent des canons de ton vaisseau dans StarOS. Le jeu indique seulement le recul : tous les canons s'animent ensemble, sans compter les tirs.": "你在游戏中开火时，StarOS 里飞船的炮口会喷出火焰和曳光。游戏只提供后坐力信息：所有火炮会一起播放动画，不计算射击次数。"
 }

@@ -3,5 +3,6 @@
   "ramp": [],
   "gear": [
     { "nodes": ["Gear_F", "Gear_R", "Gear_L"], "axis": "x", "angle": 90 }
-  ]
+  ],
+  "guns": [[0.0, -3.4, 9.7, 0.21]]
 }

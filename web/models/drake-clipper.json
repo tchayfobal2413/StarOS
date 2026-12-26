@@ -4,5 +4,6 @@
     { "nodes": ["Gear_RF", "Gear_LF", "Gear_RB", "Gear_LB"], "axis": "x", "angle": 90 },
     { "node": "WingR", "axis": "z", "angle": 90 },
     { "node": "WingL", "axis": "z", "angle": -90 }
-  ]
+  ],
+  "guns": [[-24.75, -1.85, 5.8, 0.14, "WingL"], [19.95, -1.85, 5.7, 0.14, "WingR"], [-10.9, -1.82, 5.25, 0.14, "WingL"], [17.15, -1.82, 5.15, 0.14, "WingR"]]
 }

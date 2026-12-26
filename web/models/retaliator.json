@@ -12,5 +12,6 @@
     { "node": "GearDoor_R", "axis": "z", "angle": -100 },
     { "node": "GearDoor_L", "axis": "z", "angle": 100 }
   ],
-  "vtol": { "nodes": ["Pod_RF", "Pod_LF", "Pod_RB", "Pod_LB", "Pod_RO", "Pod_LO"], "axis": "x", "angle": -90 }
+  "vtol": { "nodes": ["Pod_RF", "Pod_LF", "Pod_RB", "Pod_LB", "Pod_RO", "Pod_LO"], "axis": "x", "angle": -90 },
+  "guns": [[-1.43, -2.54, 29.83, 0.16], [1.41, -2.54, 29.83, 0.16], [-1.41, 6.58, 23.03, 0.16], [1.43, 6.58, 23.03, 0.16]]
 }

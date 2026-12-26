@@ -1,5 +1,6 @@
 {
   "look": [0.5, -0.2, 0.85],
   "ramp": { "node": "Ramp", "axis": "x", "angle": 32 },
-  "gear": { "nodes": ["Gear_RF", "Gear_LF", "Gear_RB", "Gear_LB"], "axis": "x", "angle": 90 }
+  "gear": { "nodes": ["Gear_RF", "Gear_LF", "Gear_RB", "Gear_LB"], "axis": "x", "angle": 90 },
+  "guns": [[-5.45, 0.35, 22.3, 0.3], [5.45, 0.35, 22.3, 0.3], [-5.45, -0.85, 22.1, 0.24], [5.45, -0.85, 22.1, 0.24]]
 }

@@ -10,5 +10,6 @@
   "vtol": [
     { "nodes": ["Nacelle_R", "Nacelle_L"], "axis": "x", "angle": -90 },
     { "nodes": ["Duct_R", "Duct_L"], "axis": "x", "angle": 90 }
-  ]
+  ],
+  "guns": [[-2.37, -1.86, 7.85, 0.27], [2.37, -1.86, 7.85, 0.27]]
 }

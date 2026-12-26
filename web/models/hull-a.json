@@ -5,5 +5,6 @@
     { "nodes": ["Foot_F", "Foot_R", "Foot_L", "Foot_B"], "axis": "x", "angle": 90 },
     { "nodes": ["Bay_FR", "Bay_R", "Bay_LI", "Bay_BR"], "axis": "z", "angle": 95 },
     { "nodes": ["Bay_FL", "Bay_L", "Bay_RI", "Bay_BL"], "axis": "z", "angle": -95 }
-  ]
+  ],
+  "guns": [[-0.36, -2.27, 15.22, 0.1], [0.36, -2.27, 15.22, 0.1]]
 }

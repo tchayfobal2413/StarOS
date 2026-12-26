@@ -6,5 +6,6 @@
   ],
   "vtol": [
     { "nodes": ["EngineFrontR", "EngineFrontL", "EngineRearR", "EngineRearL"], "axis": "x", "angle": -90 }
-  ]
+  ],
+  "guns": [[-0.52, -2.4, 23.66, 0.13], [0.52, -2.4, 23.66, 0.13], [-17.85, 0.0, 0.32, 0.16], [17.85, 0.0, 0.32, 0.16]]
 }

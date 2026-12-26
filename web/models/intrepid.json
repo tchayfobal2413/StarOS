@@ -8,5 +8,6 @@
     { "nodes": ["Gear_F", "Gear_R", "Gear_L"], "axis": "x", "angle": 90 },
     { "node": "Tip_R", "axis": "z", "angle": 78 },
     { "node": "Tip_L", "axis": "z", "angle": -78 }
-  ]
+  ],
+  "guns": [[-1.95, 0.25, 9.8, 0.22]]
 }

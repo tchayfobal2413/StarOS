@@ -1,4 +1,5 @@
 {
   "ramp": { "node": "Ramp", "axis": "x", "angle": -47 },
-  "gear": { "nodes": ["Gear_F", "Gear_R", "Gear_L"], "axis": "x", "angle": 90 }
+  "gear": { "nodes": ["Gear_F", "Gear_R", "Gear_L"], "axis": "x", "angle": 90 },
+  "guns": [[0.01, -1.94, 10.85, 0.12], [-3.65, -0.91, 0.76, 0.2], [3.65, -0.91, 0.76, 0.2]]
 }

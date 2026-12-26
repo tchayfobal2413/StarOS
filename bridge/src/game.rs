@@ -63,6 +63,45 @@ pub async fn run(addr: String, passphrase: PassphraseSource, mut publisher: Publ
     }
 }
 
+/// Measures the recoil the game reports, one log line per burst: nothing says when it is sent (every
+/// weapon? without a force-feedback stick?), so the log tells it.
+#[derive(Default)]
+struct Burst {
+    since: Option<Instant>,
+    last: Option<Instant>,
+    peak: f64,
+    frames: u32,
+}
+
+impl Burst {
+    /// Silence that ends a burst.
+    const GAP: Duration = Duration::from_millis(500);
+
+    /// Takes a frame; gives the burst that just ended: duration, strongest recoil, frames with some.
+    fn add(&mut self, recoil: f64, now: Instant) -> Option<(Duration, f64, u32)> {
+        if recoil > 0.0 {
+            self.since.get_or_insert(now);
+            self.last = Some(now);
+            self.peak = self.peak.max(recoil);
+            self.frames += 1;
+            return None;
+        }
+        let (since, last) = (self.since?, self.last?);
+        if now.duration_since(last) < Self::GAP {
+            return None;
+        }
+        let ended = std::mem::take(self);
+        Some((last - since, ended.peak, ended.frames))
+    }
+
+    fn log(&mut self, snapshot: &Snapshot, now: Instant) {
+        let Some((lasted, peak, frames)) = self.add(snapshot.gunfire, now) else { return };
+        let vehicle = snapshot.vehicle.as_ref().map_or("aucun", |v| v.name.as_str());
+        let guns = snapshot.weapons.as_ref().map_or(0, |w| w.list.iter().filter(|w| w.in_preset).count());
+        tracing::info!(vehicle, mode = snapshot.operator_mode.as_deref().unwrap_or("?"), guns, ms = lasted.as_millis() as u64, peak, frames, "tir");
+    }
+}
+
 /// Runs one game task until the game refuses the passphrase. Returns true then.
 async fn session(addr: &str, passphrase: Option<Passphrase>, publisher: &mut Publisher) -> bool {
     let (senders, mut receivers) = stream::channels();
@@ -72,6 +111,7 @@ async fn session(addr: &str, passphrase: Option<Passphrase>, publisher: &mut Pub
     );
 
     let mut missing = None;
+    let mut burst = Burst::default();
     let result = loop {
         tokio::select! {
             changed = receivers.frames.changed() => {
@@ -82,7 +122,9 @@ async fn session(addr: &str, passphrase: Option<Passphrase>, publisher: &mut Pub
                     frame.as_ref().map(|f| Snapshot::from_frame(f, contract.current()))
                 };
                 if let Some(snapshot) = &mut snapshot {
-                    fill_vehicle(snapshot, &mut missing, Instant::now());
+                    let now = Instant::now();
+                    fill_vehicle(snapshot, &mut missing, now);
+                    burst.log(snapshot, now);
                 }
                 publisher.publish(snapshot.as_ref());
             }
@@ -165,6 +207,18 @@ mod tests {
         })
         .await
         .expect("in time")
+    }
+
+    #[test]
+    fn a_burst_ends_after_a_silence() {
+        let (start, mut burst) = (Instant::now(), Burst::default());
+        let mut at = |recoil, ms| burst.add(recoil, start + Duration::from_millis(ms));
+        assert_eq!(at(0.0, 0), None);
+        for (recoil, ms) in [(0.3, 50), (0.0, 100), (0.8, 150), (0.0, 200), (0.4, 250), (0.0, 700)] {
+            assert_eq!(at(recoil, ms), None);
+        }
+        assert_eq!(at(0.0, 760), Some((Duration::from_millis(200), 0.8, 3)));
+        assert_eq!(at(0.0, 2000), None);
     }
 
     #[test]

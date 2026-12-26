@@ -10,5 +10,6 @@
     { "nodes": ["Foot_RB", "Foot_LB"], "axis": "x", "angle": 62 },
     { "node": "GearDoor_R", "axis": "z", "angle": 122 },
     { "node": "GearDoor_L", "axis": "z", "angle": -122 }
-  ]
+  ],
+  "guns": [[-3.72, -1.98, 10.73, 0.15], [3.72, -1.98, 10.73, 0.15]]
 }
