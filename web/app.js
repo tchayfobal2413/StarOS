@@ -19,6 +19,10 @@ import { Onward } from './onward.js';
 import { StarMapView } from './mapview.js';
 import { useCatalog } from './explorer.js';
 import { autoNav, useTripTracking } from './trip.js';
+import { CombatAlert, useCombat } from './combat.js';
+import { ServerChip, useServerHealth } from './server-health.js';
+import { Recover } from './recover.js';
+import { MeetAsk } from './meet.js';
 import { HathorGuide } from './hathor-wiki.js';
 import { HathorView, HathorPanel, HathorAlert, useHathorAlert, useHathorPreload } from './hathor.js';
 import { ActivityList, ActivityPage, ActivityTimer } from './activities.js';
@@ -48,7 +52,8 @@ function useConnection() {
 // MARK: - Root
 
 function App() {
-  const state = useConnection();
+  const link = useConnection();
+  const state = { ...link, server: useServerHealth(link.snapshot) };
   const [page, setPage] = useState(savedPage);
   // The activity on screen when the page is « activities »: 'hathor', 'exec', 'mining' (ACTIVITIES), or null for the
   // list; and the part of 'exec' to open, as { id }.
@@ -88,6 +93,7 @@ function App() {
   // `fromSeat`: the game left it out and the bridge read it from the seat's name; nothing else is known about it.
   const onFoot = !vehicle && !!state.snapshot?.pilot;
   if (onFoot) leaveShip();
+  const combat = useCombat(vehicle);
   // A jump starts: the map follows it (trip.js); this device may also open the map by itself.
   useTripTracking(state, useCatalog(state.catalog), () => { if (autoNav.get() && !wide) openPage('nav'); });
   // On foot the character takes the place of the ship, which has no energy to share either.
@@ -112,7 +118,7 @@ function App() {
   // Left: the big view of the screen. Below it, the screen's action tiles.
   const left = page === 'settings' ? html`<${SettingsPage} key="settings" connection=${connection} state=${state} onStart=${() => setStart(Math.max(1, startDone(state).indexOf(false)))} onClose=${back} />`
     : page === 'hangar' ? html`<${HangarPage} key="hangar" connection=${connection} state=${state} onClose=${back} onMap=${() => openPage('nav')} />`
-    : page === 'group' ? html`<${SquadPage} key="group" connection=${connection} state=${state} picking=${picking} onPick=${setPicking} onSettings=${groupSettings} />`
+    : page === 'group' ? html`<${SquadPage} key="group" connection=${connection} state=${state} picking=${picking} onPick=${setPicking} onSettings=${groupSettings} onMap=${() => openPage('nav')} />`
     : activity === 'exec' ? html`<${ActivityPage} key="exec" part=${part} connection=${connection} state=${state} onMenu=${() => openActivity(null)} onGroup=${openGroup} onClose=${back} />`
     : hathorOpen && guideOpen ? html`<${HathorGuide} key="guide" onClose=${() => setGuideOpen(false)} />`
     : hathorOpen ? html`<${HathorView} key="hathor" hathor=${state.hathor} />`
@@ -122,7 +128,7 @@ function App() {
     : page === 'nav' ? html`<${StarMapView} key="nav" state=${state} connection=${connection} />`
     : page === 'power' ? html`<${PowerView} key="power" connection=${connection} power=${state.power} nav=${state.nav} vehicle=${vehicle} />`
     : linking ? html`<${ConnectScreen} key="linking" state=${state} onOpen=${(id) => { if (id === 'blueprints') openHangar(id); openPage(id === 'blueprints' ? 'hangar' : id); }} />`
-    : html`<${Viewport} key="ship" state=${state} vehicle=${vehicle} />`;
+    : html`<${Viewport} key="ship" state=${state} vehicle=${vehicle} combat=${combat} />`;
   const deck = person ? html`<${CharacterDeck} key="foot" state=${state} connection=${connection} onTrigger=${trigger} onViewReset=${reset} />`
     : page === 'power' ? html`<${PowerDeck} key="power" connection=${connection} power=${state.power} nav=${state.nav} layout=${state.layout} />`
     : page === 'ship' && !linking ? html`<${ShipDeck} key="ship" vehicle=${vehicle} actions=${actions} layout=${state.layout} nav=${state.nav} onViewReset=${reset} />`
@@ -142,16 +148,19 @@ function App() {
     : html`<${ShipContext} key="ship" state=${state} vehicle=${vehicle} onPower=${() => openPage('power')} />`;
   return html`
     <div class="app">
-      <${TopBar} state=${state} connection=${connection} onActivity=${openActivity} onLink=${() => openPage('ship')} />
+      <${TopBar} state=${state} connection=${connection} onActivity=${openActivity} onLink=${() => openPage('ship')} onServer=${() => { openSection('help', 'server'); openPage('settings'); }} />
       ${!linking && state.link === 'open' && actions.size === 0 && state.status?.state === 'connected' && html`
         <p class="banner">Aucune action disponible : active « Game Telemetry Actions » dans le jeu pour utiliser les boutons.</p>`}
       <main class=${hathorOpen ? 'floating' : ''}>${left}${right}</main>
       ${deck}
       <${TabBar} state=${state} page=${person ? 'ship' : page} onPage=${openPage} vehicle=${vehicle} actions=${actions} onFoot=${onFoot} />
       <${HathorAlert} alert=${alert} onClose=${closeAlert} />
+      <${CombatAlert} combat=${combat} vehicle=${vehicle} weapons=${state.snapshot?.weapons} actions=${actions} connection=${connection} />
       ${!news.length && !linking && html`<div class="asks">
         ${newShip && page === 'ship' && html`<${ShipQuestion} key=${newShip.id} ship=${newShip} connection=${connection} onLater=${askLater} />`}
         <${GroupNews} state=${state} connection=${connection} />
+        <${Recover} state=${state} connection=${connection} />
+        <${MeetAsk} state=${state} connection=${connection} />
         <${SquadReminder} state=${state} wait=${!!newShip || picking || !!activity || page === 'settings'} open=${page === 'group'} onPick=${pickShip} />
         <${Onward} state=${state} connection=${connection} />
         <${Discovery} state=${state} connection=${connection} />
@@ -366,7 +375,7 @@ function linkLabel(state) {
 }
 
 /** `first`: at the first opening, nothing but the connection. */
-function TopBar({ state, connection, first = false, onActivity, onLink }) {
+function TopBar({ state, connection, first = false, onActivity, onLink, onServer }) {
   const vehicle = state.snapshot?.vehicle;
   const location = state.snapshot?.pilot?.location ?? [];
   const subtitle = location.length ? location.join(' › ') : vehicle?.manufacturer ?? state.snapshot?.seatName ?? '';
@@ -380,6 +389,7 @@ function TopBar({ state, connection, first = false, onActivity, onLink }) {
       <div class="header-right">
         <${UpdateButton} app=${state.app} />
         ${!first && html`<${ActivityTimer} state=${state} onOpen=${onActivity} />`}
+        ${!first && html`<${ServerChip} server=${state.server} onOpen=${onServer} />`}
         ${state.status?.state === 'demo' && html`<${DemoSwitch} state=${state} connection=${connection} />`}
         <${MicButton} connection=${connection} voice=${state.voice} />
         ${color === 'green' || color === 'purple' ? html`<span class="status ${color}"><i></i>${label}</span>`
@@ -424,9 +434,9 @@ function Toast({ feedback }) {
 
 // MARK: - 3D viewport and overlays
 
-function Viewport({ state, vehicle }) {
+function Viewport({ state, vehicle, combat }) {
   const container = useRef(null);
-  const model = useShipModel(container, vehicle, state.snapshot);
+  const model = useShipModel(container, vehicle, state.snapshot, combat);
   const generic = vehicle && model.state !== 'ready' && !/asgard/i.test(`${vehicle.name} ${vehicle.className}`);
   return html`
     <section class="viewport ship-view">

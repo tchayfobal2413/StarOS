@@ -1998,6 +1998,7 @@ button.sq-tag { pointer-events: auto; cursor: pointer; }
 .sq-out div { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; font-size: 14px; background: rgba(8, 18, 28, 0.8); border: 1px solid var(--line); }
 .sq-out small { font-size: 12px; color: var(--muted); }
 .sq-mine { flex: none; display: flex; align-items: center; gap: 16px; max-width: 100%; padding: 12px 14px 12px 18px; background: rgba(8, 18, 28, 0.86); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); pointer-events: auto; }
+.sq-right .sq-mine { justify-content: space-between; }
 .sq-mine > span { min-width: 0; }
 .sq-mine small { display: block; font-size: 12px; color: var(--muted); }
 .sq-mine b { font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
@@ -2179,3 +2180,68 @@ main > .viewport.sq:only-child { flex: 1; height: auto; }
   .ob-foot { padding: 12px 16px 18px; }
 }
 @media (max-width: 600px) { .ob > nav button small { display: none; } .ob-row { flex-wrap: wrap; } .ob-row > span { flex-basis: 60%; } .ob-foot span { display: none; } }
+
+/* Combat alerts, over every page */
+.cb { position: fixed; inset: 0 0 calc(-1 * var(--gap)); z-index: 68; pointer-events: none; --hot: var(--red); }
+.cb.near { --hot: var(--orange); }
+.cb-edge { position: absolute; inset: 0; box-shadow: inset 0 0 90px 10px color-mix(in srgb, var(--hot) 55%, transparent); animation: cb-pulse 0.7s ease-in-out infinite alternate; }
+.cb.hit .cb-edge { animation: cb-fade 0.8s ease-out forwards; }
+.cb.near .cb-edge { opacity: 0.5; animation: none; }
+.cb-card { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); width: max-content; max-width: 92vw; display: flex; flex-direction: column; gap: 12px; padding: 14px 20px;
+  background: rgba(34, 6, 12, 0.94); border: 1px solid var(--hot); border-top-width: 3px; box-shadow: 0 0 34px color-mix(in srgb, var(--hot) 40%, transparent); }
+.cb.near .cb-card { background: rgba(34, 18, 6, 0.94); }
+.cb-head { display: flex; align-items: center; gap: 16px; }
+.cb-head svg.icon { flex: none; font-size: 32px; color: var(--hot); }
+.cb-head span { display: flex; flex-direction: column; gap: 2px; }
+.cb-head b { font-size: 24px; font-weight: 600; letter-spacing: 0.02em; }
+.cb-head small { font-size: 14px; color: #f0c4c9; }
+.cb-launch { display: flex; gap: 10px; pointer-events: auto; }
+.cb-launch button { all: unset; box-sizing: border-box; cursor: pointer; flex: 1; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 68px; padding: 0 22px; font-size: 18px;
+  background: color-mix(in srgb, var(--hot) 24%, transparent); border: 1px solid var(--hot); }
+.cb-launch button:active { background: color-mix(in srgb, var(--hot) 50%, transparent); }
+.cb-launch button:disabled { opacity: 0.4; }
+.cb-launch button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.cb-launch svg.icon { font-size: 24px; }
+.cb-launch b { font-weight: 600; }
+.cb-launch em { font-style: normal; font-variant-numeric: tabular-nums; color: #f0c4c9; }
+@keyframes cb-pulse { from { opacity: 0.35; } }
+@keyframes cb-fade { to { opacity: 0; } }
+@media (max-width: 600px) { .cb-card { width: 92vw; padding: 12px 14px; } .cb-head b { font-size: 20px; } .cb-launch button { min-height: 60px; padding: 0 10px; font-size: 16px; gap: 8px; } }
+@media (prefers-reduced-motion: reduce) { .cb .cb-edge { animation: none; opacity: 0.6; } }
+
+/* What can wait gives way to the alert. */
+.app:has(> .cb) > .asks, .cb ~ .asks { visibility: hidden; }
+
+/* State of the game's server */
+.srv { all: unset; box-sizing: border-box; cursor: pointer; flex: none; display: flex; align-items: center; gap: 7px; min-height: 44px; font-size: 13px; color: var(--muted); }
+.srv i, .srv-say > i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.srv.orange i, .srv-say.orange > i { background: var(--orange); } .srv.red i, .srv-say.red > i { background: var(--red); }
+.srv b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
+.srv.orange b { color: var(--orange); } .srv.red b { color: var(--red); }
+.srv small { font-size: 11px; }
+.srv:focus-visible { outline: 2px solid var(--accent); }
+@media (max-width: 1000px) { .srv span { display: none; } }
+@media (max-width: 700px) { .srv small { display: none; } }
+.srv-say { display: flex; align-items: center; gap: 18px; padding: 6px 0 22px; }
+.srv-say > i { width: 14px; height: 14px; }
+.srv-say span { display: flex; flex-direction: column; gap: 4px; }
+.srv-say b { font-size: 22px; font-weight: 500; }
+.srv-say small { font-size: 14px; line-height: 1.45; color: var(--muted); max-width: 62ch; }
+.srv-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; line-height: 1.45; }
+.srv-shard { margin: 0; font: 16px var(--mono); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.row.setting b.green, .hg-count b.green, .ss-session small.green { color: var(--green); }
+.row.setting b.orange { color: var(--orange); } .row.setting b.red, .hg-count b.red, .ss-session small.red { color: var(--red); }
+.ss-session > button > b { text-align: right; }
+.ss-session > button > b small { display: block; margin-top: 3px; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* Meeting place of the group */
+.badge.meet { color: var(--green); border-color: color-mix(in srgb, var(--green) 50%, transparent); }
+.sq-right { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 10px; max-width: 100%; }
+.sq-meet { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: rgba(8, 18, 28, 0.86); border: 1px solid color-mix(in srgb, var(--green) 45%, transparent); }
+.sq-meet.none { border-color: var(--line); }
+.sq-meet > svg.icon { flex: none; font-size: 22px; color: var(--green); }
+.sq-meet.none > svg.icon { color: var(--muted); }
+.sq-meet > span { flex: 1; min-width: 0; }
+.sq-meet b { display: block; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.sq-meet small { font-size: 12px; color: var(--muted); }
+.sq-meet .mode { flex: none; min-height: 44px; padding: 0 14px; }

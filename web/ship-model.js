@@ -9,8 +9,9 @@ import { modelFor } from './models.js';
 let boarded = null; // the ship whose arrival was already shown
 export const leaveShip = () => { boarded = null; };
 
-/** Draws `vehicle` in `container` (a ref), firing when `snapshot` reports recoil; returns how its model stands: {state: 'none' | 'loading' | 'ready' | 'error', file}. */
-export function useShipModel(container, vehicle, snapshot = null) {
+/** Draws `vehicle` in `container` (a ref), firing when `snapshot` reports recoil and with what threatens it
+ *  (`combat`, combat.js); returns how its model stands: {state: 'none' | 'loading' | 'ready' | 'error', file}. */
+export function useShipModel(container, vehicle, snapshot = null, combat = null) {
   const scene = useRef(null);
   useEffect(() => {
     scene.current = new ShipScene(container.current);
@@ -19,6 +20,8 @@ export function useShipModel(container, vehicle, snapshot = null) {
   useEffect(() => scene.current?.update(vehicle), [vehicle]);
   // Each snapshot counts, even with the same recoil: the guns stop shortly after the last one.
   useEffect(() => scene.current?.fire(snapshot?.gunfire ?? 0), [snapshot]);
+
+  useEffect(() => { if (combat) scene.current?.threaten(combat); }, [combat?.missile, combat?.hits]);
 
   const [model, setModel] = useState({ state: 'none' });
   const shipKey = vehicle ? `${vehicle.name}|${vehicle.className}` : '';

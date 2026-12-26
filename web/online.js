@@ -38,6 +38,7 @@ export function tapText({ name, op }) {
     step: () => `${stepName(op.key)} · ${op.done ? 'fait' : 'décoché'}`,
     timer: () => `${stepName(op.key)} · minuteur ${op.ago == null ? 'arrêté' : 'lancé'}`,
     reset: () => `${EXEC.name} remis à zéro`,
+    meet: () => (op.place ? `rendez-vous à ${op.place.name}` : 'rendez-vous annulé'),
   }[op.op];
   return what ? `${name} : ${what()}` : null;
 }
@@ -247,7 +248,7 @@ function Forget({ send }) {
 function ProfileSettings({ online, send }) {
   const [key, setKey] = useState(null);
   return html`
-    <${Card} title="Mon profil" note="Tes amis et ton groupe voient ton pseudo et si StarOS est ouvert. Ton groupe voit aussi le vaisseau que tu choisis dans l'escadre. Jamais ta position ni ton compte RSI.">
+    <${Card} title="Mon profil" note="Tes amis et ton groupe voient ton pseudo et si StarOS est ouvert. Ton groupe voit aussi le vaisseau que tu choisis dans l'escadre et le rendez-vous que tu proposes. Jamais ta position ni ton compte RSI.">
       <${Field} label="Pseudo" keep button="Changer" value=${online.me.name} onSend=${(name) => send('profileRename', { name }, 'Pseudo changé')} />
       ${key ? html`<div class="set-field"><span>Code de secours<small>Note-le et ne le donne à personne : il ouvre ton profil sur un autre PC.</small></span><b class="grp-code key">${key}</b></div>`
         : html`<button class="mode" onClick=${async () => { const reply = await send('profileKey', {}); if (reply?.outcome === 'ok') setKey(reply.message); }}>Voir mon code de secours</button>`}

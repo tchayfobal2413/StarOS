@@ -57,6 +57,10 @@ pub struct Demo {
     pub route: Option<String>,
     /// Where the last jump ended: outermost first, like the game's location.
     place: Vec<String>,
+    /// The missile on its way was fooled by a countermeasure.
+    evaded: bool,
+    /// Where the pilot died (`demo_death`).
+    death: Option<crate::life::Death>,
 }
 
 impl Default for Demo {
@@ -162,6 +166,8 @@ impl Demo {
             weapons: Weapons { preset_index: 1, decoys: Some(24), noise: Some(12), ..Weapons::default() },
             route: None,
             place: vec!["Stanton".into(), "Hurston".into()],
+            evaded: false,
+            death: None,
         }
     }
 
@@ -179,6 +185,8 @@ impl Demo {
             contract: Some(self.contract.clone()),
             weapons: (!self.on_foot).then(|| self.weapons.clone()),
             gunfire: self.gunfire(),
+            server: Some(self.server()),
+            death: self.death.clone(),
         }
     }
 
@@ -192,12 +200,48 @@ impl Demo {
         if self.sequence % 3 == 0 { 0.6 } else { 0.35 }
     }
 
+    /// The server slows down for 15 s every minute.
+    fn server(&self) -> Server {
+        let second = self.sequence / 20;
+        let wave = (second as f64 * 0.7).sin();
+        let slow = second % 60 >= 45;
+        Server {
+            pc_fps: Some((74.0 + 4.0 * wave).round()),
+            fps: Some(if slow { 7.0 + wave.round() } else { 27.0 + 2.0 * wave.round() }),
+            worst_ms: Some(if slow { 310.0 } else { 48.0 }),
+            ping: Some((42.0 + 6.0 * wave).round()),
+            loss: Some(0.0),
+            shard: Some("eu1b-demo-010".into()),
+        }
+    }
+
+    /// In combat: a missile that hits after 4 s unless a countermeasure is launched, then something close by.
+    fn fight(&mut self) {
+        let phase = self.airborne_ticks % 1200;
+        let combat = self.airborne_ticks > 0 && self.vehicle.master_mode == MasterMode::Scm;
+        let start = if phase >= 800 { 900 } else { 100 };
+        let since = phase.checked_sub(start).filter(|_| combat);
+        if since == Some(0) { self.evaded = false; }
+        let coming = since.is_some_and(|t| t < 80) && !self.evaded;
+        let hit = since.is_some_and(|t| (80..100).contains(&t)) && !self.evaded;
+        if since == Some(80) && hit {
+            self.vehicle.health = self.vehicle.health.map(|h| if h < 0.4 { 0.92 } else { h - 0.06 });
+        }
+        let close = combat && (1080..1130).contains(&phase);
+        let light = |on: bool| if on { Light { level: LightLevel::Major, flashing: true } } else { Light::new(LightLevel::Nominal) };
+        let lights = &mut self.vehicle.annunciators;
+        lights.insert("MISL", light(coming));
+        lights.insert("HIT", light(hit));
+        lights.insert("PROX", light(close));
+    }
+
     /// Advances the simulation by one frame (50 ms).
     pub fn tick(&mut self) {
         self.sequence += 1;
         self.update_weapons();
         let powered = self.vehicle.power.as_ref().is_some_and(|p| p.powerplants);
         self.fly(powered);
+        self.fight();
         let v = &mut self.vehicle;
         let shields_on = powered && v.power.as_ref().is_some_and(Power::shields);
         if let Some(shields) = v.shields.as_mut() {
@@ -312,6 +356,7 @@ impl Demo {
     }
 
     fn apply_weapons(&mut self, action: &str) -> Option<bool> {
+        if action.contains("countermeasure") { self.evaded = true; }
         let w = &mut self.weapons;
         let launch = |left: &mut Option<u32>| left.as_mut().map(|n| *n = n.saturating_sub(1)).is_some();
         let done = match action {
@@ -336,6 +381,11 @@ impl Demo {
         // The web app's « Vaisseau / Personnage » button, shown in the demo only.
         if let "demo_on_foot" | "demo_aboard" = action {
             self.on_foot = action == "demo_on_foot";
+            return true;
+        }
+        // For trying things only: the web app has no button for it.
+        if action == "demo_death" {
+            self.death = Some(crate::life::Death { at: crate::hathor::now_ms(), place: vec!["Stanton".into(), "Crusader".into(), "Daymar".into()], ship: Some(self.vehicle.name.clone()) });
             return true;
         }
         if CHARACTER_ACTIONS.contains(&action) {
@@ -530,5 +580,24 @@ mod tests {
         for action in ACTIONS {
             assert!(Demo::new().apply(action), "{action}");
         }
+    }
+
+    #[test]
+    fn a_countermeasure_fools_the_missile() {
+        let flown = |launch: bool| {
+            let mut demo = Demo::new();
+            demo.apply("v_master_mode_set_scm");
+            demo.apply("v_retract_landing_system");
+            let (mut warned, mut hit) = (false, false);
+            for _ in 0..260 {
+                demo.tick();
+                let lit = |name: &str| demo.vehicle.annunciators[name].level == LightLevel::Major;
+                (warned, hit) = (warned || lit("MISL"), hit || lit("HIT"));
+                if launch && lit("MISL") { demo.apply("v_weapon_countermeasure_decoy_launch"); }
+            }
+            (warned, hit, demo.vehicle.health == Some(0.92))
+        };
+        assert_eq!(flown(false), (true, true, false));
+        assert_eq!(flown(true), (true, false, true));
     }
 }

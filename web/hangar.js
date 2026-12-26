@@ -62,7 +62,7 @@ export function HangarPage({ connection, state, onClose, onMap }) {
   const sections = [
     ['ships', 'Vaisseaux', 'ship', fleet?.ships.length ? plural(fleet.ships.length, 'vaisseau', 'vaisseaux') : 'Où tu les as laissés'],
     ['blueprints', 'Blueprints', 'mobiglas', names ? plural(Object.keys(names).length, 'reçu') : 'Plans de fabrication'],
-    ['sessions', 'Sessions', 'refresh', 'Ton temps de jeu'],
+    ['sessions', 'Sessions', 'refresh', 'Ton temps de jeu et tes gains'],
   ];
   return html`
     <section class="settings hangar">

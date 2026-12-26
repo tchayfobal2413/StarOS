@@ -7,6 +7,7 @@ Le petit serveur commun aux joueurs qui utilisent StarOS : la carte partagée, l
 - Un lieu, quand un joueur appuie pour l'ajouter : nom (celui que donne le jeu), type, planète et système.
 - Un pseudo, des amis et un groupe, si le joueur crée un profil. Pas de mot de passe, pas de compte RSI ; seule l'empreinte de la clé du profil est gardée.
 - Dans un groupe, les étapes cochées et les minuteurs lancés dans StarOS (Hathor et hangar exécutif), et si StarOS est ouvert.
+- Dans un groupe, un lieu de rendez-vous choisi à la main sur la carte (son nom, qui l'a proposé et quand).
 
 Rien d'autre de la télémétrie du jeu : ni position, ni vaisseau, ni identifiant du jeu. Les adresses IP servent à limiter les abus, une heure au plus et en mémoire. La page `/privacy` l'explique aux joueurs.
 

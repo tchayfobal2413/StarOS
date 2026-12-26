@@ -15,7 +15,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::store::{Refusal, Store};
+use crate::store::{clean, fits, Refusal, Store};
 
 pub const TABLES: &str = "
     CREATE TABLE IF NOT EXISTS groups (
@@ -96,6 +96,23 @@ pub struct Shared {
     /// When each timer started (Unix ms, this server's clock).
     pub timers: BTreeMap<String, i64>,
     pub hathor: Hathor,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meet: Option<Meeting>,
+}
+
+/// A place of the map, by its names.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Spot { pub name: String, pub parent: String, pub system: String }
+
+/// Where the group meets: picked on the map by a member, never read from the game.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Meeting {
+    pub name: String,
+    pub parent: String,
+    pub system: String,
+    pub by: String,
+    pub at: i64,
 }
 
 /// One tap of a member. Times are given as "ms ago": the clocks of the players differ.
@@ -109,6 +126,8 @@ pub enum Op {
     HathorFire { ago: i64 },
     HathorReset,
     HathorSettings { site: String, duration_min: u32, respawn_min: u32, warn_min: u32 },
+    /// None calls it off.
+    Meet { place: Option<Spot> },
 }
 
 fn valid(key: &str) -> bool {
@@ -129,6 +148,12 @@ impl Shared {
             Op::Reset { activity } => self.done.retain(|k| k.split_once('/').is_none_or(|(a, _)| a != activity)),
             Op::HathorStep { step, done } => *self.hathor.steps.get_mut(*step).ok_or(WRONG)? = *done,
             Op::HathorFire { ago } => { self.hathor.steps = [true; 5]; self.hathor.fired_at = Some(since(*ago)); }
+            Op::Meet { place: None } => self.meet = None,
+            Op::Meet { place: Some(spot) } => {
+                let [name, parent, system] = [&spot.name, &spot.parent, &spot.system].map(|t| clean(t));
+                if ![&name, &parent, &system].iter().all(|t| fits(t)) { return Err(Refusal::Invalid("Nom de lieu invalide")); }
+                self.meet = Some(Meeting { name, parent, system, by: String::new(), at: now_ms() });
+            }
             Op::HathorReset => { self.hathor.steps = [false; 5]; self.hathor.fired_at = None; }
             Op::HathorSettings { site, duration_min, respawn_min, warn_min } => {
                 let h = &mut self.hathor;
@@ -432,6 +457,7 @@ impl Store {
         let (state, name): (String, String) = self.0.query_row("SELECT g.state, p.name FROM groups g, players p WHERE g.id = ?1 AND p.id = ?2", params![team, id], |r| Ok((r.get(0)?, r.get(1)?)))?;
         let mut state: Shared = serde_json::from_str(&state).unwrap_or_default();
         state.apply(op)?;
+        if let (Op::Meet { .. }, Some(meet)) = (op, state.meet.as_mut()) { meet.by.clone_from(&name); }
         let last = serde_json::json!({ "by": id, "name": name, "op": op });
         self.0.execute("UPDATE groups SET state = ?2, last = ?3, revision = revision + 1 WHERE id = ?1", params![team, serde_json::to_string(&state).unwrap_or_default(), last.to_string()])?;
         Ok(())

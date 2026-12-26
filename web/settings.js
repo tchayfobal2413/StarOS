@@ -14,6 +14,8 @@ import { KeyField, keyLabel } from './keys.js';
 import { ShortcutEditor, ShortcutList } from './shortcuts.js';
 import { DECK_NAMES, SHORTCUT_DECKS, SIZES, arrange, arrangement, stored } from './tiles.js';
 import { autoNav } from './trip.js';
+import { combatAlerts, combatSound } from './combat.js';
+import { ServerPage } from './server-health.js';
 import { PlacesSettings } from './discover.js';
 import { Card, Row, Switch } from './settings-parts.js';
 import { BetterVoice, VoiceHome, VoiceMore, VoiceSay, VoiceTrigger } from './voice.js';
@@ -165,7 +167,17 @@ function FlightHome({ connection, state: { power }, onOpen }) {
           <${Row} label="Touches de l'énergie" hint="Celles que StarOS presse sur le PC" onPress=${() => onOpen('used')} />
         </div>
       <//>
+      <${CombatCard} />
     </div>`;
+}
+
+function CombatCard() {
+  const [on, setOn] = useState(combatAlerts.get), [sound, setSound] = useState(combatSound.get);
+  return html`
+    <${Card} wide title="Alertes de combat" note="Missile en approche, impact, collision proche : sur cet appareil, quelle que soit la page.">
+      <${Switch} label="Afficher les alertes" on=${on} onChange=${(v) => { combatAlerts.set(v); setOn(v); }} />
+      <${Switch} label="Son des alertes" hint="Touche l'écran une fois après l'ouverture de StarOS pour l'autoriser" on=${on && sound} disabled=${!on} onChange=${(v) => { combatSound.set(v); setSound(v); }} />
+    <//>`;
 }
 
 function MapHome({ connection, state: { nav, catalog }, onOpen, onWizard }) {
@@ -231,6 +243,7 @@ function HelpHome({ state, onOpen, onStart }) {
       <${Card} title="Aide">
         <div class="rows">
           <${Row} label="Connexion" hint="iPad, PC et jeu : où ça bloque" value=${link} tone=${tone} onPress=${() => onOpen('link')} />
+          <${Row} label="État du serveur" hint="Serveur, connexion ou PC : ce qui ralentit le jeu" value=${state.server ? null : 'À activer'} onPress=${() => onOpen('server')} />
           <${Row} label="Première ouverture" hint="Ton vaisseau, ta carte, tes amis" value=${made === 3 ? '✓ Terminée' : `${made} sur 3`} tone=${made === 3 ? 'green' : ''} onPress=${onStart} />
           <${Row} label="Nouveautés" hint="Ce que les mises à jour apportent" onPress=${() => onOpen('news')} />
           <${Row} label="Signaler un bug" hint="Prépare un rapport que tu relis avant de l'envoyer" onPress=${() => onOpen('bug')} />
@@ -543,6 +556,7 @@ const PAGES = {
   gamekeys: ['keys', 'Aide-mémoire', GameKeysSettings],
   afk: ['keys', 'Anti-AFK', AfkSettings],
   link: ['help', 'Connexion', LinkPage],
+  server: ['help', 'État du serveur', ServerPage],
   news: ['help', 'Nouveautés', NewsPage],
   bug: ['help', 'Signaler un bug', BugReport],
 };

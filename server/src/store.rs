@@ -56,12 +56,18 @@ fn compact(text: &str) -> String {
     text.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
+pub fn clean(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+/// Reads like the name of a place.
+pub fn fits(text: &str) -> bool {
+    (2..=80).contains(&text.chars().count()) && !text.contains("://") && !text.chars().any(|c| c.is_control() || "<>{}\\".contains(c)) && compact(text).len() >= 2
+}
+
 impl Place {
     fn checked(self) -> Result<Self, Refusal> {
-        let clean = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
         let place = Place { name: clean(&self.name), kind: self.kind, parent: clean(&self.parent), system: clean(&self.system) };
-        let fits = |text: &str| (2..=80).contains(&text.chars().count()) && !text.chars().any(|c| c.is_control() || "<>{}\\".contains(c)) && compact(text).len() >= 2;
-        if !fits(&place.name) || place.name.contains("://") {
+        if !fits(&place.name) {
             return Err(Refusal::Invalid("Nom de lieu invalide"));
         }
         if !fits(&place.parent) || !fits(&place.system) {

@@ -13,6 +13,17 @@ const html = htm.bind(h);
 /** Newest first. `items`: icon (icons.js), title, one or two sentences. */
 export const NEWS = [
   {
+    id: 7,
+    date: '2026-12-26',
+    items: [
+      ['warning', 'Alertes de combat', "Missile en approche, impact, collision proche : StarOS te prévient en grand et avec un son, et ton vaisseau 3D le montre. Tes leurres et tes brouilleurs sont à portée de doigt."],
+      ['power', 'Qui fait ramer le jeu ?', "Le serveur, ta connexion ou ton PC : la réponse est en haut de l'écran. À activer une fois dans le jeu, voir Réglages › Aide et à propos › État du serveur."],
+      ['refresh', 'Tes gains par session', "Hangar › Sessions montre les aUEC reçus et dépensés, ton gain par heure et tes meilleures sessions. Rien ne quitte ton PC."],
+      ['pin', 'Retrouver ton équipement', "Après une mort, StarOS te montre où c'est arrivé et te propose la route quand tu reprends un vaisseau."],
+      ['group', 'Rendez-vous de groupe', "Choisis un lieu sur la carte et propose-le à ton groupe : chacun trace sa route d'un appui."],
+    ],
+  },
+  {
     id: 6,
     date: '2026-12-26',
     items: [

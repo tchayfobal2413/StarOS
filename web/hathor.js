@@ -7,6 +7,7 @@ import { h } from './vendor/preact.js';
 import { useEffect, useRef, useState } from './vendor/preact-hooks.js';
 import htm from './vendor/htm.js';
 import { Icon } from './icons.js';
+import { beep } from './sound.js';
 import { GroupChip } from './online.js';
 import { LOCALE } from './i18n.js';
 
@@ -66,32 +67,6 @@ function useTick(ms, on = true) {
 }
 
 // MARK: - Alerts (respawn, end soon), with a beep
-
-let audio = null;
-// Safari only plays sound after a tap: the first tap anywhere unlocks it.
-document.addEventListener('pointerdown', () => {
-  try {
-    audio ??= new (window.AudioContext || window.webkitAudioContext)();
-    if (audio.state === 'suspended') audio.resume();
-  } catch { /* no Web Audio */ }
-}, { once: false, passive: true });
-
-function beep(times = 3) {
-  if (!audio) return;
-  const t0 = audio.currentTime + 0.05;
-  for (let i = 0; i < times; i++) {
-    const osc = audio.createOscillator();
-    const gain = audio.createGain();
-    osc.type = 'square';
-    osc.frequency.value = i % 2 ? 660 : 880;
-    gain.gain.setValueAtTime(0.0001, t0 + i * 0.32);
-    gain.gain.exponentialRampToValueAtTime(0.25, t0 + i * 0.32 + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.32 + 0.26);
-    osc.connect(gain).connect(audio.destination);
-    osc.start(t0 + i * 0.32);
-    osc.stop(t0 + i * 0.32 + 0.28);
-  }
-}
 
 const SEEN_KEY = 'staros.hathorAlerts';
 

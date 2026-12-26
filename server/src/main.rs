@@ -343,6 +343,13 @@ mod tests {
         assert_eq!(go(&b, "POST", "/v1/group/taps", tap(json!({ "op": "step", "key": "exec/board-1", "done": true }))).await.0, 200);
         let seen = go(&a, "GET", "/v1/me", None).await.1["group"].clone();
         assert_eq!((&seen["state"]["hathor"]["steps"][1], &seen["state"]["done"], &seen["last"]["name"], &seen["revision"]), (&json!(true), &json!(["exec/board-1"]), &json!("Bob"), &json!(3)));
+        // A meeting place: names only, by whom, and called off by anyone.
+        let meet = |place: Value| tap(json!({ "op": "meet", "place": place }));
+        assert_eq!(go(&b, "POST", "/v1/group/taps", meet(json!({ "name": "<b>", "parent": "Hurston", "system": "Stanton" }))).await.0, 422);
+        assert_eq!(go(&b, "POST", "/v1/group/taps", meet(json!({ "name": "Lorville", "parent": "Hurston", "system": "Stanton", "x": 1 }))).await.0, 422, "nothing else is taken");
+        let set = go(&b, "POST", "/v1/group/taps", meet(json!({ "name": "Everus  Harbor", "parent": "Hurston", "system": "Stanton" }))).await.1["group"]["state"]["meet"].clone();
+        assert_eq!((&set["name"], &set["by"], set["at"].is_i64()), (&json!("Everus Harbor"), &json!("Bob"), true));
+        assert_eq!(go(&a, "POST", "/v1/group/taps", meet(Value::Null)).await.1["group"]["state"].get("meet"), None);
         // The squadron: a ship picked by hand, and someone aboard it.
         let aboard = |what: Value| Some(json!({ "aboard": what }));
         assert_eq!(go(&b, "PUT", "/v1/me/aboard", aboard(json!({ "in": "crew", "player": ada["id"] }))).await.0, 403, "no ship to go aboard yet");

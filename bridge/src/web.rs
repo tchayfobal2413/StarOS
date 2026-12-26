@@ -551,12 +551,14 @@ enum TapIn {
     /// Starts the timer as if `ago` ms had already passed; None stops it.
     ActivityTimer { id: u64, key: String, ago: Option<u64> },
     ActivityReset { id: u64, activity: String },
+    GroupMeet { id: u64, place: Option<online::Spot> },
 }
 
 impl TapIn {
     fn op(self) -> (u64, Op) {
         match self {
             TapIn::HathorStep { id, step, done } => (id, Op::HathorStep { step, done }),
+            TapIn::GroupMeet { id, place } => (id, Op::Meet { place }),
             TapIn::HathorFire { id } => (id, Op::HathorFire { ago: 0 }),
             TapIn::HathorReset { id } => (id, Op::HathorReset),
             TapIn::HathorSettings { id, site, duration_min, respawn_min, warn_min } => (id, Op::HathorSettings { site, duration_min, respawn_min, warn_min }),

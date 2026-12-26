@@ -47,6 +47,22 @@ pub enum Op {
     HathorFire { ago: u64 },
     HathorReset,
     HathorSettings { site: String, duration_min: u32, respawn_min: u32, warn_min: u32 },
+    /// Where the group meets, picked on the map; None calls it off. In a group only.
+    Meet { place: Option<Spot> },
+}
+
+/// A place of the map by its names: the ids differ from one PC to another.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Spot { pub name: String, pub parent: String, pub system: String }
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+struct Meeting {
+    #[serde(flatten)]
+    place: Spot,
+    /// Who chose it; empty until the server has it.
+    #[serde(default)]
+    by: String,
+    at: u64,
 }
 
 impl Op {
@@ -57,6 +73,7 @@ impl Op {
     /// `at`: when it was tapped.
     fn apply(&self, at: u64, site: &mut hathor::State, activities: &mut activities::State) -> Result<(), String> {
         match self {
+            Op::Meet { .. } => return Err("Tu n'es dans aucun groupe".into()),
             Op::Step { key, done } => activities.step(key, *done),
             Op::Timer { key, ago } => activities.timer(key, ago.map(|ago| at.saturating_sub(ago))),
             Op::Reset { activity } => { activities.reset(activity); Ok(()) }
@@ -65,6 +82,13 @@ impl Op {
             Op::HathorReset => { site.reset(); Ok(()) }
             Op::HathorSettings { site: name, duration_min, respawn_min, warn_min } => { site.settings(name, *duration_min, *respawn_min, *warn_min); Ok(()) }
         }
+    }
+
+    /// The same on what a group shares.
+    fn apply_to(&self, at: u64, shared: &mut Shared) -> Result<(), String> {
+        let Op::Meet { place } = self else { return self.apply(at, &mut shared.hathor, &mut shared.activities) };
+        shared.meet = place.clone().map(|place| Meeting { place, by: String::new(), at });
+        Ok(())
     }
 
     /// As it is sent, `late` ms after the tap.
@@ -95,6 +119,8 @@ struct Shared {
     #[serde(flatten)]
     activities: activities::State,
     hathor: hathor::State,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    meet: Option<Meeting>,
 }
 impl Shared {
     /// The server's times on this PC's clock, `ahead` ms behind.
@@ -102,6 +128,7 @@ impl Shared {
         let here = |at: &mut u64| *at = at.saturating_add_signed(-ahead);
         self.activities.timers.values_mut().for_each(here);
         self.hathor.fired_at.iter_mut().for_each(here);
+        self.meet.iter_mut().for_each(|m| here(&mut m.at));
         self
     }
 }
@@ -189,7 +216,7 @@ impl Team {
     fn shown(&self) -> Shared {
         let mut state = self.state.clone();
         for q in &self.queue {
-            let _ = q.op.apply(q.at, &mut state.hathor, &mut state.activities);
+            let _ = q.op.apply_to(q.at, &mut state);
         }
         state
     }
@@ -304,11 +331,12 @@ impl Online {
     fn show(&self, inner: &Inner) {
         let shared = inner.saved.team.as_ref().map(Team::shown);
         self.hathor.share(shared.as_ref().map(|s| s.hathor.clone()));
+        let meet = shared.as_ref().and_then(|s| s.meet.clone());
         self.activities.share(shared.map(|s| s.activities));
         let mut data = serde_json::to_value(&inner.saved.view).unwrap_or_default();
         if !data.is_object() { data = json!({}); }
         // Sent to the web app by the trackers themselves.
-        if let Some(group) = data.pointer_mut("/group").and_then(Value::as_object_mut) { group.remove("state"); }
+        if let Some(group) = data.pointer_mut("/group").and_then(Value::as_object_mut) { group.remove("state"); group.insert("meet".into(), json!(meet)); }
         if !inner.connected {
             for list in ["/friends", "/group/members"] {
                 for person in data.pointer_mut(list).and_then(Value::as_array_mut).into_iter().flatten() { person["online"] = json!(false); }
@@ -345,7 +373,7 @@ impl Online {
             return if op.is_hathor() { self.hathor.change(|s| op.apply(now, s, &mut activities)) } else { self.activities.change(|s| op.apply(now, &mut site, s)) };
         };
         let (at, mut shown) = (now_ms(), team.shown());
-        if let Err(text) = op.apply(at, &mut shown.hathor, &mut shown.activities) {
+        if let Err(text) = op.apply_to(at, &mut shown) {
             return TriggerReply::new("notAllowed", text);
         }
         team.queue.push_back(Queued { at, op });
@@ -376,7 +404,13 @@ impl Online {
                 continue;
             };
             let late = now_ms().saturating_sub(tap.at);
-            let answer = self.ask::<View>(&server, Some(&key), Method::POST, "/v1/group/taps", Some(json!({ "team": team, "op": tap.op.sent(late) }))).await;
+            let mut answer = self.ask::<View>(&server, Some(&key), Method::POST, "/v1/group/taps", Some(json!({ "team": team, "op": tap.op.sent(late) }))).await;
+            // A server older than the meeting places does not know the tap.
+            if let (Op::Meet { .. }, Err(f)) = (&tap.op, &mut answer) {
+                if f.status == Some(StatusCode::UNPROCESSABLE_ENTITY) {
+                    f.text = if f.text.starts_with("Le serveur StarOS répond") { "Rendez-vous refusé : le serveur StarOS doit être mis à jour".into() } else { format!("Rendez-vous refusé : {}", f.text) };
+                }
+            }
             let again = matches!(&answer, Err(f) if f.status.is_none_or(|s| s.is_server_error() || s == StatusCode::TOO_MANY_REQUESTS));
             if again {
                 tokio::time::sleep(Duration::from_secs(2)).await;

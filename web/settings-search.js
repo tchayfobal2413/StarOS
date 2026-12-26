@@ -16,7 +16,8 @@ const INDEX = [
     ['Aperçu', 'tuile, bouton'], ['Afficher ou masquer une tuile', 'bouton, retirer, ajouter', 'Tuiles'], ['Taille et ordre des tuiles', 'déplacer, agrandir', 'Tuiles'],
     ['Ajouter un raccourci clavier', 'touche, clavier'], ["Rétablir l'ordre et les tailles par défaut", 'réinitialiser les tuiles'],
   ]],
-  ['flight', null, [['Mes vaisseaux', 'crans, énergie, oublier'], ['Réglages fins', 'énergie'], ["Touches de l'énergie", 'touche, clavier']]],
+  ['flight', null, [['Mes vaisseaux', 'crans, énergie, oublier'], ['Réglages fins', 'énergie'], ["Touches de l'énergie", 'touche, clavier'],
+    ['Afficher les alertes', 'combat, missile, impact, collision'], ['Son des alertes', 'combat, missile, bruit, muet']]],
   ['flight', 'tuning', [
     ['Niveau après réinitialisation', 'énergie, allumage'], ['Pause entre deux crans', 'énergie, vitesse, délai'],
     ['Crans par système', 'énergie, vaisseau non réglé'], ['Quand un système monte', 'énergie, prend aux autres'],
@@ -47,7 +48,7 @@ const INDEX = [
     ['Groupe', 'créer, rejoindre, inviter, quitter'], ['Amis', 'ajouter, code, demandes'], ['Mon profil', 'pseudo, code de secours, supprimer'],
     ['Serveur StarOS', 'adresse, en ligne, confidentialité, carte partagée'],
   ]],
-  ['help', null, [['Connexion', 'bloqué, télémétrie, jeu, relier'], ['Première ouverture', 'reprendre, étapes, bienvenue'], ['Nouveautés', 'mise à jour'], ['Signaler un bug', 'problème, rapport'], ['Version de StarOS', 'mise à jour'], ['Projet non officiel', 'à propos, CIG']]],
+  ['help', null, [['Connexion', 'bloqué, télémétrie, jeu, relier'], ['État du serveur', 'FPS, ping, shard, lag, ralentit'], ['Première ouverture', 'reprendre, étapes, bienvenue'], ['Nouveautés', 'mise à jour'], ['Signaler un bug', 'problème, rapport'], ['Version de StarOS', 'mise à jour'], ['Projet non officiel', 'à propos, CIG']]],
 ];
 
 const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').toLowerCase();

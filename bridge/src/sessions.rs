@@ -35,6 +35,11 @@ pub struct Spent { pub name: String, pub ms: u64 }
 #[serde(default)]
 pub struct Jump { pub at: u64, pub to: String }
 
+/// aUEC received and spent, from the changes of the balance.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct Money { pub earned: u64, pub spent: u64 }
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Session {
@@ -50,6 +55,9 @@ pub struct Session {
     pub jumps: Vec<Jump>,
     /// Hathor lasers the player said they fired.
     pub hathor: u32,
+    /// None: the balance was never seen (or the session is older than this).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub money: Option<Money>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -68,7 +76,7 @@ struct Message { data: Option<Snapshot> }
 #[serde(rename_all = "camelCase")]
 struct Snapshot { game_state: String, vehicle: Option<Vehicle>, pilot: Option<Pilot> }
 #[derive(Deserialize)]
-struct Pilot { #[serde(default)] location: Vec<String> }
+struct Pilot { #[serde(default)] location: Vec<String>, #[serde(default)] uec: i64 }
 #[derive(Deserialize)]
 struct Vehicle { name: String, quantum: Option<Quantum> }
 #[derive(Deserialize)]
@@ -80,6 +88,8 @@ struct State {
     list: Vec<Session>,
     last: Option<Instant>,
     traveling: bool,
+    /// The player's aUEC. Not kept out of the game: the next balance may be another account's.
+    balance: Option<i64>,
     saved: Option<Instant>,
 }
 
@@ -111,6 +121,7 @@ impl State {
         if self.list.last().is_none_or(|s| now.saturating_sub(s.end) > GAP) {
             self.list.push(Session { start: now, end: now, ..Session::default() });
             self.traveling = false;
+            self.balance = None;
             news = true;
         }
         let session = self.list.last_mut().expect("just pushed");
@@ -118,6 +129,13 @@ impl State {
         session.played += step;
         if let Some(pilot) = &snapshot.pilot {
             spend(&mut session.places, &pilot.location.join(" › "), step);
+            // Zero is also what the game says when it doesn't know yet.
+            if pilot.uec > 0 {
+                let money = session.money.get_or_insert_default();
+                let change = pilot.uec - self.balance.unwrap_or(pilot.uec);
+                *if change > 0 { &mut money.earned } else { &mut money.spent } += change.unsigned_abs();
+                self.balance = Some(pilot.uec);
+            }
         }
         let mut traveling = false;
         if let Some(vehicle) = &snapshot.vehicle {
@@ -139,7 +157,7 @@ impl Store {
     pub fn load(dir: PathBuf) -> Arc<Self> {
         let record = std::fs::read_to_string(dir.join(SETTINGS_FILE)).ok()
             .and_then(|t| serde_json::from_str::<Settings>(&t).ok()).is_none_or(|s| s.record);
-        let store = Self { dir, state: Mutex::new(State { record, list: vec![], last: None, traveling: false, saved: None }), status: watch::channel(Arc::from("")).0 };
+        let store = Self { dir, state: Mutex::new(State { record, list: vec![], last: None, traveling: false, balance: None, saved: None }), status: watch::channel(Arc::from("")).0 };
         let mut list: Vec<Session> = store.files().iter()
             .filter_map(|f| serde_json::from_str(&std::fs::read_to_string(f).ok()?).ok()).collect();
         list.sort_by_key(|s| s.start);
@@ -200,7 +218,7 @@ impl Store {
                     due
                 }
                 // Left the game: saved once.
-                None => { state.traveling = false; state.last.take().is_some() }
+                None => { state.traveling = false; state.balance = None; state.last.take().is_some() }
             }
         };
         if due {
@@ -228,7 +246,7 @@ impl Store {
             Edit::SessionsRecord { id, on } => {
                 {
                     let mut state = self.state.lock().unwrap();
-                    (state.record, state.last) = (on, None);
+                    (state.record, state.last, state.balance) = (on, None, None);
                 }
                 let text = serde_json::to_string_pretty(&Settings { record: on }).unwrap_or_default();
                 (id, std::fs::create_dir_all(&self.dir).and_then(|()| std::fs::write(self.dir.join(SETTINGS_FILE), text)))
@@ -263,6 +281,7 @@ impl Store {
                 places: vec![Spent { name: places[a].into(), ms: played * 2 / 3 }, Spent { name: places[b].into(), ms: played / 4 }],
                 jumps: (0..i % 4).map(|j| Jump { at: start + (j + 1) * played / 5, to: ["Port Tressler", "Lorville", "Everus Harbor"][j as usize].into() }).collect(),
                 hathor: u32::from(i % 6 == 2),
+                money: (i < 18).then(|| Money { earned: (i * 13 % 7) * 48_500 + 12_300, spent: (i * 5 % 4) * 31_200 + 4_100 }),
             }
         }).collect::<Vec<_>>().into_iter().rev().collect();
         self.state.lock().unwrap().list = list;
@@ -281,7 +300,7 @@ mod tests {
         })).unwrap()
     }
     fn empty() -> State {
-        State { record: true, list: vec![], last: None, traveling: false, saved: None }
+        State { record: true, list: vec![], last: None, traveling: false, balance: None, saved: None }
     }
 
     #[test]
@@ -300,6 +319,21 @@ mod tests {
         assert_eq!(s.list.len(), 1);
         s.note(&snap(None, "", "Crusader"), 16_001 + GAP * 2, 0);
         assert_eq!(s.list.len(), 2);
+    }
+
+    #[test]
+    fn the_balance_tells_what_was_earned_and_spent() {
+        let mut s = empty();
+        let mut now = 1000;
+        for uec in [0, 5000, 5000, 7500, 0, 7000, 9000] {
+            now += 1000;
+            s.note(&serde_json::from_value(serde_json::json!({ "gameState": "inGame", "pilot": { "uec": uec } })).unwrap(), now, 1000);
+        }
+        assert_eq!(s.list[0].money, Some(Money { earned: 4500, spent: 500 }));
+        // Another session starts from the balance it finds.
+        s.note(&serde_json::from_value(serde_json::json!({ "gameState": "inGame", "pilot": { "uec": 90_000 } })).unwrap(), now + GAP * 2, 0);
+        assert_eq!(s.list[1].money, Some(Money::default()));
+        assert_eq!(serde_json::from_str::<Session>("{}").unwrap().money, None);
     }
 
     #[test]

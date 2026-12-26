@@ -96,11 +96,20 @@ Le **hangar exécutif** suit la boucle de Pyro en cinq onglets : les cartes roug
 
 **Sessions de jeu** (*Hangar › Sessions*) : temps de jeu par jour sur 30 jours, totaux par vaisseau, et pour chaque session les vaisseaux pilotés, les lieux, les sauts quantiques et les tirs Hathor que tu as cochés. Le relais écrit un petit résumé par session dans le dossier `sessions` des réglages (jamais la télémétrie brute) ; rien ne quitte ton PC ni n'est partagé. Un interrupteur arrête l'enregistrement et *Effacer l'historique* supprime les fichiers. Moins de 10 minutes hors du jeu (un crash) ne coupe pas la session.
 
+Ces résumés comptent aussi les **gains** : aUEC reçus et dépensés d'après le solde que donne le jeu, gain par heure et meilleures sessions. Un virement compte comme une dépense. Rien ne quitte le PC.
+
+**Alertes de combat** : missile en approche, impact et collision proche s'affichent en grand sur toutes les pages, avec un son, d'après les voyants MISL, HIT et PROX du jeu et l'état de la coque. Pendant une alerte missile, les leurres et les brouilleurs sont sous le doigt : ils ne partent que sur ton appui. Le vaisseau 3D montre un missile qui tourne autour et des étincelles à l'impact ; le jeu ne dit ni d'où il vient ni où il touche, c'est une image. Réglable dans *Réglages › Vol et énergie*.
+
+**État du serveur** : images par seconde du serveur, ping, paquets perdus, images par seconde du PC et shard, avec un avis sur ce qui ralentit le jeu (en haut de l'écran, détail dans *Réglages › Aide et à propos › État du serveur*). Il faut passer une fois **Game Telemetry Debug Info** sur *Yes* dans les options de Star Citizen ; sans cela le jeu n'envoie rien et l'app n'affiche rien.
+
+**Après une mort** : StarOS retient le dernier lieu connu et, une fois que tu es à bord d'un vaisseau, propose d'y tracer la route. La fiche disparaît après 2 heures.
+
 **Groupe** (l'escadre en bas de l'écran ; la configuration dans *Réglages › Groupe et amis*) : le serveur StarOS relie les joueurs qui utilisent l'app. Il est facultatif et rien n'y part sans ton appui. La première ouverture propose de choisir un pseudo puis d'ajouter des amis ; *Plus tard* la ferme et tout reste possible dans les réglages.
 
 - **Carte partagée** : les lieux publiés arrivent sur la Star Map au démarrage puis toutes les 2 minutes, avec une copie sur le PC. *Ajouter à la carte*, à la découverte d'un lieu, envoie son nom, son type, sa planète et son système : il est aussitôt sur la carte de tous. Un lieu ajouté sans le serveur se partage ensuite dans *Réglages › Carte et routes › Lieux découverts*.
 - **Amis** : un pseudo suffit, sans mot de passe ni compte RSI. Donne ton code ami, l'autre joueur l'ajoute et tu acceptes. Un code de secours retrouve le profil sur un autre PC.
 - **Escadre** : l'onglet *Groupe* montre les membres en formation 3D, chacun dans le vaisseau qu'il a choisi d'afficher, à pied ou à bord d'un autre. Un doigt tourne la vue, deux zooment. StarOS n'envoie jamais le vaisseau que tu pilotes : la télémétrie reste chez toi, comme le demande la licence du SDK. Quand tu changes de vaisseau, un rappel s'affiche sur ton écran seulement et c'est toi qui choisis. Un vaisseau sans modèle 3D apparaît en silhouette. Les noms et longueurs (`web/ships-data.js`) viennent d'[UEX](https://uexcorp.space).
+- **Rendez-vous** : choisis un lieu sur la carte et touche *Rendez-vous*. Chaque membre du groupe reçoit la proposition et trace sa propre route d'un appui. Seul le nom du lieu choisi à la main est envoyé, jamais la position de quelqu'un. Il faut un serveur StarOS à jour.
 - **Groupe** : dès qu'un membre coche un PAF, l'OLP, le bunker ou une tablette, ou lance un minuteur, c'est fait dans le StarOS de tous, avec le nom de celui qui a appuyé. Rien n'est envoyé au jeu. Le groupe démarre avec ce que son créateur a coché ; chacun retrouve son propre suivi en le quittant. Si le réseau coupe, l'appui part au retour de la connexion (15 minutes au plus).
 
 *Supprimer mon profil* efface le pseudo, les amis et le groupe du serveur. Côté PC : `staros-online.json` (profil et groupe) et `staros-community.json` (carte partagée).

@@ -17,6 +17,7 @@ import { bleed, watch } from './bleed.js';
 import { Exhaust, findNozzles, thrustOf } from './exhaust.js';
 import { Gunfire } from './gunfire.js';
 import { Shield, outline } from './shield.js';
+import { Threat } from './threat.js';
 import { ShipCamera, sideOf } from './ship-camera.js';
 
 const COLORS = {
@@ -145,6 +146,7 @@ export class ShipScene {
     };
     this.outlines = [pose(0), pose(1)];
     this.shield.fit(...this.outlines);
+    this.threat.fit(this.outlines[0]);
     this.eye.setShip(this.outlines[this.target?.gear ?? 0]);
     this.box = new THREE.Box3().setFromPoints(this.outlines[0]);
     const { min, max } = this.box, nose = max.z;
@@ -178,6 +180,7 @@ export class ShipScene {
     this.gunfire?.dispose();
     this.model?.dispose();
     this.shield.dispose();
+    this.threat.dispose();
     this.observer.disconnect();
     this.controls.dispose();
     this.renderer.dispose();
@@ -222,6 +225,7 @@ export class ShipScene {
     this.shield.animate(t, this.still, this.state.gear, !!this.eye.away);
     if (this.stylized.visible) this.jets.animate(this.state.thrust, this.state.vtol, t);
     (this.gunfire ?? this.stylizedFire).animate(t, this.still);
+    this.threat.animate(t, this.still);
     this.eye.animate();
     this.renderer.render(this.scene, this.camera);
   }
@@ -271,6 +275,11 @@ export class ShipScene {
   /** Recoil the game reports, 0..1: the guns fire on the ship shown. */
   fire(recoil) {
     if (this.vehicle) (this.gunfire ?? this.stylizedFire).set(recoil, performance.now() / 1000);
+  }
+
+  /** What threatens the ship: { missile, hits } (combat.js). */
+  threaten(combat) {
+    this.threat.set(combat, performance.now() / 1000);
   }
 
   /** How fast the speed changes, m/s², smoothed over a few snapshots. */
@@ -370,6 +379,7 @@ export class ShipScene {
 
     this.shield = new Shield();
     this.ship.add(this.shield.mesh);
+    this.threat = new Threat(this.ship);
   }
 
   add(geometry, material, x, y, z) {

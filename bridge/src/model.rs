@@ -67,7 +67,7 @@ pub enum MasterMode {
     Stealth,
 }
 
-#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum LightLevel {
     #[default]
@@ -312,6 +312,45 @@ pub struct Snapshot {
     /// Recoil of the guns, 0..1, meant for force-feedback sticks: the only sign of firing the game gives.
     #[serde(skip_serializing_if = "is_zero")]
     pub gunfire: f64,
+    /// Only when the player asked the game for it (« Game Telemetry Debug Info »).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server: Option<Server>,
+    /// Where the player died, while it is worth going back (see life.rs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub death: Option<crate::life::Death>,
+}
+
+/// How the game runs, here and on its server. What the game does not say is left out.
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Server {
+    /// Frames per second of the player's PC.
+    pub pc_fps: Option<f64>,
+    /// Frames per second of the game server.
+    pub fps: Option<f64>,
+    /// Longest frame of the game server, in ms.
+    pub worst_ms: Option<f64>,
+    /// Round trip to the server, in ms.
+    pub ping: Option<f64>,
+    /// Packets lost, in percent.
+    pub loss: Option<f64>,
+    pub shard: Option<String>,
+}
+
+impl Server {
+    fn from_pb(d: &pb::GameDebugInfo) -> Self {
+        let known = |v: f32| (v.is_finite() && v >= 0.0).then(|| (f64::from(v) * 10.0).round() / 10.0);
+        let some = |v: f32| known(v).filter(|v| *v > 0.0);
+        let text = |v: &Option<String>| v.clone().filter(|v| !v.trim().is_empty());
+        Self {
+            pc_fps: some(d.fps),
+            fps: d.server.as_ref().and_then(|s| some(s.fps)),
+            worst_ms: d.server.as_ref().and_then(|s| some(s.max_frame_time_ms)),
+            ping: d.network.as_ref().and_then(|n| some(n.ping_ms)),
+            loss: d.network.as_ref().and_then(|n| known(n.packet_loss_percent)),
+            shard: text(&d.shard_name).or_else(|| text(&d.shard_id)),
+        }
+    }
 }
 
 fn is_zero(value: &f64) -> bool {
@@ -354,6 +393,8 @@ impl Snapshot {
             weapons: frame.weapons.as_ref().map(Weapons::from_pb),
             // Rounded: it goes to every screen 20 times a second.
             gunfire: frame.force_feedback.as_ref().map_or(0.0, |f| if f.gunfire.is_finite() { (f64::from(f.gunfire).clamp(0.0, 1.0) * 100.0).round() / 100.0 } else { 0.0 }),
+            server: frame.game.as_ref().and_then(|g| g.debug.as_ref()).map(Server::from_pb),
+            death: None,
         }
     }
 }
@@ -650,6 +691,21 @@ impl Contract {
 mod tests {
     use super::*;
     use sc_telemetry_client::ContractLatch;
+
+    #[test]
+    fn the_server_is_told_when_the_game_says_so() {
+        let with = |debug| pb::TelemetryStreamResponse { game: Some(pb::GameFrame { debug, ..Default::default() }), ..Default::default() };
+        assert_eq!(Snapshot::from_frame(&with(None), None).server, None);
+        let debug = pb::GameDebugInfo {
+            fps: 71.26,
+            network: Some(pb::NetworkStats { ping_ms: 48.0, packet_loss_percent: 0.0, ..Default::default() }),
+            server: Some(pb::ServerPerformance { fps: 17.84, max_frame_time_ms: f32::NAN, ..Default::default() }),
+            shard_id: Some("eu_1".into()), shard_name: Some(" ".into()),
+            ..Default::default()
+        };
+        let server = Snapshot::from_frame(&with(Some(debug)), None).server.unwrap();
+        assert_eq!(server, Server { pc_fps: Some(71.3), fps: Some(17.8), worst_ms: None, ping: Some(48.0), loss: Some(0.0), shard: Some("eu_1".into()) });
+    }
 
     #[test]
     fn recoil_is_sent_only_while_firing() {
