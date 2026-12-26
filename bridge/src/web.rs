@@ -16,6 +16,8 @@
 //!   {"type":"navSettings","id":n,"openKey":"F2","routeKey":"R","closeAfter":bool,"slowness":1.0,"viewKey"?:"F4+*","hangarKey"?:"LALT+N"},
 //!   {"type":"viewReset","id":n} (presses the view reset shortcut in the game),
 //!   {"type":"hangarCall","id":n} (presses the one that asks to land or take off),
+//!   {"type":"heal","id":n} (the emergency heal: key 4, left click, key 1),
+//!   {"type":"healSpeed","id":n,"speed":"fast"|"medium"|"slow"} (how long it waits between them),
 //!   {"type":"shortcutsSave","id":n,"shortcuts":[{id,name,key,long}]} (the player's own shortcuts),
 //!   {"type":"shortcut","id":n,"shortcut":"k1"} (presses one, once),
 //!   {"type":"navCalibrate","id":n,"point":"search"|"result"},
@@ -83,7 +85,7 @@ use crate::{
     power::{Model as PowerModel, Power, Settings as PowerSettings},
     hub::{Command, Hub, TriggerReply},
     mining::{Mining, Mode},
-    nav::{DestinationIn, Nav, Shortcut},
+    nav::{DestinationIn, HealSpeed, Nav, Shortcut},
     voice::{Settings as VoiceSettings, Voice},
 };
 
@@ -300,6 +302,8 @@ enum Incoming {
     },
     ViewReset { id: u64 },
     HangarCall { id: u64 },
+    Heal { id: u64 },
+    HealSpeed { id: u64, speed: HealSpeed },
     NavCancel { id: u64 },
     ShortcutsSave { id: u64, shortcuts: Vec<Shortcut> },
     Shortcut { id: u64, shortcut: String },
@@ -681,6 +685,8 @@ async fn handle(
                     Incoming::NavCancel { id } => (id, nav.cancel_route().await),
                     Incoming::ViewReset { id } => (id, nav.view_reset().await),
                     Incoming::HangarCall { id } => (id, nav.hangar_call().await),
+                    Incoming::Heal { id } => (id, nav.heal().await),
+                    Incoming::HealSpeed { id, speed } => (id, nav.save_heal_speed(speed)),
                     Incoming::ShortcutsSave { id, shortcuts } => (id, nav.save_shortcuts(shortcuts)),
                     Incoming::Shortcut { id, shortcut } => (id, nav.shortcut(&shortcut).await),
                     Incoming::NavGoPlace { id, node } => match catalog.find(&node) {

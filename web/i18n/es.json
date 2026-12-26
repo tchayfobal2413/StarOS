@@ -2057,5 +2057,17 @@
  "Crans Moteurs": "Niveles de motores",
  "Crans Boucliers": "Niveles de escudos",
  "Appeler": "Llamar",
- "Allumer ou éteindre": "Encender o apagar"
+ "Allumer ou éteindre": "Encender o apagar",
+ "Patiente…": "Espera…",
+ "Se soigner": "Curarse",
+ "Soin terminé": "Curación terminada",
+ "Soin d'urgence": "Cura de emergencia",
+ "Soin d'urgence en un appui": "Cura de emergencia con un toque",
+ "Une nouvelle tuile à pied prend ta seringue (touche 4), l'utilise et reprend ton arme (touche 1). Le délai se règle dans Réglages › Touches et voix : rapide, moyen ou lent.": "Una nueva ficha a pie saca tu jeringa (tecla 4), la usa y recupera tu arma (tecla 1). El retardo se ajusta en Ajustes › Teclas y voz: rápido, medio o lento.",
+ "soigner, seringue, délai, rapide, lent, macro": "curar, jeringa, retardo, rápido, lento, macro",
+ "Moyen": "Medio",
+ "Lent": "Lento",
+ "Environ {0} s en tout. Choisis plus lent si le jeu saute une étape.": "Unos {0} s en total. Elige uno más lento si el juego se salta un paso.",
+ "La tuile de la page À pied presse la touche 4 (ta seringue), clique, puis presse la touche 1 (ton arme). Mets un soin sur la touche 4 : sans lui, le clic peut tirer.": "La ficha de la página A pie pulsa la tecla 4 (tu jeringa), hace clic y pulsa la tecla 1 (tu arma). Ten una cura en la tecla 4: sin ella, el clic puede disparar.",
+ "Délai entre les actions": "Retardo entre acciones"
 }

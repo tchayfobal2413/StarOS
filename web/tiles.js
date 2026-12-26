@@ -33,7 +33,7 @@ export const DECK_TILES = {
   ],
   foot: [
     ['mobiglas', 'mobiGlas'], ['helmet', 'Casque'], ['visor', 'Essuyer visière'],
-    ['flashlight', 'Lampe torche'], ['inventory', 'Inventaire'], ['view', 'Réinitialiser la vue'],
+    ['flashlight', 'Lampe torche'], ['inventory', 'Inventaire'], ['heal', "Soin d'urgence"], ['view', 'Réinitialiser la vue'],
   ],
   power: [['weapons', 'Attaque'], ['thrusters', 'Fuite'], ['shields', 'Défense'], ['even', 'Équilibré']],
 };

@@ -104,7 +104,7 @@ export function CharacterContext({ state, onTrigger }) {
     <//>`;
 }
 
-/** Tiles under the character: equipment, then the view reset. One action per tap. */
+/** Tiles under the character: equipment, the emergency heal (nav.rs), then the view reset. */
 export function CharacterDeck({ state, connection, onTrigger, onViewReset }) {
   if (!state.snapshot?.pilot) return null;
   // The 3D soldier follows a control only once the game has accepted it.
@@ -113,6 +113,11 @@ export function CharacterDeck({ state, connection, onTrigger, onViewReset }) {
     <${Tile} key=${c.id} label="Équipement" value=${c.label} enabled=${!!c.action} title=${c.action ?? 'Action non proposée par le jeu'}
              onPress=${() => press(c)} />`]));
   Object.assign(tiles, shortcutTiles(connection, state.nav));
+  const { nav } = state;
+  tiles.heal = html`<${Tile} key="heal" label="Soin d'urgence" value=${nav?.running ? 'Patiente…' : 'Se soigner'} care=${true}
+    enabled=${!!nav && nav.driver !== 'unavailable' && !nav.running}
+    title=${nav?.driver === 'unavailable' ? 'StarOS doit tourner sur le PC du jeu' : undefined}
+    onPress=${() => connection.request('heal', {}, 'Soin terminé')} />`;
   tiles.view = html`<${Tile} key="view" label="Vue" value="Réinitialiser" enabled=${!!onViewReset} onPress=${onViewReset} />`;
   return html`<${ArrangedDeck} deck="foot" layout=${state.layout} tiles=${tiles} nav=${state.nav} connection=${connection} />`;
 }

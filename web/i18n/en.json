@@ -2057,5 +2057,17 @@
  "Crans Moteurs": "Engine steps",
  "Crans Boucliers": "Shield steps",
  "Appeler": "Call",
- "Allumer ou éteindre": "Turn on or off"
+ "Allumer ou éteindre": "Turn on or off",
+ "Patiente…": "Wait…",
+ "Se soigner": "Heal",
+ "Soin terminé": "Healing done",
+ "Soin d'urgence": "Emergency heal",
+ "Soin d'urgence en un appui": "Emergency heal in one tap",
+ "Une nouvelle tuile à pied prend ta seringue (touche 4), l'utilise et reprend ton arme (touche 1). Le délai se règle dans Réglages › Touches et voix : rapide, moyen ou lent.": "A new on-foot tile takes out your medpen (key 4), uses it and takes your weapon back (key 1). Set the delay in Settings › Keys and voice: fast, medium or slow.",
+ "soigner, seringue, délai, rapide, lent, macro": "heal, medpen, delay, fast, slow, macro",
+ "Moyen": "Medium",
+ "Lent": "Slow",
+ "Environ {0} s en tout. Choisis plus lent si le jeu saute une étape.": "About {0} s in all. Pick a slower one if the game skips a step.",
+ "La tuile de la page À pied presse la touche 4 (ta seringue), clique, puis presse la touche 1 (ton arme). Mets un soin sur la touche 4 : sans lui, le clic peut tirer.": "The tile on the On foot page presses key 4 (your medpen), clicks, then presses key 1 (your weapon). Keep a healing item on key 4: without it, the click may fire.",
+ "Délai entre les actions": "Delay between actions"
 }
