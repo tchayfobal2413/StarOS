@@ -6,5 +6,6 @@
     { "nodes": ["GearDoor_FL", "GearDoor_RI", "GearDoor_LO"], "axis": "z", "angle": -100 },
     { "node": "Fin_R", "axis": "z", "angle": 34 },
     { "node": "Fin_L", "axis": "z", "angle": -34 }
-  ]
+  ],
+  "guns": [[-2.62, -0.02, 21.75, 0.12], [2.62, -0.02, 21.75, 0.12]]
 }

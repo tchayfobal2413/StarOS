@@ -11,5 +11,6 @@
     { "nodes": ["NacelleTopL", "NacelleBottomR"], "axis": "z", "angle": 60 },
     { "nodes": ["NacelleTopR", "NacelleBottomL"], "axis": "z", "angle": -60 },
     { "nodes": ["EnginePodRF", "EnginePodLF", "EnginePodRB", "EnginePodLB"], "axis": "x", "angle": -90 }
-  ]
+  ],
+  "guns": [[5.08, 1.41, 17.95, 0.25], [-5.08, 1.41, 17.95, 0.25]]
 }

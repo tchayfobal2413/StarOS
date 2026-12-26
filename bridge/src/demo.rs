@@ -178,7 +178,18 @@ impl Demo {
             pilot: Some(self.pilot.clone()),
             contract: Some(self.contract.clone()),
             weapons: (!self.on_foot).then(|| self.weapons.clone()),
+            gunfire: self.gunfire(),
         }
+    }
+
+    /// Recoil: in flight with the guns ready, a burst of 1.5 s every 6 s.
+    fn gunfire(&self) -> f64 {
+        let ready = self.weapons.list.iter().any(|w| w.ready && w.in_preset);
+        let traveling = self.vehicle.quantum.as_ref().is_some_and(|q| q.state == QuantumState::Traveling);
+        if self.on_foot || !ready || traveling || self.airborne_ticks % 120 < 90 {
+            return 0.0;
+        }
+        if self.sequence % 3 == 0 { 0.6 } else { 0.35 }
     }
 
     /// Advances the simulation by one frame (50 ms).
@@ -456,6 +467,21 @@ mod tests {
         assert_eq!(demo.vehicle.master_mode, MasterMode::Scm);
         assert!(!demo.vehicle.master_mode_spooled);
         assert!(!demo.apply("v_self_destruct"));
+    }
+
+    #[test]
+    fn fires_in_flight_only() {
+        let mut demo = Demo::new();
+        let fired = |demo: &mut Demo| (0..200).filter(|_| { demo.tick(); demo.snapshot().gunfire > 0.0 }).count();
+        demo.apply("v_master_mode_set_scm");
+        demo.apply("v_deploy_landing_system");
+        assert_eq!(fired(&mut demo), 0, "on the ground");
+        for action in ["v_power_set_on", "v_power_set_thrusters_on", "v_power_set_weapons_on", "v_retract_landing_system"] {
+            demo.apply(action);
+        }
+        assert!(fired(&mut demo) > 20);
+        demo.apply("v_power_set_weapons_off");
+        assert_eq!(fired(&mut demo), 0, "weapons off");
     }
 
     #[test]

@@ -2,5 +2,6 @@
   "look": [0.6, -0.2, 0.8],
   "ramp": { "node": "Ramp", "axis": "x", "angle": -57 },
   "gear": { "nodes": ["Gear_F", "Gear_R", "Gear_L"], "axis": "x", "angle": 90 },
-  "vtol": { "nodes": ["Pod_R", "Pod_L"], "axis": "x", "angle": -90 }
+  "vtol": { "nodes": ["Pod_R", "Pod_L"], "axis": "x", "angle": -90 },
+  "guns": [[-0.52, -2.06, 9.9, 0.08], [0.52, -2.06, 9.9, 0.08]]
 }

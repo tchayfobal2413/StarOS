@@ -15,6 +15,7 @@ import { RoomEnvironment } from './vendor/addons/environments/RoomEnvironment.js
 import { addTracks } from './tracks.js';
 import { bleed, watch } from './bleed.js';
 import { Exhaust, findNozzles, thrustOf } from './exhaust.js';
+import { Gunfire } from './gunfire.js';
 import { Shield, outline } from './shield.js';
 import { ShipCamera, sideOf } from './ship-camera.js';
 
@@ -97,6 +98,9 @@ export class ShipScene {
    *   or {clip: 'name'} plays an animation of the file; clips named like ramp/door or gear/landing
    *   are used on their own.
    * - vtol: the same, for engines that tilt; they follow the ship's VTOL state only, never the gear.
+   * - guns: [[x, y, z, width, 'node'], …], the end of each barrel that fires toward +Z, in the file's own units
+   *   (width of the gun; node: the part that carries it when it moves). [] when no gun is drawn; without the
+   *   option, the shots leave from the nose.
    * - look: [x, y, z], where to see the main door from, when something hides it from the usual side.
    * Throws if the file can't be loaded.
    */
@@ -112,6 +116,7 @@ export class ShipScene {
     if (token !== this.modelToken) return; // another model was asked for meanwhile
     this.removeModel();
     this.model = new LoadedModel(gltf, options);
+    this.gunfire = new Gunfire(this.model.muzzles(options.guns), this.model.root);
     this.ship.add(this.model.root);
     this.scene.environment = this.environment;
     this.scene.environmentIntensity = 0.6;
@@ -123,6 +128,8 @@ export class ShipScene {
   removeModel() {
     if (!this.model) return;
     this.ship.remove(this.model.root);
+    this.gunfire.dispose();
+    this.gunfire = null;
     this.model.dispose();
     this.model = null;
     this.scene.environment = null;
@@ -168,6 +175,7 @@ export class ShipScene {
 
   dispose() {
     this.renderer.setAnimationLoop(null);
+    this.gunfire?.dispose();
     this.model?.dispose();
     this.shield.dispose();
     this.observer.disconnect();
@@ -213,6 +221,7 @@ export class ShipScene {
     const t = performance.now() / 1000;
     this.shield.animate(t, this.still, this.state.gear, !!this.eye.away);
     if (this.stylized.visible) this.jets.animate(this.state.thrust, this.state.vtol, t);
+    (this.gunfire ?? this.stylizedFire).animate(t, this.still);
     this.eye.animate();
     this.renderer.render(this.scene, this.camera);
   }
@@ -257,6 +266,11 @@ export class ShipScene {
 
     this.spot.visible = !!vehicle.lightsOn;
     for (const m of this.beacons) m.color.copy(vehicle.lightsOn ? COLORS.beacon : COLORS.dim);
+  }
+
+  /** Recoil the game reports, 0..1: the guns fire on the ship shown. */
+  fire(recoil) {
+    if (this.vehicle) (this.gunfire ?? this.stylizedFire).set(recoil, performance.now() / 1000);
   }
 
   /** How fast the speed changes, m/s², smoothed over a few snapshots. */
@@ -315,6 +329,9 @@ export class ShipScene {
         this.jets.add(this.stylized, this.stylized, { position: new THREE.Vector3(side * x, y, z), direction: new THREE.Vector3(0, 0, -1), rx: r, ry: r });
       }
     }
+
+    const muzzle = (x, y, z) => ({ parent: this.stylized, position: new THREE.Vector3(x, y, z), width: 0.25 });
+    this.stylizedFire = new Gunfire([muzzle(-13, -0.6, 3.1), muzzle(13, -0.6, 3.1), muzzle(-1.6, -1.5, 18.9), muzzle(1.6, -1.5, 18.9)], this.stylized);
 
     // Rear ramp: hinge at the bottom of the rear opening; closed = vertical, open = lowered backward.
     this.rampHinge = new THREE.Group();
@@ -407,6 +424,9 @@ export class LoadedModel {
     const box = new THREE.Box3().setFromObject(model);
     const size = box.getSize(new THREE.Vector3());
     const scale = MODEL_SIZE / Math.max(size.x, size.y, size.z, 1e-6);
+    this.box = box;
+    this.scale = scale;
+    this.content = model;
     this.root = new THREE.Group();
     const pivot = new THREE.Group();
     pivot.scale.setScalar(scale);
@@ -469,6 +489,21 @@ export class LoadedModel {
     this.root.updateMatrixWorld(true);
     this.exhaust = new Exhaust(this.glows[0]?.emissive ?? COLORS.engine);
     for (const nozzle of findNozzles(nozzles, this.root)) this.exhaust.add(nozzle.parent, this.root, nozzle);
+  }
+
+  /** The ends of the guns, in the root's space, for Gunfire (see useModel, `guns`). Ask before any part moves. */
+  muzzles(guns) {
+    const { min, max } = this.box;
+    if (!guns) {
+      const nose = new THREE.Vector3(0, (min.y + max.y) / 2, max.z).sub(this.box.getCenter(new THREE.Vector3())).multiplyScalar(this.scale);
+      return [{ parent: this.root, position: nose, width: 0.3 }];
+    }
+    this.root.updateWorldMatrix(true, true);
+    const toRoot = this.root.matrixWorld.clone().invert().multiply(this.content.matrixWorld);
+    return guns.map(([x, y, z, width = 0.2, node]) => ({
+      parent: (node && this.content.getObjectByName(node)) || this.root,
+      position: new THREE.Vector3(x, y, z).applyMatrix4(toRoot), width: width * this.scale,
+    }));
   }
 
   /** The room each moving part takes, closed and open: one box per node (legs only for 'gear', when they are named so). */

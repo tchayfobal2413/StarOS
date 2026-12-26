@@ -36,6 +36,8 @@ Les animations confirment chaque appui : une onde au point touché, puis « Envo
 
 Le **bouclier** du vaisseau 3D est une peau de cellules hexagonales qui épouse la coque (ailes repliées comprises). Bleu quand il est plein, il passe à l'ambre puis au rouge et perd des cellules du côté qui faiblit ; une onde part du côté touché quand sa valeur baisse (le SDK ne donne pas le point d'impact exact), et un balayage accompagne la recharge. Il se construit du nez vers l'arrière à l'allumage et disparaît en mode NAV, où le jeu le coupe.
 
+Quand tu **tires**, des flammes et des traînées partent des canons du vaisseau 3D. Le jeu n'envoie pas les tirs eux-mêmes, seulement le recul (prévu pour les manettes à retour de force) : tous les canons s'animent ensemble, sans compter les coups ni savoir lequel a tiré. C'est un affichage, StarOS ne tire jamais à ta place.
+
 La **caméra** vole vers le vaisseau quand tu passes du personnage aux commandes, puis va voir ce qui bouge : portes, train, moteurs VTOL. Elle revient ensuite à la vue d'avant. Un doigt sur l'écran reprend toujours la main. Elle suit la télémétrie, donc aussi une action faite dans le jeu, et n'y envoie rien ; « Réduire les animations » la garde fixe.
 
 ## Raccourcis de destination (page Carte)
@@ -185,6 +187,8 @@ Un fichier `.json` du même nom (facultatif) règle l'orientation et les pièces
 ```
 
 `look` (facultatif, `[x, y, z]`) donne le côté d'où la caméra regarde la porte principale, si quelque chose la cache depuis l'angle habituel. `vtol` s'écrit de la même façon, pour les moteurs qui pivotent : ils suivent uniquement l'état VTOL du vaisseau, jamais le train. `ramp`, `gear` et `vtol` acceptent aussi une liste, pour bouger plusieurs pièces chacune à sa façon (voir `web/models/drake-corsair.json` : jambes du train et ailes repliées).
+
+`guns` (facultatif) donne le bout de chaque canon qui tire vers l'avant, `[x, y, z, largeur]` dans les unités du fichier, avec le nom de la pièce qui le porte s'il bouge avec elle : `[7.92, -1.28, 4.72, 1.1, "Gun_R"]`. Sans cette option, les tirs partent du nez ; `[]` pour un modèle sans canon. Pour les modèles fournis, `tools/guns/pick.py` l'écrit.
 
 N'utilise que des modèles que tu as le droit d'utiliser (pas d'assets extraits du jeu).
 

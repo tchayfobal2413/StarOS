@@ -4,5 +4,6 @@
     { "nodes": ["Gear_F", "Gear_R", "Gear_L"], "axis": "x", "angle": 90 },
     { "nodes": ["GearDoor_F1", "GearDoor_L"], "axis": "z", "angle": 95 },
     { "nodes": ["GearDoor_F2", "GearDoor_R"], "axis": "z", "angle": -95 }
-  ]
+  ],
+  "guns": [[0.0, -1.95, 10.18, 0.16], [-4.45, -1.16, -1.32, 0.14], [4.45, -1.16, -1.32, 0.14]]
 }

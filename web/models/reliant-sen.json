@@ -13,5 +13,6 @@
     {"nodes": ["NozzleSlide_R", "NozzleSlide_L"], "axis": "x", "angle": 124.41},
     {"nodes": ["NozzleTrim_R", "NozzleTrim_L"], "axis": "x", "angle": -124.41}
   ],
-  "vtol": {"nodes": ["Engine_R", "Engine_L"], "axis": "x", "angle": -90}
+  "vtol": {"nodes": ["Engine_R", "Engine_L"], "axis": "x", "angle": -90},
+  "guns": [[0.28, -3.2, 7.98, 0.4, "Wings"], [0.73, -8.85, 5.0, 0.07, "Wings"], [0.73, 8.85, 5.0, 0.07, "Wings"]]
 }

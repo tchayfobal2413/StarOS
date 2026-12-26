@@ -426,7 +426,7 @@ function Toast({ feedback }) {
 
 function Viewport({ state, vehicle }) {
   const container = useRef(null);
-  const model = useShipModel(container, vehicle);
+  const model = useShipModel(container, vehicle, state.snapshot);
   const generic = vehicle && model.state !== 'ready' && !/asgard/i.test(`${vehicle.name} ${vehicle.className}`);
   return html`
     <section class="viewport ship-view">

@@ -11,5 +11,6 @@
     { "nodes": ["GearDoor_L", "GearDoor_IR", "GearDoor_FL"], "axis": "z", "angle": -96 },
     { "node": "Wing_R", "axis": "z", "angle": 112 },
     { "node": "Wing_L", "axis": "z", "angle": -112 }
-  ]
+  ],
+  "guns": [[4.9, -1.09, 2.82, 0.15, "Wing_R"], [-4.9, -1.09, 2.82, 0.15, "Wing_L"]]
 }

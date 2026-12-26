@@ -309,6 +309,13 @@ pub struct Snapshot {
     pub pilot: Option<Pilot>,
     pub contract: Option<Contract>,
     pub weapons: Option<Weapons>,
+    /// Recoil of the guns, 0..1, meant for force-feedback sticks: the only sign of firing the game gives.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub gunfire: f64,
+}
+
+fn is_zero(value: &f64) -> bool {
+    *value == 0.0
 }
 
 // MARK: - Conversion from protobuf
@@ -345,6 +352,8 @@ impl Snapshot {
             pilot: actor.map(Pilot::from_pb),
             contract: contract.and_then(|c| c.details.as_deref()).map(Contract::from_pb),
             weapons: frame.weapons.as_ref().map(Weapons::from_pb),
+            // Rounded: it goes to every screen 20 times a second.
+            gunfire: frame.force_feedback.as_ref().map_or(0.0, |f| if f.gunfire.is_finite() { (f64::from(f.gunfire).clamp(0.0, 1.0) * 100.0).round() / 100.0 } else { 0.0 }),
         }
     }
 }
@@ -641,6 +650,15 @@ impl Contract {
 mod tests {
     use super::*;
     use sc_telemetry_client::ContractLatch;
+
+    #[test]
+    fn recoil_is_sent_only_while_firing() {
+        let with = |gunfire| pb::TelemetryStreamResponse { force_feedback: Some(pb::ForceFeedbackFrame { gunfire, ..Default::default() }), ..Default::default() };
+        let json = |gunfire| serde_json::to_value(Snapshot::from_frame(&with(gunfire), None)).unwrap();
+        assert!(json(0.0).get("gunfire").is_none() && json(f32::NAN).get("gunfire").is_none());
+        assert_eq!(json(0.456)["gunfire"], 0.46);
+        assert_eq!(json(3.0)["gunfire"], 1.0);
+    }
 
     fn vehicle_frame() -> pb::TelemetryStreamResponse {
         pb::TelemetryStreamResponse {

@@ -5,5 +5,6 @@
   "vtol": [
     { "nodes": ["Pod_R", "Pod_L"], "axis": "x", "angle": -90 },
     { "nodes": ["Feathers_R", "Feathers_L"], "axis": "x", "angle": 66 }
-  ]
+  ],
+  "guns": [[-5.2, -1.2, 10.6, 0.18], [5.2, -1.2, 10.6, 0.18]]
 }

@@ -1,5 +1,6 @@
 {
   "look": [0.5, -0.2, 0.85],
   "ramp": { "node": "Ramp", "axis": "x", "angle": -34 },
-  "gear": { "nodes": ["Gear_RA", "Gear_RB", "Gear_RC", "Gear_RD", "Gear_LA", "Gear_LB", "Gear_LC", "Gear_LD"], "axis": "x", "angle": 90 }
+  "gear": { "nodes": ["Gear_RA", "Gear_RB", "Gear_RC", "Gear_RD", "Gear_LA", "Gear_LB", "Gear_LC", "Gear_LD"], "axis": "x", "angle": 90 },
+  "guns": [[-2.1, -7.65, 15.95, 0.22], [-2.1, -6.05, 15.95, 0.22], [2.1, -7.65, 15.95, 0.22], [2.1, -6.05, 15.95, 0.22], [-2.1, 8.65, 15.55, 0.22], [2.1, 8.65, 15.55, 0.22], [-2.1, 7.05, 15.55, 0.22], [2.1, 7.05, 15.55, 0.22]]
 }

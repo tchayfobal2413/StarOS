@@ -2069,5 +2069,7 @@
  "Crans Moteurs": "Triebwerksstufen",
  "Crans Boucliers": "Schildstufen",
  "Appeler": "Rufen",
- "Allumer ou éteindre": "Ein- oder ausschalten"
+ "Allumer ou éteindre": "Ein- oder ausschalten",
+ "Ton vaisseau 3D tire avec toi": "Dein 3D-Schiff feuert mit dir",
+ "Quand tu tires en jeu, des flammes et des traînées partent des canons de ton vaisseau dans StarOS. Le jeu indique seulement le recul : tous les canons s'animent ensemble, sans compter les tirs.": "Wenn du im Spiel schießt, kommen in StarOS Mündungsfeuer und Leuchtspuren aus den Geschützen deines Schiffs. Das Spiel meldet nur den Rückstoß: Alle Geschütze feuern gemeinsam, die Schüsse werden nicht gezählt."
 }

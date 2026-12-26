@@ -13,5 +13,6 @@
     { "nodes": ["GearDoorFrontR", "GearDoorRearROut", "GearDoorRearLIn"], "axis": "z", "angle": 90 },
     { "nodes": ["GearDoorFrontL", "GearDoorRearRIn", "GearDoorRearLOut"], "axis": "z", "angle": -90 },
     { "nodes": ["BoomTopR", "BoomTopL", "BoomBottomR", "BoomBottomL"], "axis": "y", "angle": 39 }
-  ]
+  ],
+  "guns": [[-2.2, -6.81, 72.22, 0.95], [2.2, -6.81, 72.22, 0.95], [-11.15, 7.78, 32.1, 0.31], [-11.15, 8.93, 32.1, 0.31], [-6.45, 7.78, 32.1, 0.31], [-6.45, 8.93, 32.1, 0.31], [6.45, 7.78, 32.1, 0.31], [6.45, 8.93, 32.1, 0.31], [11.15, 7.78, 32.1, 0.31], [11.15, 8.93, 32.1, 0.31]]
 }

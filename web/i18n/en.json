@@ -2069,5 +2069,7 @@
  "Crans Moteurs": "Engine steps",
  "Crans Boucliers": "Shield steps",
  "Appeler": "Call",
- "Allumer ou éteindre": "Turn on or off"
+ "Allumer ou éteindre": "Turn on or off",
+ "Ton vaisseau 3D tire avec toi": "Your 3D ship fires with you",
+ "Quand tu tires en jeu, des flammes et des traînées partent des canons de ton vaisseau dans StarOS. Le jeu indique seulement le recul : tous les canons s'animent ensemble, sans compter les tirs.": "When you fire in game, muzzle flashes and tracers leave your ship's guns in StarOS. The game only reports the recoil: all the guns light up together, without counting the shots."
 }
