@@ -21,7 +21,8 @@ export function meetNode(catalog, meet) {
   return catalog.find(meet.name, world?.id ?? null);
 }
 
-const spot = (catalog, node) => {
+/** A place by its names, for the others' maps. */
+export const spot = (catalog, node) => {
   const path = catalog.path(node.id);
   return { name: node.name, parent: (path.at(-2) ?? path[0]).name, system: path[0].name };
 };

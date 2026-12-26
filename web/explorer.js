@@ -209,7 +209,7 @@ function Result({ catalog, node, tools, canRoute, onShow }) {
         <${Icon} name=${kind.icon} />
         <span class="cat-text"><b>${node.name}${node.alias && html` <em>${node.alias}</em>`}</b><small>${where}</small></span>
       </button>
-      ${routable(node) && html`<${RouteButton} node=${node} canRoute=${canRoute} onRoute=${tools.goPlace} />`}
+      ${routable(node) && html`<${RouteButton} node=${node} canRoute=${canRoute} onRoute=${(n) => tools.goPlace(n)} />`}
       <${Star} on=${tools.isFavorite(node)} label=${node.name} onPress=${() => tools.toggleFavorite(node)} />
     </div>`;
 }

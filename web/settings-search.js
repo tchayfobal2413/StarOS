@@ -45,7 +45,7 @@ const INDEX = [
   ['keys', 'gamekeys', [['Aide-mémoire', 'touches du jeu, clavier, chercher'], ['Changées par toi', 'touches du jeu, relire']]],
   ['keys', 'afk', [['Anti-AFK', 'déconnecté, inactif, rester connecté']]],
   ['group', null, [
-    ['Groupe', 'créer, rejoindre, inviter, quitter'], ['Amis', 'ajouter, code, demandes'], ['Mon profil', 'pseudo, code de secours, supprimer'],
+    ['Groupe', 'créer, rejoindre, inviter, quitter'], ['Proposer de dire où je vais', 'position, lieu, carte, amis'], ['Amis', 'ajouter, code, demandes'], ['Mon profil', 'pseudo, code de secours, supprimer'],
     ['Serveur StarOS', 'adresse, en ligne, confidentialité, carte partagée'],
   ]],
   ['help', null, [['Connexion', 'bloqué, télémétrie, jeu, relier'], ['État du serveur', 'FPS, ping, shard, lag, ralentit'], ['Première ouverture', 'reprendre, étapes, bienvenue'], ['Nouveautés', 'mise à jour'], ['Signaler un bug', 'problème, rapport'], ['Version de StarOS', 'mise à jour'], ['Projet non officiel', 'à propos, CIG']]],

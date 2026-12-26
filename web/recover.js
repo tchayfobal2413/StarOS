@@ -30,7 +30,7 @@ export function Recover({ state, connection }) {
   const tools = favoriteTools(connection, state.nav, catalog, here), gate = node && tools.via(node)?.gate;
   const can = !!node && routable(node) && node.id !== here;
   const name = death.place.at(-1), around = death.place.slice(0, -1).reverse().join(' · ');
-  const go = async () => { answer('done'); await tools.goPlace(node); };
+  const go = async () => { answer('done'); await tools.goPlace(node, false); };
   return html`
     <section class="place-ask" role="dialog" aria-label="Retrouver ton équipement">
       <header>

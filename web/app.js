@@ -23,6 +23,7 @@ import { CombatAlert, useCombat } from './combat.js';
 import { ServerChip, useServerHealth } from './server-health.js';
 import { Recover } from './recover.js';
 import { MeetAsk } from './meet.js';
+import { WhereAsk } from './whereabouts.js';
 import { HathorGuide } from './hathor-wiki.js';
 import { HathorView, HathorPanel, HathorAlert, useHathorAlert, useHathorPreload } from './hathor.js';
 import { ActivityList, ActivityPage, ActivityTimer } from './activities.js';
@@ -161,6 +162,7 @@ function App() {
         <${GroupNews} state=${state} connection=${connection} />
         <${Recover} state=${state} connection=${connection} />
         <${MeetAsk} state=${state} connection=${connection} />
+        <${WhereAsk} state=${state} connection=${connection} />
         <${SquadReminder} state=${state} wait=${!!newShip || picking || !!activity || page === 'settings'} open=${page === 'group'} onPick=${pickShip} />
         <${Onward} state=${state} connection=${connection} />
         <${Discovery} state=${state} connection=${connection} />

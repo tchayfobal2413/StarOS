@@ -55,6 +55,10 @@ pub enum Op {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Spot { pub name: String, pub parent: String, pub system: String }
 
+/// The same, for where a member is or goes.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Standing { pub name: String, pub parent: String, pub system: String, pub going: bool }
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 struct Meeting {
     #[serde(flatten)]
@@ -179,6 +183,8 @@ pub enum Edit {
     GroupLeave { id: u64 },
     /// The ship the player picks to show the group, `aboard` as the server takes it; null shows nothing.
     SquadShow { id: u64, aboard: Value },
+    /// Where the player says they are, or go: a place picked in StarOS, never the one the game gives; null shows nothing.
+    PlaceShow { id: u64, place: Option<Standing> },
     InviteAccept { id: u64, team: i64 },
     InviteDecline { id: u64, team: i64 },
     /// Offers a place the player added to everyone.
@@ -337,6 +343,10 @@ impl Online {
         if !data.is_object() { data = json!({}); }
         // Sent to the web app by the trackers themselves.
         if let Some(group) = data.pointer_mut("/group").and_then(Value::as_object_mut) { group.remove("state"); group.insert("meet".into(), json!(meet)); }
+        // The times come from the server's clock.
+        for person in data.pointer_mut("/group/members").and_then(Value::as_array_mut).into_iter().flatten() {
+            if let Some(at) = person.pointer_mut("/place/at") { *at = json!(at.as_i64().unwrap_or(0) - inner.ahead.unwrap_or(0)); }
+        }
         if !inner.connected {
             for list in ["/friends", "/group/members"] {
                 for person in data.pointer_mut(list).and_then(Value::as_array_mut).into_iter().flatten() { person["online"] = json!(false); }
@@ -563,6 +573,10 @@ impl Online {
             Edit::GroupRemove { id, player } => (id, act(Method::DELETE, format!("/v1/group/members/{player}"), None).await),
             Edit::GroupLeave { id } => (id, act(Method::DELETE, "/v1/group".into(), None).await),
             Edit::SquadShow { id, aboard } => (id, act(Method::PUT, "/v1/me/aboard".into(), Some(json!({ "aboard": aboard }))).await),
+            Edit::PlaceShow { id, place } => (id, act(Method::PUT, "/v1/me/place".into(), Some(json!({ "place": place }))).await.map_err(|f| match f.status {
+                Some(StatusCode::NOT_FOUND) => Failure { text: "Le serveur StarOS doit être mis à jour pour montrer où tu es".into(), ..f },
+                _ => f,
+            })),
             Edit::InviteAccept { id, team } => (id, act(Method::PUT, format!("/v1/invites/{team}"), None).await),
             Edit::InviteDecline { id, team } => (id, act(Method::DELETE, format!("/v1/invites/{team}"), None).await),
             Edit::PlaceShare { id, game } => (id, async {

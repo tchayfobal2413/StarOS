@@ -23,7 +23,7 @@ use serde::Deserialize;
 use tokio::sync::{broadcast, mpsc};
 use tokio_stream::wrappers::ReceiverStream;
 
-use crate::{address, message, social::{Aboard, Op, View}, store::{Refusal, Store}, Shared};
+use crate::{address, message, social::{Aboard, Op, View, Whereabouts}, store::{Refusal, Store}, Shared};
 
 const MAX_STREAMS: usize = 6;
 
@@ -80,6 +80,9 @@ struct Found { name: String, #[serde(default)] ops: Vec<Op> }
 #[serde(deny_unknown_fields)]
 struct Boards { aboard: Option<Aboard> }
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Stands { place: Option<Whereabouts> }
+#[derive(Deserialize)]
 struct Tap { team: i64, op: Op }
 
 type Seen = Result<Json<View>, Refusal>;
@@ -99,6 +102,11 @@ async fn board(State(app): State<Shared>, Player(id, ip): Player, Json(b): Json<
     if app.taps.reached(ip) { return Err(Refusal::Busy); }
     app.taps.count(ip);
     act(&app, id, |s| s.board(id, b.aboard))
+}
+async fn stand(State(app): State<Shared>, Player(id, ip): Player, Json(b): Json<Stands>) -> Seen {
+    if app.taps.reached(ip) { return Err(Refusal::Busy); }
+    app.taps.count(ip);
+    act(&app, id, |s| s.stand(id, b.place))
 }
 async fn forget(State(app): State<Shared>, Player(id, _): Player) -> Result<StatusCode, Refusal> {
     let mut store = app.store.lock().unwrap();
@@ -194,6 +202,7 @@ pub fn routes() -> Router<Shared> {
         .route("/v1/players", post(register))
         .route("/v1/me", get(me).put(rename).delete(forget))
         .route("/v1/me/aboard", put(board))
+        .route("/v1/me/place", put(stand))
         .route("/v1/friends", post(ask))
         .route("/v1/friends/{id}", put(accept).delete(unfriend))
         .route("/v1/group", post(found).delete(leave))

@@ -100,6 +100,7 @@ impl Store {
         db.execute_batch(crate::social::TABLES)?;
         // Added after the first version: the databases made before don't have it.
         if db.prepare("SELECT aboard FROM players").is_err() { db.execute("ALTER TABLE players ADD COLUMN aboard TEXT", [])?; }
+        if db.prepare("SELECT place FROM players").is_err() { db.execute("ALTER TABLE players ADD COLUMN place TEXT", [])?; }
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS places (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL UNIQUE,
