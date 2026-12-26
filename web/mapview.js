@@ -12,6 +12,8 @@ import { FavoritesBar, SetupWizard, cancelRoute, directRoute, favoriteTools, rou
 import { forgetTrip, useTrip } from './trip.js';
 import { modelFor } from './models.js';
 import { forgetPlace } from './discover.js';
+import { cancelMeet, meetNode, proposeMeet } from './meet.js';
+import { hideMe, iAmAt, mateText, matesOnMap } from './whereabouts.js';
 import { onward, useOnward } from './onward.js';
 import { openMap, viewFor } from './starmap.js';
 import { lookOf } from './worlds.js';
@@ -71,10 +73,14 @@ export function StarMapView({ state, connection }) {
   }, [catalog, ships, aboard?.id]);
   const fleet = useMemo(() => new Set(parked.keys()), [parked]);
 
+  // The members of the group, where they said they are. The names only change with what is shown.
+  const mates = useMemo(() => matesOnMap(catalog, state.online), [catalog, state.online]);
+  const matesKey = JSON.stringify([...mates]);
+
   useEffect(() => map.current?.setCatalog(catalog), [catalog]);
   useEffect(() => {
-    map.current?.update({ view, selected: picked, here, dest, favorites, fleet, paused, trip, watching });
-  }, [catalog, view, picked, here, dest, favorites, fleet, paused, trip?.from, trip?.to, trip?.view, trip?.phase, watching]);
+    map.current?.update({ view, selected: picked, here, dest, favorites, fleet, mates, paused, trip, watching });
+  }, [catalog, view, picked, here, dest, favorites, fleet, paused, trip?.from, trip?.to, trip?.view, trip?.phase, watching, matesKey]);
   // The ship flown, drawn on its route: loaded once there is a trip to show.
   const vehicle = state.snapshot?.vehicle;
   const flown = trip && vehicle ? `${vehicle.name}|${vehicle.className}` : null;
@@ -125,6 +131,12 @@ export function StarMapView({ state, connection }) {
   // A route sent from here, or one the game reports: it can be cancelled until the jump.
   const routed = quantum?.state !== 'traveling' && (trip ? trip.phase !== 'traveling' : !!(destination || nav?.route));
   const cancel = () => (wizard.missing || !nav.calibrated.cancel ? wizard.show() : cancelRoute(connection));
+  // In a group, a place can be where everyone meets.
+  const group = state.online?.connected ? state.online.group : null;
+  const meeting = !!node && !!group?.meet && meetNode(catalog, group.meet)?.id === node.id;
+  const onMeet = group && node && routable(node) ? () => (meeting ? cancelMeet(connection) : proposeMeet(connection, catalog, node)) : null;
+  const around = (node && mates.get(node.id)) ?? [], standing = around.some((m) => m.me && !m.going);
+  const onHere = group && node && routable(node) ? () => (standing ? hideMe(connection) : iAmAt(connection, catalog, node)) : null;
   const canRoute = !!nav && nav.driver !== 'unavailable' && !nav.running;
 
   return html`
@@ -154,7 +166,7 @@ export function StarMapView({ state, connection }) {
       <div class="sm-bottom">
         <div class="sm-above">
           ${chosen && !place ? html`<${FavoriteCard} favorite=${chosen} canRoute=${canRoute} onRoute=${route} onClose=${() => setPick(null)} />`
-            : node && html`<${PlaceCard} catalog=${catalog} node=${node} tools=${tools} canRoute=${canRoute} onRoute=${route} here=${node.id === here} dest=${node.id === dest} ships=${parked.get(node.id)} world=${!picked}
+            : node && html`<${PlaceCard} catalog=${catalog} node=${node} tools=${tools} canRoute=${canRoute} onRoute=${route} here=${node.id === here} dest=${node.id === dest} ships=${parked.get(node.id)} world=${!picked} meeting=${meeting} onMeet=${onMeet} mates=${around} standing=${standing} onHere=${onHere}
                                        onForget=${node.mine && (() => { forgetPlace(connection, node); focus.select(null); })} />`}
           <div class="sm-notes">
             ${nav?.running && html`<p class="sm-note running">Macro en cours : ne touche ni la souris ni le clavier du PC.</p>`}
@@ -183,7 +195,7 @@ export function StarMapView({ state, connection }) {
 }
 
 /** The place picked: where it is, and what can be done with it. */
-function PlaceCard({ catalog, node, tools, canRoute, onRoute, here, dest, ships, world, onForget }) {
+function PlaceCard({ catalog, node, tools, canRoute, onRoute, here, dest, ships, world, meeting, onMeet, mates, standing, onHere, onForget }) {
   const via = routable(node) ? tools.via(node) : null;
   const [asking, setAsking] = useState(null); // the place whose removal waits for a second tap
   const kind = KINDS[node.kind] ?? KINDS.poi;
@@ -200,10 +212,12 @@ function PlaceCard({ catalog, node, tools, canRoute, onRoute, here, dest, ships,
         </div>
         ${!world && html`<button class="close" aria-label="Fermer" onClick=${() => focus.select(null)}>✕</button>`}
       </div>
-      ${(here || dest || ships || node.alias) && html`
+      ${(here || dest || ships || node.alias || meeting || mates.length > 0) && html`
         <div class="sm-badges">
           ${here && html`<span class="badge here">Vous êtes ici</span>`}
           ${dest && html`<span class="badge dest">Destination quantum</span>`}
+          ${meeting && html`<span class="badge meet">Rendez-vous du groupe</span>`}
+          ${mates.map((m) => html`<span class="badge mate" key=${m.name}>${mateText(m)}</span>`)}
           ${ships?.map((s) => html`<span class="badge fleet" key=${s.id}>${s.nickname || s.name} · ${ago(s.seen.at / 1000)}</span>`)}
           ${node.alias && html`<span class="badge">${node.alias}</span>`}
         </div>`}
@@ -220,6 +234,8 @@ function PlaceCard({ catalog, node, tools, canRoute, onRoute, here, dest, ships,
         <button class="mode star ${favorite ? 'on-star' : ''}" aria-pressed=${favorite} onClick=${() => tools.toggleFavorite(node)}>
           <${Icon} name=${favorite ? 'star-on' : 'star'} /> ${favorite ? 'Favori' : 'Ajouter'}
         </button>
+        ${onMeet && html`<button class="mode ${meeting ? 'on-star' : ''}" onClick=${onMeet}><${Icon} name="group" /> ${meeting ? 'Annuler le rendez-vous' : 'Rendez-vous'}</button>`}
+        ${onHere && html`<button class="mode ${standing ? 'on-star' : ''}" onClick=${onHere}><${Icon} name="pin" /> ${standing ? 'Ne plus afficher' : 'Je suis ici'}</button>`}
         ${onForget && html`
           <button class="mode place-drop" onClick=${() => (asking === node.id ? onForget() : setAsking(node.id))}>
             <${Icon} name="trash" /> ${asking === node.id ? 'Confirmer' : 'Retirer'}

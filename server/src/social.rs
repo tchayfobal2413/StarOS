@@ -15,7 +15,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::store::{Refusal, Store};
+use crate::store::{clean, fits, Refusal, Store};
 
 pub const TABLES: &str = "
     CREATE TABLE IF NOT EXISTS groups (
@@ -24,7 +24,7 @@ pub const TABLES: &str = "
     CREATE TABLE IF NOT EXISTS players (
         id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, code TEXT NOT NULL UNIQUE,
         seen INTEGER NOT NULL, team INTEGER REFERENCES groups(id) ON DELETE SET NULL, joined INTEGER NOT NULL DEFAULT 0,
-        aboard TEXT);
+        aboard TEXT, place TEXT);
     CREATE TABLE IF NOT EXISTS friends (
         asker INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
         asked INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
@@ -96,6 +96,23 @@ pub struct Shared {
     /// When each timer started (Unix ms, this server's clock).
     pub timers: BTreeMap<String, i64>,
     pub hathor: Hathor,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meet: Option<Meeting>,
+}
+
+/// A place of the map, by its names.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Spot { pub name: String, pub parent: String, pub system: String }
+
+/// Where the group meets: picked on the map by a member, never read from the game.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Meeting {
+    pub name: String,
+    pub parent: String,
+    pub system: String,
+    pub by: String,
+    pub at: i64,
 }
 
 /// One tap of a member. Times are given as "ms ago": the clocks of the players differ.
@@ -109,6 +126,8 @@ pub enum Op {
     HathorFire { ago: i64 },
     HathorReset,
     HathorSettings { site: String, duration_min: u32, respawn_min: u32, warn_min: u32 },
+    /// None calls it off.
+    Meet { place: Option<Spot> },
 }
 
 fn valid(key: &str) -> bool {
@@ -129,6 +148,12 @@ impl Shared {
             Op::Reset { activity } => self.done.retain(|k| k.split_once('/').is_none_or(|(a, _)| a != activity)),
             Op::HathorStep { step, done } => *self.hathor.steps.get_mut(*step).ok_or(WRONG)? = *done,
             Op::HathorFire { ago } => { self.hathor.steps = [true; 5]; self.hathor.fired_at = Some(since(*ago)); }
+            Op::Meet { place: None } => self.meet = None,
+            Op::Meet { place: Some(spot) } => {
+                let [name, parent, system] = [&spot.name, &spot.parent, &spot.system].map(|t| clean(t));
+                if ![&name, &parent, &system].iter().all(|t| fits(t)) { return Err(Refusal::Invalid("Nom de lieu invalide")); }
+                self.meet = Some(Meeting { name, parent, system, by: String::new(), at: now_ms() });
+            }
             Op::HathorReset => { self.hathor.steps = [false; 5]; self.hathor.fired_at = None; }
             Op::HathorSettings { site, duration_min, respawn_min, warn_min } => {
                 let h = &mut self.hathor;
@@ -155,6 +180,22 @@ pub enum Aboard {
     Foot,
 }
 
+/// Where a member says they are, or go: picked in StarOS, never read from the game.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Whereabouts { pub name: String, pub parent: String, pub system: String, pub going: bool }
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Standing {
+    pub name: String,
+    pub parent: String,
+    pub system: String,
+    pub going: bool,
+    pub at: i64,
+}
+/// Then it is no longer shown.
+const STANDING_MS: i64 = 2 * 3_600_000;
+
 /// The crew of someone who has no ship any more is nowhere.
 fn settle(members: &mut [Person]) {
     let pilots: BTreeSet<i64> = members.iter().filter(|m| matches!(m.aboard, Some(Aboard::Ship { .. }))).map(|m| m.id).collect();
@@ -173,6 +214,9 @@ pub struct Person {
     /// In the player's group only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aboard: Option<Aboard>,
+    /// The same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Standing>,
 }
 #[derive(Serialize, Debug)]
 pub struct Me {
@@ -214,17 +258,18 @@ pub struct View {
 
 fn people(db: &Connection, sql: &str, id: i64) -> rusqlite::Result<Vec<Person>> {
     let mut query = db.prepare(sql)?;
-    let rows = query.query_map([id], |r| Ok(Person { id: r.get(0)?, name: r.get(1)?, online: false, aboard: None }))?;
+    let rows = query.query_map([id], |r| Ok(Person { id: r.get(0)?, name: r.get(1)?, online: false, aboard: None, place: None }))?;
     rows.collect()
 }
 const FRIENDS: &str = "SELECT p.id, p.name FROM friends f JOIN players p ON p.id = CASE f.asker WHEN ?1 THEN f.asked ELSE f.asker END
                        WHERE f.accepted = 1 AND ?1 IN (f.asker, f.asked) ORDER BY p.name COLLATE NOCASE";
 
 fn members(db: &Connection, team: i64) -> rusqlite::Result<Vec<Person>> {
-    let mut query = db.prepare("SELECT id, name, aboard FROM players WHERE team = ?1 ORDER BY joined, id")?;
+    let mut query = db.prepare("SELECT id, name, aboard, place FROM players WHERE team = ?1 ORDER BY joined, id")?;
     let rows = query.query_map([team], |r| {
         let aboard = r.get::<_, Option<String>>(2)?.and_then(|t| serde_json::from_str(&t).ok());
-        Ok(Person { id: r.get(0)?, name: r.get(1)?, online: false, aboard })
+        let place = r.get::<_, Option<String>>(3)?.and_then(|t| serde_json::from_str::<Standing>(&t).ok()).filter(|p| now_ms() - p.at < STANDING_MS);
+        Ok(Person { id: r.get(0)?, name: r.get(1)?, online: false, aboard, place })
     })?;
     let mut list = rows.collect::<rusqlite::Result<Vec<_>>>()?;
     settle(&mut list);
@@ -354,7 +399,7 @@ impl Store {
     }
 
     fn enter(&self, id: i64, team: i64) -> Done {
-        self.0.execute("UPDATE players SET team = ?2, aboard = NULL, joined = (SELECT COALESCE(MAX(joined), 0) + 1 FROM players WHERE team = ?2) WHERE id = ?1", params![id, team])?;
+        self.0.execute("UPDATE players SET team = ?2, aboard = NULL, place = NULL, joined = (SELECT COALESCE(MAX(joined), 0) + 1 FROM players WHERE team = ?2) WHERE id = ?1", params![id, team])?;
         self.0.execute("DELETE FROM invites WHERE team = ?1 AND player = ?2", params![team, id])?;
         Ok(())
     }
@@ -377,6 +422,23 @@ impl Store {
             other => other,
         };
         self.0.execute("UPDATE players SET aboard = ?2 WHERE id = ?1", params![id, aboard.and_then(|a| serde_json::to_string(&a).ok())])?;
+        Ok(())
+    }
+
+    /// Where the player says they are; None shows nothing.
+    pub fn stand(&mut self, id: i64, place: Option<Whereabouts>) -> Done {
+        self.my_team(id)?;
+        let place = place.map(|p| {
+            let [name, parent, system] = [&p.name, &p.parent, &p.system].map(|t| clean(t));
+            if [&name, &parent, &system].iter().all(|t| fits(t)) { Ok(Standing { name, parent, system, going: p.going, at: now_ms() }) } else { Err(Refusal::Invalid("Nom de lieu invalide")) }
+        }).transpose()?;
+        self.0.execute("UPDATE players SET place = ?2 WHERE id = ?1", params![id, place.and_then(|p| serde_json::to_string(&p).ok())])?;
+        Ok(())
+    }
+
+    /// Those no longer shown are forgotten, not only hidden.
+    pub fn forget_places(&mut self) -> Done {
+        self.0.execute("UPDATE players SET place = NULL WHERE place IS NOT NULL AND json_extract(place, '$.at') < ?1", [now_ms() - STANDING_MS])?;
         Ok(())
     }
 
@@ -409,7 +471,7 @@ impl Store {
     /// The group goes to the member who has been there longest, or away with the last one.
     pub fn leave(&mut self, id: i64) -> Done {
         let team = self.my_team(id)?;
-        self.0.execute("UPDATE players SET team = NULL, aboard = NULL WHERE id = ?1", [id])?;
+        self.0.execute("UPDATE players SET team = NULL, aboard = NULL, place = NULL WHERE id = ?1", [id])?;
         match members(&self.0, team)?.first() {
             None => { self.0.execute("DELETE FROM groups WHERE id = ?1", [team])?; }
             Some(next) => { self.0.execute("UPDATE groups SET owner = ?3 WHERE id = ?1 AND owner = ?2", params![team, id, next.id])?; }
@@ -432,8 +494,29 @@ impl Store {
         let (state, name): (String, String) = self.0.query_row("SELECT g.state, p.name FROM groups g, players p WHERE g.id = ?1 AND p.id = ?2", params![team, id], |r| Ok((r.get(0)?, r.get(1)?)))?;
         let mut state: Shared = serde_json::from_str(&state).unwrap_or_default();
         state.apply(op)?;
+        if let (Op::Meet { .. }, Some(meet)) = (op, state.meet.as_mut()) { meet.by.clone_from(&name); }
         let last = serde_json::json!({ "by": id, "name": name, "op": op });
         self.0.execute("UPDATE groups SET state = ?2, last = ?3, revision = revision + 1 WHERE id = ?1", params![team, serde_json::to_string(&state).unwrap_or_default(), last.to_string()])?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_place_is_shown_for_two_hours() {
+        let mut store = Store::open(std::path::Path::new(":memory:")).unwrap();
+        let (_, id) = store.register("Ada").unwrap();
+        store.found(id, "Escadre", &[]).unwrap();
+        let shown = |s: &Store| s.view(id, |_| true).unwrap().group.unwrap().members[0].place.clone();
+        store.stand(id, Some(Whereabouts { name: "Lorville".into(), parent: "Hurston".into(), system: "Stanton".into(), going: false })).unwrap();
+        store.forget_places().unwrap();
+        assert_eq!(shown(&store).unwrap().name, "Lorville");
+        store.0.execute("UPDATE players SET place = json_set(place, '$.at', ?1)", [now_ms() - STANDING_MS - 1]).unwrap();
+        assert_eq!(shown(&store), None, "hidden at once");
+        store.forget_places().unwrap();
+        assert_eq!(store.count("SELECT COUNT(*) FROM players WHERE id = ?1 AND place IS NOT NULL", id).unwrap(), 0, "then forgotten");
     }
 }

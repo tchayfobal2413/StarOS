@@ -562,7 +562,8 @@ export class StarMap {
 
   /**
    * view: node shown (null: universe); selected: place picked; here: where the player is;
-   * dest: the quantum destination; favorites: Set of starred ids; fleet: Set of the places where the player left ships; paused: orbits stopped;
+   * dest: the quantum destination; favorites: Set of starred ids; fleet: Set of the places where the player left ships;
+   * mates: Map of the places where members of the group are, or go ([{ name, going }]); paused: orbits stopped;
    * trip: the trip of trip.js; watching: the camera frames it.
    */
   update(state) {
@@ -797,7 +798,7 @@ export class StarMap {
     const el = document.createElement('button');
     el.className = `sm-mark k-${kind}${ghost ? ' ghost' : ''}`;
     if (node?.detail === 'Hathor') el.dataset.hathor = '';
-    el.innerHTML = '<i class="sm-dot"></i><span class="lbl"><b></b><small></small></span>';
+    el.innerHTML = '<i class="sm-dot"></i><span class="lbl"><b></b><small></small><em class="sm-mates"></em></span>';
     el.querySelector('b').textContent = label;
     el.querySelector('small').textContent = sub;
     el.addEventListener('click', (e) => {
@@ -1428,6 +1429,11 @@ export class StarMap {
     this.route(trip ? rep(trip.from) : here, dest, !!trip, traveling);
     this.marks = { here, dest };
     const fleet = new Set([...(s.fleet ?? [])].map(rep));
+    const mates = new Map();
+    for (const [id, list] of s.mates ?? []) {
+      const at = rep(id), names = list.filter((m) => !m.me).map((m) => (m.going ? `→ ${m.name}` : m.name));
+      if (at && names.length) mates.set(at, [...(mates.get(at) ?? []), ...names]);
+    }
     for (const item of this.items) {
       const flags = [
         item.id === s.selected && 'sel',
@@ -1435,7 +1441,13 @@ export class StarMap {
         item.id === dest && 'dest',
         item.node && s.favorites?.has(item.id) && 'fav',
         fleet.has(item.id) && 'fleet',
+        mates.has(item.id) && 'mates',
       ].filter(Boolean).join(' ');
+      const names = mates.get(item.id)?.join(' · ') ?? '';
+      if (names !== (item.names ?? '')) {
+        item.el.querySelector('.sm-mates').textContent = item.names = names;
+        this.measure = true;
+      }
       if (flags !== item.flags) {
         item.el.className = `sm-mark k-${item.kind}${item.ghost ? ' ghost' : ''} ${flags}`;
         item.flags = flags;
@@ -1444,7 +1456,7 @@ export class StarMap {
         this.measure = true; // a badge changes its width
       }
       item.priority = (PRIORITY[item.kind.split(' ')[0]] ?? 2)
-        + (item.id === s.selected || item === this.ship ? 100 : 0) + (item.id === here || item.id === dest ? 50 : 0) + (flags.includes('fav') ? 10 : 0);
+        + (item.id === s.selected || item === this.ship ? 100 : 0) + (item.id === here || item.id === dest ? 50 : 0) + (flags.includes('fav') ? 10 : 0) + (names ? 60 : 0);
     }
     this.sorted = [...this.items].sort((a, b) => b.priority - a.priority);
     if (this.byId.get(s.selected) !== this.framed) {

@@ -9,7 +9,9 @@ import htm from './vendor/htm.js';
 import { Icon } from './icons.js';
 import { baseShip, modelFor, shipWords } from './models.js';
 import { Portal } from './nav.js';
+import { MeetRow } from './meet.js';
 import { pending } from './online.js';
+import { WhereRows, placeOf } from './whereabouts.js';
 import { SHIPS } from './ships-data.js';
 
 const html = htm.bind(h);
@@ -44,7 +46,7 @@ const showShip = (connection, aboard, done) => connection.request('squadShow', {
 
 // MARK: - The page
 
-export function SquadPage({ connection, state, picking, onPick, onSettings }) {
+export function SquadPage({ connection, state, picking, onPick, onSettings, onMap }) {
   const { online } = state, group = online?.group;
   if (!group) return html`<${Alone} online=${online} onSettings=${onSettings} />`;
   const members = group.members, me = members.find((m) => m.id === online.me.id);
@@ -65,10 +67,11 @@ export function SquadPage({ connection, state, picking, onPick, onSettings }) {
       <footer class="sq-foot">
         <div class="sq-out">${others.map((m) => html`
           <div key=${m.id}><i class="grp-dot ${m.online ? 'on' : ''}"></i>${m.name}<small>${!m.online ? 'Hors ligne' : m.aboard ? 'À pied' : 'Sans vaisseau'}</small></div>`)}</div>
+        <div class="sq-right"><${WhereRows} state=${state} connection=${connection} onMap=${onMap} /><${MeetRow} state=${state} connection=${connection} onMap=${onMap} />
         <div class="sq-mine">
           <span><small>${me?.aboard?.in === 'crew' ? 'Ta place' : 'Ton vaisseau'}</small><b>${whereText(me, members) ?? 'Aucun affiché'}</b></span>
           <button class="mode on" disabled=${!online.connected} onClick=${() => onPick(true)}>${me?.aboard ? 'Changer' : 'Choisir'}</button>
-        </div>
+        </div></div>
       </footer>
       ${picking && html`<${Picker} connection=${connection} fleet=${state.fleet} members=${members} me=${me} onClose=${() => onPick(false)} />`}
     </section>`;
@@ -117,7 +120,7 @@ function Formation({ pilots, members, mine, me, onPick }) {
     <div class="canvas ${failed ? 'failed' : ''} ${pilots.length > 6 ? 'many' : ''}" ref=${host}>
       ${pilots.map((m) => {
         const crew = members.filter((p) => p.aboard?.in === 'crew' && p.aboard.player === m.id).map((p) => (p === me ? 'toi' : p.name));
-        const text = html`<b>${m.name}${m === me ? ' · toi' : ''}</b><span>${shipOf(m)}</span>${crew.length > 0 && html`<i>Avec ${crew.join(', ')} à bord</i>`}${!m.online && html`<i>Hors ligne</i>`}`;
+        const text = html`<b>${m.name}${m === me ? ' · toi' : ''}</b><span>${shipOf(m)}</span>${crew.length > 0 && html`<i>Avec ${crew.join(', ')} à bord</i>`}${placeOf(m) && html`<i>${placeOf(m).going ? '→ ' : ''}${placeOf(m).name}</i>`}${!m.online && html`<i>Hors ligne</i>`}`;
         const props = { key: m.id, ref: (el) => (el ? labels.current.set(m.id, el) : labels.current.delete(m.id)), class: `sq-tag ${m.id === mine ? 'me' : ''} ${m.online ? '' : 'off'}` };
         return m === me ? html`<button ...${props} onClick=${onPick}>${text}</button>` : html`<div ...${props}>${text}</div>`;
       })}

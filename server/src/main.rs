@@ -226,6 +226,13 @@ async fn main() -> anyhow::Result<()> {
     std::fs::create_dir_all(&folder)?;
     let store = Store::open(&folder.join("staros.db")).context("base de données")?;
     let app = app(store, token, contact, setting("BEHIND_PROXY", "0") == "1");
+    let places = app.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Err(error) = places.store.lock().unwrap().forget_places() { tracing::warn!(?error, "ménage des lieux"); }
+            tokio::time::sleep(Duration::from_secs(600)).await;
+        }
+    });
     let cleaned = app.clone();
     tokio::spawn(async move {
         loop {
@@ -343,6 +350,22 @@ mod tests {
         assert_eq!(go(&b, "POST", "/v1/group/taps", tap(json!({ "op": "step", "key": "exec/board-1", "done": true }))).await.0, 200);
         let seen = go(&a, "GET", "/v1/me", None).await.1["group"].clone();
         assert_eq!((&seen["state"]["hathor"]["steps"][1], &seen["state"]["done"], &seen["last"]["name"], &seen["revision"]), (&json!(true), &json!(["exec/board-1"]), &json!("Bob"), &json!(3)));
+        // A meeting place: names only, by whom, and called off by anyone.
+        let meet = |place: Value| tap(json!({ "op": "meet", "place": place }));
+        assert_eq!(go(&b, "POST", "/v1/group/taps", meet(json!({ "name": "<b>", "parent": "Hurston", "system": "Stanton" }))).await.0, 422);
+        assert_eq!(go(&b, "POST", "/v1/group/taps", meet(json!({ "name": "Lorville", "parent": "Hurston", "system": "Stanton", "x": 1 }))).await.0, 422, "nothing else is taken");
+        let set = go(&b, "POST", "/v1/group/taps", meet(json!({ "name": "Everus  Harbor", "parent": "Hurston", "system": "Stanton" }))).await.1["group"]["state"]["meet"].clone();
+        assert_eq!((&set["name"], &set["by"], set["at"].is_i64()), (&json!("Everus Harbor"), &json!("Bob"), true));
+        assert_eq!(go(&a, "POST", "/v1/group/taps", meet(Value::Null)).await.1["group"]["state"].get("meet"), None);
+        // Where a member says they are: names only, for the group only, gone with the group.
+        let stand = |what: Value| Some(json!({ "place": what }));
+        let lorville = json!({ "name": "Lorville", "parent": "Hurston", "system": "Stanton", "going": true });
+        assert_eq!(go(&c, "PUT", "/v1/me/place", stand(lorville.clone())).await.0, 403, "not in a group");
+        assert_eq!(go(&b, "PUT", "/v1/me/place", stand(json!({ "name": "Lorville", "parent": "Hurston", "system": "Stanton", "going": true, "x": 1.5 }))).await.0, 422, "no coordinates");
+        let seen = go(&b, "PUT", "/v1/me/place", stand(lorville)).await.1;
+        assert_eq!((&seen["group"]["members"][1]["place"]["name"], &seen["group"]["members"][1]["place"]["going"]), (&json!("Lorville"), &json!(true)));
+        assert!(go(&a, "GET", "/v1/me", None).await.1["friends"][0].get("place").is_none(), "for the group only");
+        assert_eq!(go(&b, "PUT", "/v1/me/place", stand(Value::Null)).await.1["group"]["members"][1].get("place"), None);
         // The squadron: a ship picked by hand, and someone aboard it.
         let aboard = |what: Value| Some(json!({ "aboard": what }));
         assert_eq!(go(&b, "PUT", "/v1/me/aboard", aboard(json!({ "in": "crew", "player": ada["id"] }))).await.0, 403, "no ship to go aboard yet");

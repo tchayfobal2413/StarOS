@@ -9,6 +9,7 @@ import htm from './vendor/htm.js';
 import { Icon } from './icons.js';
 import { viewResetAction } from './actions.js';
 import { KINDS, compact, isFolder } from './explorer.js';
+import { offer } from './offer.js';
 import { forgetTrip, plotted } from './trip.js';
 import { onward } from './onward.js';
 import { SIZES, TileRow } from './tiles.js';
@@ -71,18 +72,21 @@ export function favoriteTools(connection, nav, catalog, here = null) {
   /**
    * Plots the route in the game, and shows the trip on the map. The game has no route to another system:
    * the one sent leads to the jump point, and the place itself is kept for once through it (onward.js).
+   * `own` false: the place comes from the game, not from the player, so telling the group isn't offered.
    */
-  const goPlace = async (node) => {
+  const goPlace = async (node, own = true) => {
     const gate = via(node)?.gate;
     if (!gate) {
       const direct = connection.request('navGoPlace', { node: node.id }, `Route vers ${node.name} envoyée`);
       plotted(node, direct);
-      if ((await direct)?.outcome === 'ok') onward.clear();
+      if ((await direct)?.outcome === 'ok') { onward.clear(); if (own) offer.picked(node); }
       return;
     }
     const sent = connection.request('navGoPlace', { node: gate.id }, `Route vers ${gate.name} envoyée, pour ${node.name}`);
     plotted(gate, sent);
-    if ((await sent)?.outcome === 'ok') onward.set({ to: node.id, from: catalog.systemOf(here).id });
+    if ((await sent)?.outcome !== 'ok') return;
+    onward.set({ to: node.id, from: catalog.systemOf(here).id });
+    if (own) offer.picked(node);
   };
   /** The same for a favorite: the text typed in the game is its own, which the player may have changed. */
   const goFavorite = (d) => {
@@ -91,7 +95,9 @@ export function favoriteTools(connection, nav, catalog, here = null) {
     const plain = node && (d.query ? d.query === node.search : [node.name, ...(node.names ?? [])].some((n) => bare(n) === bare(d.name)));
     if (node && (d.folder || plain || via(node)?.gate)) return goPlace(node);
     onward.clear();
-    return plotted(node, connection.request('navGo', { destination: d.id }, `Route vers ${d.name} envoyée`));
+    const sent = connection.request('navGo', { destination: d.id }, `Route vers ${d.name} envoyée`);
+    if (node) sent.then((reply) => { if (reply?.outcome === 'ok') offer.picked(node); });
+    return plotted(node, sent);
   };
   /** The place of the catalog a favorite stands for; one typed by hand is looked up by its name. */
   const placeOf = (d) => (catalog ? catalog.byId.get(d.node) ?? catalog.find(d.name) ?? catalog.find(d.query) : null);
@@ -104,6 +110,7 @@ export async function cancelRoute(connection) {
   if (reply?.outcome !== 'ok') return;
   forgetTrip();
   onward.clear();
+  offer.cancelled();
 }
 
 /** The setup wizard, for whoever skipped it at the first opening (start.js). */

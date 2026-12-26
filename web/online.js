@@ -10,6 +10,7 @@ import { Icon } from './icons.js';
 import { Card, Switch } from './settings-parts.js';
 import { STEPS } from './hathor.js';
 import { EXEC, PARTS } from './activities-data.js';
+import { offer } from './offer.js';
 
 const html = htm.bind(h);
 const people = (n) => `${n} ${n > 1 ? 'joueurs' : 'joueur'}`;
@@ -38,6 +39,7 @@ export function tapText({ name, op }) {
     step: () => `${stepName(op.key)} · ${op.done ? 'fait' : 'décoché'}`,
     timer: () => `${stepName(op.key)} · minuteur ${op.ago == null ? 'arrêté' : 'lancé'}`,
     reset: () => `${EXEC.name} remis à zéro`,
+    meet: () => (op.place ? `rendez-vous à ${op.place.name}` : 'rendez-vous annulé'),
   }[op.op];
   return what ? `${name} : ${what()}` : null;
 }
@@ -214,9 +216,15 @@ function GroupSettings({ online, send }) {
       ${outside.length > 0 && html`<h3>Inviter</h3><div class="grp-list">${outside.map((f) => html`
         <${Person} person=${f}><button class="mode wide-btn" onClick=${() => send('groupInvite', { player: f.id }, `Invitation envoyée à ${f.name}`)}>Inviter</button><//>`)}</div>`}
       <div class="row setting"><span>Code du groupe</span><b class="grp-code">${group.code}</b></div>
+      <${OfferSwitch} />
       <${Sure} label="Quitter le groupe" sure="Quitter" onDo=${() => send('groupLeave', {}, 'Tu as quitté le groupe')}>
         Tu retrouveras ton suivi d'avant le groupe.${group.members.length === 1 ? ' Tu es seul dedans : il sera supprimé.' : ''}<//>
     <//>`;
+}
+
+function OfferSwitch() {
+  const [on, setOn] = useState(offer.enabled);
+  return html`<${Switch} label="Proposer de dire où je vais" hint="Quand tu traces une route depuis StarOS" on=${on} onChange=${(v) => { offer.enable(v); setOn(v); }} />`;
 }
 
 const FriendSettings = (props) => html`<${Card} title="Amis"><${Friends} ...${props} /><//>`;
@@ -247,7 +255,7 @@ function Forget({ send }) {
 function ProfileSettings({ online, send }) {
   const [key, setKey] = useState(null);
   return html`
-    <${Card} title="Mon profil" note="Tes amis et ton groupe voient ton pseudo et si StarOS est ouvert. Ton groupe voit aussi le vaisseau que tu choisis dans l'escadre. Jamais ta position ni ton compte RSI.">
+    <${Card} title="Mon profil" note="Tes amis et ton groupe voient ton pseudo et si StarOS est ouvert. Ton groupe voit aussi le vaisseau que tu choisis dans l'escadre, le rendez-vous que tu proposes et le lieu que tu choisis de montrer. Rien n'est envoyé sans ton appui, et jamais la position lue dans le jeu ni ton compte RSI.">
       <${Field} label="Pseudo" keep button="Changer" value=${online.me.name} onSend=${(name) => send('profileRename', { name }, 'Pseudo changé')} />
       ${key ? html`<div class="set-field"><span>Code de secours<small>Note-le et ne le donne à personne : il ouvre ton profil sur un autre PC.</small></span><b class="grp-code key">${key}</b></div>`
         : html`<button class="mode" onClick=${async () => { const reply = await send('profileKey', {}); if (reply?.outcome === 'ok') setKey(reply.message); }}>Voir mon code de secours</button>`}

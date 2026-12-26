@@ -5,7 +5,7 @@ import { useMemo, useState } from './vendor/preact-hooks.js';
 import htm from './vendor/htm.js';
 
 import { Card } from './settings-parts.js';
-import { byDay, duration, totals } from './session-stats.js';
+import { byDay, duration, money, net, totals } from './session-stats.js';
 import { LOCALE } from './i18n.js';
 
 const html = htm.bind(h);
@@ -13,6 +13,17 @@ const html = htm.bind(h);
 const date = (at, options) => new Date(at).toLocaleDateString(LOCALE, options);
 const hour = (at) => new Date(at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 const DAY = { weekday: 'long', day: 'numeric', month: 'long' };
+
+const plain = (n) => Math.abs(Math.round(n)).toLocaleString(LOCALE);
+/** "+12 500 aUEC": a gain or a loss. */
+const signed = (n) => `${Math.round(n) > 0 ? '+' : Math.round(n) < 0 ? '−' : ''}${plain(n)} aUEC`;
+const tone = (n) => (Math.round(n) > 0 ? 'green' : Math.round(n) < 0 ? 'red' : '');
+
+/** What came in and went out, over the sessions or in one of them. */
+const Sums = ({ of }) => html`
+  <div class="row setting"><span>Reçu</span><b>${plain(of.earned)} aUEC</b></div>
+  <div class="row setting"><span>Dépensé</span><b>${plain(of.spent)} aUEC</b></div>
+  ${of.perHour != null && html`<div class="row setting"><span>Par heure de jeu</span><b class=${tone(of.perHour)}>${signed(of.perHour)}</b></div>`}`;
 
 /** One bar a day; touch one to read it. */
 function Days({ days }) {
@@ -50,6 +61,7 @@ const longest = (list) => [...list].sort((a, b) => b.ms - a.ms);
 function Detail({ session: s }) {
   return html`
     <div class="ss-detail">
+      ${s.money && html`<h3>aUEC</h3><div><${Sums} of=${money([s])} /></div>`}
       ${s.ships.length > 0 && html`<h3>Vaisseaux</h3><${Times} list=${longest(s.ships)} />`}
       ${s.places.length > 0 && html`<h3>Lieux</h3><${Times} list=${longest(s.places)} max=${12} />`}
       ${s.jumps.length > 0 && html`<h3>Sauts quantiques</h3><ul class="ss-jumps">${s.jumps.map((j) => html`<li key=${j.at}><span>${hour(j.at)}</span>${j.to || 'Destination inconnue'}</li>`)}</ul>`}
@@ -68,6 +80,7 @@ export function Sessions({ connection, data }) {
   const newest = [...list].reverse();
   const shown = all ? newest : newest.slice(0, 10);
   const jumps = list.reduce((n, s) => n + s.jumps.length, 0);
+  const cash = useMemo(() => money(list), [list]);
   const shots = list.reduce((n, s) => n + s.hathor, 0);
   return html`
     <div class="set-grid">
@@ -82,13 +95,22 @@ export function Sessions({ connection, data }) {
           <div class="row setting"><span>Temps de jeu</span><b>${duration(list.reduce((n, s) => n + s.played, 0))}</b></div>
           <div class="row setting"><span>Sauts quantiques</span><b>${jumps}</b></div>
           <div class="row setting"><span>Tirs Hathor</span><b>${shots}</b></div>
-        <//>`}
+        <//>
+        ${cash && html`
+          <${Card} title="Gains" note="D'après ton solde d'aUEC, depuis que StarOS le suit. Un virement à un ami compte comme une dépense.">
+            <p class="hg-count"><b class=${tone(cash.net)}>${signed(cash.net)}</b></p>
+            <${Sums} of=${cash} />
+          <//>
+          ${cash.best.length > 0 && html`
+            <${Card} title="Meilleures sessions">
+              <ul class="ss-times">${cash.best.map((s) => html`<li key=${s.start}><span>${date(s.start, DAY)} · ${duration(s.played)}</span><b>${signed(net(s))}</b><i style=${`width: ${(net(s) / net(cash.best[0])) * 100}%`}></i></li>`)}</ul>
+            <//>`}`}`}
       <${Card} wide title=${list.length ? 'Sessions' : "Aucune session pour l'instant"} note=${list.length ? '' : 'Elles apparaissent ici après une minute de jeu, tant que StarOS tourne sur le PC.'}>
         ${shown.map((s) => html`
           <div class="ss-session" key=${s.start}>
             <button aria-expanded=${open === s.start} onClick=${() => setOpen(open === s.start ? null : s.start)}>
               <span><b>${date(s.start, DAY)}</b><small>${hour(s.start)} – ${hour(s.end)}${s.ships.length ? ` · ${longest(s.ships).slice(0, 2).map((x) => x.name).join(', ')}` : ''}</small></span>
-              <b>${duration(s.played)}</b>
+              <b>${duration(s.played)}${s.money && html`<small class=${tone(net(s))}>${signed(net(s))}</small>`}</b>
             </button>
             ${open === s.start && html`<${Detail} session=${s} />`}
           </div>`)}

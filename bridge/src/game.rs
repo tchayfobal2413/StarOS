@@ -1,16 +1,18 @@
 //! Source that reads the real game through CIG's official client.
 
 use std::{
+    collections::HashSet,
     sync::Arc,
     time::{Duration, Instant},
 };
 
-use sc_telemetry_client::{stream, trigger_game_action, ClientError, ConnectionStatus, Passphrase};
+use sc_telemetry_client::{stream, stream::LifeEvent, trigger_game_action, ClientError, ConnectionStatus, Passphrase};
 use sc_telemetry_proto::v1::TriggerGameActionStatus;
 
 use crate::{
     hub::{ActionInfo, Command, Publisher, Status, TriggerReply},
-    model::{Locomotion, Snapshot, Vehicle},
+    life::{Event, Life},
+    model::{LightLevel, Locomotion, Snapshot, Vehicle},
 };
 
 /// Where to find the passphrase: fixed in the settings, or read again from the game's files when the
@@ -102,6 +104,25 @@ impl Burst {
     }
 }
 
+/// Logs, once per run each, what nothing documents: the states the combat lights take, and whether the
+/// game sends its server's figures.
+#[derive(Default)]
+struct Firsts(HashSet<(&'static str, LightLevel, bool)>);
+
+impl Firsts {
+    fn log(&mut self, snapshot: &Snapshot) {
+        for name in ["MISL", "HIT", "PROX"] {
+            let Some(light) = snapshot.vehicle.as_ref().and_then(|v| v.annunciators.get(name)) else { continue };
+            if light.level != LightLevel::Unknown && self.0.insert((name, light.level, light.flashing)) {
+                tracing::info!(name, level = ?light.level, flashing = light.flashing, "voyant");
+            }
+        }
+        if snapshot.server.is_some() && self.0.insert(("server", LightLevel::Unknown, false)) {
+            tracing::info!("état du serveur reçu");
+        }
+    }
+}
+
 /// Runs one game task until the game refuses the passphrase. Returns true then.
 async fn session(addr: &str, passphrase: Option<Passphrase>, publisher: &mut Publisher) -> bool {
     let (senders, mut receivers) = stream::channels();
@@ -112,6 +133,9 @@ async fn session(addr: &str, passphrase: Option<Passphrase>, publisher: &mut Pub
 
     let mut missing = None;
     let mut burst = Burst::default();
+    let mut firsts = Firsts::default();
+    let mut life = Life::default();
+    let mut lives = receivers.life.borrow().seq;
     let result = loop {
         tokio::select! {
             changed = receivers.frames.changed() => {
@@ -125,6 +149,11 @@ async fn session(addr: &str, passphrase: Option<Passphrase>, publisher: &mut Pub
                     let now = Instant::now();
                     fill_vehicle(snapshot, &mut missing, now);
                     burst.log(snapshot, now);
+                    firsts.log(snapshot);
+                    let latest = *receivers.life.borrow();
+                    let event = latest.last.filter(|_| latest.seq != lives).map(|e| if e == LifeEvent::Died { Event::Died } else { Event::Revived });
+                    lives = latest.seq;
+                    life.follow(snapshot, event, now, crate::hathor::now_ms());
                 }
                 publisher.publish(snapshot.as_ref());
             }

@@ -32,6 +32,7 @@ mod places;
 mod power;
 mod report;
 mod sessions;
+mod life;
 mod sherpa;
 mod sounds;
 mod speech;

@@ -35,3 +35,15 @@ export function duration(ms) {
   if (minutes < 60) return `${minutes} min`;
   return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${String(minutes % 60).padStart(2, '0')}` : ''}`;
 }
+
+/** aUEC over the sessions whose balance was seen: { earned, spent, net, perHour, best }; null when none was. */
+export function money(list) {
+  const known = list.filter((s) => s.money);
+  if (!known.length) return null;
+  const sum = (f) => known.reduce((n, s) => n + f(s), 0);
+  const earned = sum((s) => s.money.earned), spent = sum((s) => s.money.spent), hours = sum((s) => s.played) / 3600000;
+  const best = known.filter((s) => net(s) > 0).sort((a, b) => net(b) - net(a)).slice(0, 3);
+  return { earned, spent, net: earned - spent, perHour: hours >= 0.25 ? (earned - spent) / hours : null, best };
+}
+/** Null when the balance wasn't seen. */
+export const net = (s) => (s.money ? s.money.earned - s.money.spent : null);
