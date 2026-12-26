@@ -58,6 +58,8 @@ export function CharacterViewport({ state }) {
   }, []);
   const seated = s?.locomotion === 'seated';
   useEffect(() => scene.current?.update(p, seated), [p, seated]);
+  const healing = state.nav?.healing ?? null;
+  useEffect(() => scene.current?.heal(healing), [!!healing]);
   const alerts = characterAlerts(s), danger = dangers(p, seated);
   const health = ratio(p?.health);
   const shown = useTween(health == null ? null : Math.round(health * 100));

@@ -68,7 +68,7 @@ export class Alarms {
 }
 
 /** Specks in the air round the soldier, moved by the graphics card. `move` sets p (metres), a (opacity) and s (size). */
-function specks(count, color, blending, move) {
+export function specks(count, color, blending, move) {
   const seeds = new Float32Array(count * 4).map(() => Math.random());
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));

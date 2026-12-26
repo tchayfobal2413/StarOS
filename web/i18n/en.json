@@ -2063,7 +2063,7 @@
  "Soin terminé": "Healing done",
  "Soin d'urgence": "Emergency heal",
  "Soin d'urgence en un appui": "Emergency heal in one tap",
- "Une nouvelle tuile à pied prend ta seringue (touche 4), l'utilise et reprend ton arme (touche 1). Le délai se règle dans Réglages › Touches et voix : rapide, moyen ou lent.": "A new on-foot tile takes out your medpen (key 4), uses it and takes your weapon back (key 1). Set the delay in Settings › Keys and voice: fast, medium or slow.",
+ "Une nouvelle tuile à pied prend ta seringue (touche 4), l'utilise et reprend ton arme (touche 1). Ton personnage 3D fait le geste en même temps. Le délai se règle dans Réglages › Touches et voix : rapide, moyen ou lent.": "A new on-foot tile takes out your medpen (key 4), uses it and takes your weapon back (key 1). Your 3D character makes the gesture along with you. Set the delay in Settings › Keys and voice: fast, medium or slow.",
  "soigner, seringue, délai, rapide, lent, macro": "heal, medpen, delay, fast, slow, macro",
  "Moyen": "Medium",
  "Lent": "Slow",

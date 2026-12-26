@@ -16,7 +16,7 @@ export const NEWS = [
     id: 5,
     date: '2026-12-26',
     items: [
-      ['helmet', "Soin d'urgence en un appui", "Une nouvelle tuile à pied prend ta seringue (touche 4), l'utilise et reprend ton arme (touche 1). Le délai se règle dans Réglages › Touches et voix : rapide, moyen ou lent."],
+      ['helmet', "Soin d'urgence en un appui", "Une nouvelle tuile à pied prend ta seringue (touche 4), l'utilise et reprend ton arme (touche 1). Ton personnage 3D fait le geste en même temps. Le délai se règle dans Réglages › Touches et voix : rapide, moyen ou lent."],
     ],
   },
   {

@@ -2063,7 +2063,7 @@
  "Soin terminé": "治疗完成",
  "Soin d'urgence": "紧急治疗",
  "Soin d'urgence en un appui": "一键紧急治疗",
- "Une nouvelle tuile à pied prend ta seringue (touche 4), l'utilise et reprend ton arme (touche 1). Le délai se règle dans Réglages › Touches et voix : rapide, moyen ou lent.": "步行页面的新磁贴会取出医疗笔（按键 4）、使用它，然后切回武器（按键 1）。延迟可在“设置 › 按键与语音”中设置：快、中或慢。",
+ "Une nouvelle tuile à pied prend ta seringue (touche 4), l'utilise et reprend ton arme (touche 1). Ton personnage 3D fait le geste en même temps. Le délai se règle dans Réglages › Touches et voix : rapide, moyen ou lent.": "步行页面的新磁贴会取出医疗笔（按键 4）、使用它，然后切回武器（按键 1）。你的 3D 角色会同步做出动作。延迟可在“设置 › 按键与语音”中设置：快、中或慢。",
  "soigner, seringue, délai, rapide, lent, macro": "治疗, 医疗笔, 延迟, 快, 慢, 宏",
  "Moyen": "中",
  "Lent": "慢",

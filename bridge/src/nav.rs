@@ -549,6 +549,8 @@ pub struct Nav {
     data: Mutex<NavFile>,
     driver: Driver,
     running: AtomicBool,
+    /// The emergency heal running now: the web app's soldier plays it.
+    healing: Mutex<Option<HealSpeed>>,
     state: watch::Sender<Arc<str>>,
     /// The last destination the macro was run for (read by the demo).
     route: watch::Sender<Option<String>>,
@@ -587,6 +589,7 @@ impl Nav {
             data: Mutex::new(data),
             driver,
             running: AtomicBool::new(false),
+            healing: Mutex::new(None),
             state: watch::channel(Arc::from("")).0,
             route: watch::channel(None).0,
             active: Mutex::new(None),
@@ -615,6 +618,7 @@ impl Nav {
         let data = self.data.lock().unwrap().clone();
         let p = &data.settings.points;
         let afk = self.afk.lock().unwrap().clone();
+        let healing = *self.healing.lock().unwrap();
         let message = serde_json::json!({
             "type": "nav",
             "data": {
@@ -632,6 +636,7 @@ impl Nav {
                 "calibrated": { "search": p.search.is_some(), "result": p.result.is_some(), "cancel": p.cancel.is_some() },
                 "route": self.active.lock().unwrap().clone(),
                 "driver": self.driver.label(),
+                "healing": healing.map(|s| serde_json::json!({ "take": s.waits().0, "inject": s.waits().1 })),
                 "running": self.running.load(Ordering::SeqCst),
                 "afk": { "until": afk.until, "last": afk.last, "error": afk.error, "everyMs": AFK_EVERY_MS },
             }
@@ -739,15 +744,21 @@ impl Nav {
     /// Presses game keys (power distribution…), with the same one-macro-at-a-time rule and
     /// foreground check as the Star Map macro.
     pub async fn press_keys(self: &Arc<Self>, steps: Vec<Step>) -> Result<(), String> {
+        self.run_macro(steps, None).await
+    }
+
+    async fn run_macro(self: &Arc<Self>, steps: Vec<Step>, healing: Option<HealSpeed>) -> Result<(), String> {
         let title = self.data.lock().unwrap().settings.window_title.clone();
         if self.running.swap(true, Ordering::SeqCst) {
             return Err("Une macro est déjà en cours".into());
         }
+        *self.healing.lock().unwrap() = healing;
         self.publish();
         let driver = self.driver;
         let result = tokio::task::spawn_blocking(move || driver.run(&steps, &title))
             .await
             .unwrap_or_else(|e| Err(e.to_string()));
+        *self.healing.lock().unwrap() = None;
         self.running.store(false, Ordering::SeqCst);
         self.publish();
         result
@@ -804,7 +815,7 @@ impl Nav {
     /// The emergency heal, once: stops midway if the game loses the focus.
     pub async fn heal(self: &Arc<Self>) -> TriggerReply {
         let speed = self.data.lock().unwrap().settings.heal_speed;
-        match self.press_keys(plan_heal(speed)).await {
+        match self.run_macro(plan_heal(speed), Some(speed)).await {
             Ok(()) => TriggerReply::new("ok", ""),
             Err(message) => TriggerReply::new("failed", message),
         }
@@ -1355,7 +1366,14 @@ mod tests {
         let nav = Nav::load(path.clone(), Driver::Simulated);
         assert!(nav.subscribe().borrow().contains("\"healSpeed\":\"medium\""));
         assert_eq!(nav.save_heal_speed(HealSpeed::Fast).outcome, "ok");
-        let (first, second) = tokio::join!(nav.heal(), nav.heal());
+        let mut state = nav.subscribe();
+        let shown = async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            state.borrow_and_update().contains(r#""healing":{"inject":1200,"take":600}"#)
+        };
+        let (first, second, shown) = tokio::join!(nav.heal(), nav.heal(), shown);
+        assert!(shown, "the web app knows while it runs, a refused tap changes nothing");
+        assert!(nav.subscribe().borrow().contains("\"healing\":null"));
         assert_eq!((first.outcome, second.outcome), ("ok", "failed"), "a double tap heals once");
         assert_eq!(Nav::load(path.clone(), Driver::Simulated).data.lock().unwrap().settings.heal_speed, HealSpeed::Fast, "kept between runs");
         std::fs::remove_file(path).ok();

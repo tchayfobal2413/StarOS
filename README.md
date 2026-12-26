@@ -125,7 +125,7 @@ La première fois que tu pilotes un vaisseau, StarOS te demande son nombre de cr
 
 ## Soin d'urgence
 
-Sur la page à pied, la tuile *Soin d'urgence* enchaîne trois actions en un appui : touche 4 (la seringue), clic gauche (l'utiliser), touche 1 (reprendre l'arme). Le délai entre elles se règle dans *Réglages › Touches et voix › Touches utilisées par StarOS* : rapide (environ 1,8 s en tout), moyen (3 s, par défaut) ou lent (4,8 s). Le clic part là où se trouve la souris, sans la déplacer.
+Sur la page à pied, la tuile *Soin d'urgence* enchaîne trois actions en un appui : touche 4 (la seringue), clic gauche (l'utiliser), touche 1 (reprendre l'arme). Le délai entre elles se règle dans *Réglages › Touches et voix › Touches utilisées par StarOS* : rapide (environ 1,8 s en tout), moyen (3 s, par défaut) ou lent (4,8 s). Le clic part là où se trouve la souris, sans la déplacer. Pendant ce temps, le personnage 3D prend une seringue à sa ceinture, se pique la cuisse, et une onde verte remonte le long du corps ; si la suite est interrompue, il arrête son geste.
 
 ⚠️ Il faut un soin sur la touche 4 : StarOS ne peut pas le vérifier, et sans lui le clic peut faire tirer l'arme en main. Star Citizen doit être au premier plan ; la suite s'arrête si une autre fenêtre prend la main. Comme la macro Star Map, ce sont des entrées simulées, hors du cadre de la licence du SDK, déclenchées seulement par ton appui.
 
