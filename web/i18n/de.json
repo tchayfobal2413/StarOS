@@ -1130,6 +1130,8 @@
  "Ferme la Star Map dans le jeu avant de tester : la macro l'ouvre elle-même.": "Schließe die Star Map im Spiel vor dem Test: Das Makro öffnet sie selbst.",
  "Recommencer": "Neu beginnen",
  "Configurer la navigation": "Navigation einrichten",
+ "Ton vaisseau 3D tire avec toi": "Dein 3D-Schiff feuert mit dir",
+ "Quand tu tires en jeu, des flammes et des traînées partent des canons de ton vaisseau dans StarOS. Le jeu indique seulement le recul : tous les canons s'animent ensemble, sans compter les tirs.": "Wenn du im Spiel schießt, kommen in StarOS Mündungsfeuer und Leuchtspuren aus den Geschützen deines Schiffs. Das Spiel meldet nur den Rückstoß: Alle Geschütze feuern gemeinsam, die Schüsse werden nicht gezählt.",
  "Soin d'urgence en un appui": "Notheilung mit einem Tippen",
  "Une nouvelle tuile à pied prend ta seringue (touche 4), l'utilise et reprend ton arme (touche 1). Ton personnage 3D fait le geste en même temps. Le délai se règle dans Réglages › Touches et voix : rapide, moyen ou lent.": "Eine neue Kachel zu Fuß nimmt deinen MedPen (Taste 4), benutzt ihn und nimmt wieder deine Waffe (Taste 1). Deine 3D-Figur macht die Geste mit. Die Verzögerung stellst du unter Einstellungen › Tasten und Stimme ein: schnell, mittel oder langsam.",
  "L'Ursa s'affiche quand tu conduis": "Der Ursa erscheint, wenn du fährst",
@@ -2069,7 +2071,5 @@
  "Crans Moteurs": "Triebwerksstufen",
  "Crans Boucliers": "Schildstufen",
  "Appeler": "Rufen",
- "Allumer ou éteindre": "Ein- oder ausschalten",
- "Ton vaisseau 3D tire avec toi": "Dein 3D-Schiff feuert mit dir",
- "Quand tu tires en jeu, des flammes et des traînées partent des canons de ton vaisseau dans StarOS. Le jeu indique seulement le recul : tous les canons s'animent ensemble, sans compter les tirs.": "Wenn du im Spiel schießt, kommen in StarOS Mündungsfeuer und Leuchtspuren aus den Geschützen deines Schiffs. Das Spiel meldet nur den Rückstoß: Alle Geschütze feuern gemeinsam, die Schüsse werden nicht gezählt."
+ "Allumer ou éteindre": "Ein- oder ausschalten"
 }

@@ -1130,6 +1130,8 @@
  "Ferme la Star Map dans le jeu avant de tester : la macro l'ouvre elle-même.": "测试前请先在游戏中关闭 Star Map：宏会自己打开它。",
  "Recommencer": "重新开始",
  "Configurer la navigation": "设置导航",
+ "Ton vaisseau 3D tire avec toi": "你的 3D 飞船与你一同开火",
+ "Quand tu tires en jeu, des flammes et des traînées partent des canons de ton vaisseau dans StarOS. Le jeu indique seulement le recul : tous les canons s'animent ensemble, sans compter les tirs.": "你在游戏中开火时，StarOS 里飞船的炮口会喷出火焰和曳光。游戏只提供后坐力信息：所有火炮会一起播放动画，不计算射击次数。",
  "Soin d'urgence en un appui": "一键紧急治疗",
  "Une nouvelle tuile à pied prend ta seringue (touche 4), l'utilise et reprend ton arme (touche 1). Ton personnage 3D fait le geste en même temps. Le délai se règle dans Réglages › Touches et voix : rapide, moyen ou lent.": "步行页面的新磁贴会取出医疗笔（按键 4）、使用它，然后切回武器（按键 1）。你的 3D 角色会同步做出动作。延迟可在“设置 › 按键与语音”中设置：快、中或慢。",
  "L'Ursa s'affiche quand tu conduis": "驾驶 Ursa 时会显示载具",
@@ -2069,7 +2071,5 @@
  "Crans Moteurs": "引擎格数",
  "Crans Boucliers": "护盾格数",
  "Appeler": "呼叫",
- "Allumer ou éteindre": "打开或关闭",
- "Ton vaisseau 3D tire avec toi": "你的 3D 飞船与你一同开火",
- "Quand tu tires en jeu, des flammes et des traînées partent des canons de ton vaisseau dans StarOS. Le jeu indique seulement le recul : tous les canons s'animent ensemble, sans compter les tirs.": "你在游戏中开火时，StarOS 里飞船的炮口会喷出火焰和曳光。游戏只提供后坐力信息：所有火炮会一起播放动画，不计算射击次数。"
+ "Allumer ou éteindre": "打开或关闭"
 }

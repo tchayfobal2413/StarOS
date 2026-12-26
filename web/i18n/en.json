@@ -1130,6 +1130,8 @@
  "Ferme la Star Map dans le jeu avant de tester : la macro l'ouvre elle-même.": "Close the Star Map in the game before testing: the macro opens it itself.",
  "Recommencer": "Start over",
  "Configurer la navigation": "Set up navigation",
+ "Ton vaisseau 3D tire avec toi": "Your 3D ship fires with you",
+ "Quand tu tires en jeu, des flammes et des traînées partent des canons de ton vaisseau dans StarOS. Le jeu indique seulement le recul : tous les canons s'animent ensemble, sans compter les tirs.": "When you fire in game, muzzle flashes and tracers leave your ship's guns in StarOS. The game only reports the recoil: all the guns light up together, without counting the shots.",
  "Soin d'urgence en un appui": "Emergency heal in one tap",
  "Une nouvelle tuile à pied prend ta seringue (touche 4), l'utilise et reprend ton arme (touche 1). Ton personnage 3D fait le geste en même temps. Le délai se règle dans Réglages › Touches et voix : rapide, moyen ou lent.": "A new on-foot tile takes out your medpen (key 4), uses it and takes your weapon back (key 1). Your 3D character makes the gesture along with you. Set the delay in Settings › Keys and voice: fast, medium or slow.",
  "L'Ursa s'affiche quand tu conduis": "The Ursa shows up when you drive",
@@ -2069,7 +2071,5 @@
  "Crans Moteurs": "Engine steps",
  "Crans Boucliers": "Shield steps",
  "Appeler": "Call",
- "Allumer ou éteindre": "Turn on or off",
- "Ton vaisseau 3D tire avec toi": "Your 3D ship fires with you",
- "Quand tu tires en jeu, des flammes et des traînées partent des canons de ton vaisseau dans StarOS. Le jeu indique seulement le recul : tous les canons s'animent ensemble, sans compter les tirs.": "When you fire in game, muzzle flashes and tracers leave your ship's guns in StarOS. The game only reports the recoil: all the guns light up together, without counting the shots."
+ "Allumer ou éteindre": "Turn on or off"
 }
