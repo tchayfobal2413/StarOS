@@ -14,6 +14,7 @@ import { bleed, watch } from './bleed.js';
 import { Pose, condition } from './character-pose.js';
 import { Effects } from './character-effects.js';
 import { Surroundings, dangers } from './character-alerts.js';
+import { Healing } from './character-heal.js';
 import { gear, onGear } from './character-gear.js';
 
 const CHARACTER = 'characters/antium.glb';
@@ -116,6 +117,7 @@ export class CharacterScene {
     this.pose = new Pose(root);
     this.effects = new Effects(root, this.scene);
     this.surroundings = new Surroundings(this.scene);
+    this.healing = new Healing(this.scene);
     this.mixer = new THREE.AnimationMixer(root);
     const clip = (name) => character.animations.find((c) => c.name === name);
     this.idle = this.mixer.clipAction(clip('idle'));
@@ -151,6 +153,16 @@ export class CharacterScene {
     vitalColor(ratio(pilot?.health), this.health ?? (this.health = new THREE.Color()));
   }
 
+  /** The bridge started the emergency heal (`waits`: its delays, ms), or it is over (null). */
+  heal(waits) {
+    const now = performance.now();
+    if (waits) {
+      const time = waits.take + waits.inject;
+      this.healEnd = now + time;
+      this.pose?.playHeal((time + 300) / 1000);
+    } else if (now < (this.healEnd ?? 0) - 200) this.pose?.stopHeal(); // cut short: another window took the focus
+  }
+
   frame() {
     this.timer.update();
     this.step(Math.min(this.timer.getDelta(), 0.1)); // no jump after a pause
@@ -169,6 +181,7 @@ export class CharacterScene {
       this.pose.apply(now, this.gear.helmet, dt, danger);
       this.effects.update(this.pose, this.gear.light, this.pilot, t, dt, danger.frost);
       this.surroundings.update(this.pose, danger, t, dt, this.renderer.domElement.height);
+      this.healing.update(this.pose, t, this.renderer.domElement.height);
     }
     this.ring.rotation.z = t * 0.2;
     const oxygen = ratio(this.pilot?.oxygen);

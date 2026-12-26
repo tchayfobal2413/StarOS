@@ -61,6 +61,7 @@ Dernière mise à jour : 25/12/2026.
 - [ ] Minage (#15) : Léo voulait l'essayer avant de le fusionner. Le code **est déjà dans `PROD`** ; aucun essai en jeu n'a été retrouvé.
 - [ ] Ouverture automatique du Minage (#156, 25/12) : seulement assis, dans un vaisseau ou véhicule de minage (Prospector, MOLE, Golem, ROC) et si le mode dure 1,5 s. Publié le 25/12. Le mode « scan » existe dans les tourelles et sièges copilote de tous les vaisseaux. À confirmer en jeu.
 - [ ] Véhicule absent des données du jeu (#158, 25/12) : assis au volant d'un Ursa, le jeu n'envoie aucun véhicule. StarOS le déduit du nom du siège (`RSI_URSA_ROVER_SCITEM_SEAT_PILOT_…`) après 1,5 s ; vitesse et état restent inconnus. Publié le 25/12. À confirmer en jeu, et à vérifier avec les autres véhicules terrestres.
+- [ ] Soin d'urgence (#159, demande d'un joueur, 26/12) : tuile à pied, touche 4, clic gauche, touche 1, délai rapide / moyen / lent. Les durées (1,8 / 3 / 4,8 s en tout) sont estimées : à ajuster en jeu. Pas de phrase vocale, car un clic déclenché par erreur peut tirer. Le personnage 3D joue le soin (`web/character-heal.js`) tant que la suite tourne ; le jeu ne dit pas si le soin a vraiment eu lieu.
 - [ ] Fenêtre du PC traduite : vue dans un navigateur, pas sous Windows.
 - [ ] Voix améliorée (#125, #126) : essayée avec des voix de synthèse et du bruit, jamais avec un vrai micro ni sous Windows.
 

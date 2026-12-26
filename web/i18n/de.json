@@ -2057,5 +2057,17 @@
  "Crans Moteurs": "Triebwerksstufen",
  "Crans Boucliers": "Schildstufen",
  "Appeler": "Rufen",
- "Allumer ou éteindre": "Ein- oder ausschalten"
+ "Allumer ou éteindre": "Ein- oder ausschalten",
+ "Patiente…": "Warte…",
+ "Se soigner": "Heilen",
+ "Soin terminé": "Heilung fertig",
+ "Soin d'urgence": "Notheilung",
+ "Soin d'urgence en un appui": "Notheilung mit einem Tippen",
+ "Une nouvelle tuile à pied prend ta seringue (touche 4), l'utilise et reprend ton arme (touche 1). Ton personnage 3D fait le geste en même temps. Le délai se règle dans Réglages › Touches et voix : rapide, moyen ou lent.": "Eine neue Kachel zu Fuß nimmt deinen MedPen (Taste 4), benutzt ihn und nimmt wieder deine Waffe (Taste 1). Deine 3D-Figur macht die Geste mit. Die Verzögerung stellst du unter Einstellungen › Tasten und Stimme ein: schnell, mittel oder langsam.",
+ "soigner, seringue, délai, rapide, lent, macro": "heilen, MedPen, Spritze, Verzögerung, schnell, langsam, Makro",
+ "Moyen": "Mittel",
+ "Lent": "Langsam",
+ "Environ {0} s en tout. Choisis plus lent si le jeu saute une étape.": "Etwa {0} s insgesamt. Wähle langsamer, wenn das Spiel einen Schritt auslässt.",
+ "La tuile de la page À pied presse la touche 4 (ta seringue), clique, puis presse la touche 1 (ton arme). Mets un soin sur la touche 4 : sans lui, le clic peut tirer.": "Die Kachel der Seite „Zu Fuß“ drückt Taste 4 (dein MedPen), klickt und drückt dann Taste 1 (deine Waffe). Lege ein Heilmittel auf Taste 4: Ohne es kann der Klick schießen.",
+ "Délai entre les actions": "Verzögerung zwischen den Aktionen"
 }

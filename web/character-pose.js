@@ -1,4 +1,4 @@
-// How the soldier holds itself: wounds, breathing, cold, and the gestures (helmet, visor, mobiGlas).
+// How the soldier holds itself: wounds, breathing, cold, and the gestures (helmet, visor, mobiGlas, emergency heal).
 // Everything is added over the idle clips, bone by bone, after the clips have been applied.
 // Positions are written as on the soldier standing upright, in metres: +Z = front, +X = its left.
 
@@ -25,6 +25,8 @@ const HELMET_WAY = [
 const FALL_TIME = 1.7;
 const WIPE_TIME = 1.9;
 const WRIST_TIME = 6.5;
+/** Way of the left hand that heals, from the belt to the thigh and back: [share of the time, x, y, z on the upright body]. */
+const HEAL_WAY = [[0.13, 0.25, 0.98, 0.12], [0.3, 0.2, 1.2, 0.36], [0.38, 0.15, 0.86, 0.25], [0.68, 0.15, 0.86, 0.25], [0.88, 0.25, 0.98, 0.12]];
 
 const ease = (a, b, t) => smoothstep(t, a, b);
 
@@ -83,6 +85,7 @@ export class Pose {
     this.now = condition(null);
     this.offAt = null; // place of the helmet on its way: 0 on the head, HELMET_TIME under the arm
     this.wipe = this.wrist = Infinity;
+    this.healing = { t: 0, time: 0, u: Infinity, weight: 0, off: 0, stopped: false }; // u: share of the time gone
     this.alarms = new Alarms();
     this.breath = 0;
     this.saved = new Map();
@@ -174,13 +177,23 @@ export class Pose {
   playWipe() { this.wipe = 0; }
   /** Raises the left wrist, or lowers it when already raised. */
   playWrist() { this.wrist = this.wrist < WRIST_TIME - 0.8 ? WRIST_TIME - 0.8 : 0; }
+  /** Takes a pen at the belt, looks at it, plants it in the thigh, puts it back: all in `time` seconds. */
+  playHeal(time) { this.healing = { t: 0, time, u: 0, weight: 0, off: 0, stopped: false }; }
+  /** The game got no heal after all: the hand goes back. */
+  stopHeal() { this.healing.stopped = true; }
+  /** Where a closed hand holds something, and the way it points: out by the little finger. */
+  grip(s) {
+    const at = (n) => this.bones[`${s}_Finger${n}`].getWorldPosition(V());
+    const p = at('2').add(at('22')).add(at('3')).add(at('32')).multiplyScalar(0.25);
+    return { p, axis: at('4').sub(at('1')).normalize() };
+  }
   /** 0…1: how much the wrist screen shows. */
   get wristGlow() { return ease(0.5, 1, this.wrist) * (1 - ease(WRIST_TIME - 0.9, WRIST_TIME - 0.4, this.wrist)); }
   /** True once the helmet has left the head. */
   get bare() { return this.offAt > 0.9; }
 
   /** True while a gesture is playing. */
-  get busy() { return (this.offAt > 0 && this.offAt < HELMET_TIME) || this.wipe < WIPE_TIME || this.wrist < WRIST_TIME; }
+  get busy() { return (this.offAt > 0 && this.offAt < HELMET_TIME) || this.wipe < WIPE_TIME || this.wrist < WRIST_TIME || this.healing.u < 1; }
 
   // MARK: - Frame
 
@@ -205,7 +218,14 @@ export class Pose {
     const aim = helmetOn ? 0 : HELMET_TIME;
     this.offAt = first ? aim : aim > this.offAt ? Math.min(aim, this.offAt + dt) : Math.max(aim, this.offAt - dt * 1.05);
     this.wipe += dt; this.wrist += dt;
-    const { alarms } = this, asked = (this.offAt > 0 && this.offAt < HELMET_TIME) || this.wrist < WRIST_TIME;
+    const heal = this.healing;
+    if (heal.time) {
+      heal.t += dt;
+      heal.u = heal.t / heal.time;
+      if (heal.stopped) heal.off = Math.min(1, heal.off + dt / 0.4);
+      heal.weight = ease(0, 0.12, heal.u) * (1 - ease(0.88, 1, heal.u)) * (1 - ease(0, 1, heal.off));
+    }
+    const { alarms } = this, asked = heal.u < 1 || (this.offAt > 0 && this.offAt < HELMET_TIME) || this.wrist < WRIST_TIME;
     alarms.step(danger, helmetOn, !asked && !goal.down && goal.critical < 0.1, dt);
     // Cold and heat are felt between the gestures too.
     n.shiver = damp(n.shiver ?? 0, danger.frost * 0.75, 1.6, dt);
@@ -337,5 +357,24 @@ export class Pose {
       const h2 = this.turned('Head');
       this.hand(s, this.on('Head', k * (0.02 - go * 0.09), 1.735 - Math.abs(go) * 0.015, z - Math.abs(go) * 0.03), V(-k * 0.75, 0.65, 0.05).applyQuaternion(h2), V(0, 0, -1).applyQuaternion(h2), dir(k, -0.8, 0.3), wiping, 0.08);
     }
+    this.heal(dir, 1 - lifting);
+  }
+
+  /** The left hand, free even when the helmet is off: the fist holds the pen, its needle on the little finger's side. */
+  heal(dir, free) {
+    const { u, weight } = this.healing, w = weight * free;
+    if (w < 0.002) return;
+    let i = 0;
+    while (i < HEAL_WAY.length - 2 && u > HEAL_WAY[i + 1][0]) i++;
+    const [from, to] = [HEAL_WAY[i], HEAL_WAY[i + 1]], k = ease(from[0], to[0], u);
+    // Chest while it is shown, thigh while it is used: each follows its own part of the body.
+    const low = ease(0.3, 0.38, u) * (1 - ease(0.68, 0.8, u));
+    const [x, y, z] = [1, 2, 3].map((n) => from[n] + (to[n] - from[n]) * k);
+    const point = this.on('Spine', x, y, z).lerp(this.on('L_Thigh', x, y, z), low);
+    const down = this.turned('L_Thigh');
+    const along = dir(-0.25, -0.1, 1).lerp(V(-0.15, -0.85, 0.5).applyQuaternion(down), low);
+    const palm = dir(-1, 0, -0.2).lerp(V(-1, 0.1, 0).applyQuaternion(down), low);
+    this.turn('Neck', X, 0.14 * w); this.turn('Head', X, 0.22 * w); this.turn('Head', Y, 0.16 * w);
+    this.hand('L', point, along, palm, dir(1, -0.3, -0.3), w, 0.85);
   }
 }

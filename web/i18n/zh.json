@@ -2057,5 +2057,17 @@
  "Crans Moteurs": "引擎格数",
  "Crans Boucliers": "护盾格数",
  "Appeler": "呼叫",
- "Allumer ou éteindre": "打开或关闭"
+ "Allumer ou éteindre": "打开或关闭",
+ "Patiente…": "请稍候…",
+ "Se soigner": "治疗",
+ "Soin terminé": "治疗完成",
+ "Soin d'urgence": "紧急治疗",
+ "Soin d'urgence en un appui": "一键紧急治疗",
+ "Une nouvelle tuile à pied prend ta seringue (touche 4), l'utilise et reprend ton arme (touche 1). Ton personnage 3D fait le geste en même temps. Le délai se règle dans Réglages › Touches et voix : rapide, moyen ou lent.": "步行页面的新磁贴会取出医疗笔（按键 4）、使用它，然后切回武器（按键 1）。你的 3D 角色会同步做出动作。延迟可在“设置 › 按键与语音”中设置：快、中或慢。",
+ "soigner, seringue, délai, rapide, lent, macro": "治疗, 医疗笔, 延迟, 快, 慢, 宏",
+ "Moyen": "中",
+ "Lent": "慢",
+ "Environ {0} s en tout. Choisis plus lent si le jeu saute une étape.": "总共约 {0} 秒。如果游戏漏掉某一步，请选择更慢的速度。",
+ "La tuile de la page À pied presse la touche 4 (ta seringue), clique, puis presse la touche 1 (ton arme). Mets un soin sur la touche 4 : sans lui, le clic peut tirer.": "“步行”页面的磁贴会按下按键 4（医疗笔）、点击鼠标，再按下按键 1（武器）。请在按键 4 放置治疗用品：否则点击可能会开火。",
+ "Délai entre les actions": "操作之间的延迟"
 }

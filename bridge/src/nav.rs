@@ -19,6 +19,10 @@
 //! The player can also add their own shortcuts (a name and keys): each is a tile that presses its keys
 //! once per tap, short or held a second. Keyboard only, so never the mouse buttons.
 //!
+//! The emergency heal is the one sequence with a click outside the Star Map: key 4 (the medpen), left click
+//! (use it), key 1 (back to the weapon), once per tap. The click stays where the mouse is: moving it would turn
+//! the player's view.
+//!
 //! The lists and the settings are kept in `staros-nav.json` next to the executable.
 
 use std::{
@@ -107,6 +111,27 @@ pub struct Points {
     pub cancel: Option<Point>,
 }
 
+/// How long the emergency heal waits between its steps: the animations are longer for some items, or on a slow PC.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum HealSpeed {
+    Fast,
+    #[default]
+    Medium,
+    Slow,
+}
+
+impl HealSpeed {
+    /// Time to take the medpen in hand, then to use it (ms).
+    fn waits(self) -> (u64, u64) {
+        match self {
+            HealSpeed::Fast => (600, 1200),
+            HealSpeed::Medium => (1000, 2000),
+            HealSpeed::Slow => (1600, 3200),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct MacroSettings {
@@ -124,6 +149,7 @@ pub struct MacroSettings {
     pub view_key: String,
     /// Shortcut that asks to land or take off.
     pub hangar_key: String,
+    pub heal_speed: HealSpeed,
     pub points: Points,
 }
 
@@ -137,6 +163,7 @@ impl Default for MacroSettings {
             window_title: "Star Citizen".into(),
             view_key: DEFAULT_VIEW_KEY.into(),
             hangar_key: DEFAULT_HANGAR_KEY.into(),
+            heal_speed: HealSpeed::default(),
             points: Points::default(),
         }
     }
@@ -410,6 +437,8 @@ pub enum Step {
     /// The same, the last key held this long (ms).
     Hold(Vec<u16>, u64),
     Click(Point),
+    /// Left click without moving the mouse.
+    ClickHere,
     /// Ctrl+A, so the new search replaces any old text.
     SelectAll,
     Type(String),
@@ -458,6 +487,13 @@ pub fn plan_cancel(settings: &MacroSettings) -> Result<Vec<Step>, String> {
         steps.extend([wait(600.0), key]);
     }
     Ok(steps)
+}
+
+/// The emergency heal: medpen in hand (4), use it (left click), weapon back in hand (1).
+pub fn plan_heal(speed: HealSpeed) -> Vec<Step> {
+    let (take, inject) = speed.waits();
+    let key = |c: u8| Step::Chord(vec![u16::from(c)]);
+    vec![key(b'4'), Step::Wait(take), Step::ClickHere, Step::Wait(inject), key(b'1')]
 }
 
 /// Where the inputs go.
@@ -513,6 +549,8 @@ pub struct Nav {
     data: Mutex<NavFile>,
     driver: Driver,
     running: AtomicBool,
+    /// The emergency heal running now: the web app's soldier plays it.
+    healing: Mutex<Option<HealSpeed>>,
     state: watch::Sender<Arc<str>>,
     /// The last destination the macro was run for (read by the demo).
     route: watch::Sender<Option<String>>,
@@ -551,6 +589,7 @@ impl Nav {
             data: Mutex::new(data),
             driver,
             running: AtomicBool::new(false),
+            healing: Mutex::new(None),
             state: watch::channel(Arc::from("")).0,
             route: watch::channel(None).0,
             active: Mutex::new(None),
@@ -579,6 +618,7 @@ impl Nav {
         let data = self.data.lock().unwrap().clone();
         let p = &data.settings.points;
         let afk = self.afk.lock().unwrap().clone();
+        let healing = *self.healing.lock().unwrap();
         let message = serde_json::json!({
             "type": "nav",
             "data": {
@@ -589,12 +629,14 @@ impl Nav {
                     "routeKey": data.settings.route_key,
                     "viewKey": data.settings.view_key,
                     "hangarKey": data.settings.hangar_key,
+                    "healSpeed": data.settings.heal_speed,
                     "closeAfter": data.settings.close_after,
                     "slowness": data.settings.slowness,
                 },
                 "calibrated": { "search": p.search.is_some(), "result": p.result.is_some(), "cancel": p.cancel.is_some() },
                 "route": self.active.lock().unwrap().clone(),
                 "driver": self.driver.label(),
+                "healing": healing.map(|s| serde_json::json!({ "take": s.waits().0, "inject": s.waits().1 })),
                 "running": self.running.load(Ordering::SeqCst),
                 "afk": { "until": afk.until, "last": afk.last, "error": afk.error, "everyMs": AFK_EVERY_MS },
             }
@@ -702,15 +744,21 @@ impl Nav {
     /// Presses game keys (power distribution…), with the same one-macro-at-a-time rule and
     /// foreground check as the Star Map macro.
     pub async fn press_keys(self: &Arc<Self>, steps: Vec<Step>) -> Result<(), String> {
+        self.run_macro(steps, None).await
+    }
+
+    async fn run_macro(self: &Arc<Self>, steps: Vec<Step>, healing: Option<HealSpeed>) -> Result<(), String> {
         let title = self.data.lock().unwrap().settings.window_title.clone();
         if self.running.swap(true, Ordering::SeqCst) {
             return Err("Une macro est déjà en cours".into());
         }
+        *self.healing.lock().unwrap() = healing;
         self.publish();
         let driver = self.driver;
         let result = tokio::task::spawn_blocking(move || driver.run(&steps, &title))
             .await
             .unwrap_or_else(|e| Err(e.to_string()));
+        *self.healing.lock().unwrap() = None;
         self.running.store(false, Ordering::SeqCst);
         self.publish();
         result
@@ -762,6 +810,22 @@ impl Nav {
     pub async fn hangar_call(self: &Arc<Self>) -> TriggerReply {
         let key = self.data.lock().unwrap().settings.hangar_key.clone();
         self.press_once(&key, false, "Demande envoyée à la tour").await
+    }
+
+    /// The emergency heal, once: stops midway if the game loses the focus.
+    pub async fn heal(self: &Arc<Self>) -> TriggerReply {
+        let speed = self.data.lock().unwrap().settings.heal_speed;
+        match self.run_macro(plan_heal(speed), Some(speed)).await {
+            Ok(()) => TriggerReply::new("ok", ""),
+            Err(message) => TriggerReply::new("failed", message),
+        }
+    }
+
+    pub fn save_heal_speed(&self, speed: HealSpeed) -> TriggerReply {
+        match self.change(|d| d.settings.heal_speed = speed) {
+            Ok(()) => TriggerReply::new("ok", ""),
+            Err(message) => TriggerReply::new("error", message),
+        }
     }
 
     /// Presses one of the player's own shortcuts, once.
@@ -1115,6 +1179,10 @@ mod system {
         // A small real move, so the game's UI notices the cursor before the click.
         send(&[mouse_input(MOUSEEVENTF_MOVE)])?;
         sleep(Duration::from_millis(40));
+        click_here()
+    }
+
+    fn click_here() -> Result<(), String> {
         send(&[mouse_input(MOUSEEVENTF_LEFTDOWN)])?;
         sleep(Duration::from_millis(60));
         send(&[mouse_input(MOUSEEVENTF_LEFTUP)])
@@ -1135,6 +1203,7 @@ mod system {
                 Step::Chord(keys) => chord(keys, 40, layout)?,
                 Step::Hold(keys, ms) => chord(keys, *ms, layout)?,
                 Step::Click(p) => click(hwnd, *p)?,
+                Step::ClickHere => click_here()?,
                 Step::SelectAll => press(u16::from(b'A'), &[VK_CONTROL], layout)?,
                 Step::Type(text) => type_text(text, layout)?,
                 Step::Wait(ms) => sleep(Duration::from_millis(*ms)),
@@ -1284,6 +1353,32 @@ mod tests {
         assert!(plan(&settings, "X").is_err());
     }
 
+    #[tokio::test]
+    async fn the_emergency_heal() {
+        let four = Step::Chord(vec![0x34]);
+        let one = Step::Chord(vec![0x31]);
+        assert_eq!(plan_heal(HealSpeed::Medium), [four, Step::Wait(1000), Step::ClickHere, Step::Wait(2000), one]);
+        let total = |s: HealSpeed| s.waits().0 + s.waits().1;
+        assert!(total(HealSpeed::Fast) < total(HealSpeed::Medium) && total(HealSpeed::Medium) < total(HealSpeed::Slow));
+
+        let path = std::env::temp_dir().join(format!("staros-heal-{}.json", std::process::id()));
+        std::fs::remove_file(&path).ok();
+        let nav = Nav::load(path.clone(), Driver::Simulated);
+        assert!(nav.subscribe().borrow().contains("\"healSpeed\":\"medium\""));
+        assert_eq!(nav.save_heal_speed(HealSpeed::Fast).outcome, "ok");
+        let mut state = nav.subscribe();
+        let shown = async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            state.borrow_and_update().contains(r#""healing":{"inject":1200,"take":600}"#)
+        };
+        let (first, second, shown) = tokio::join!(nav.heal(), nav.heal(), shown);
+        assert!(shown, "the web app knows while it runs, a refused tap changes nothing");
+        assert!(nav.subscribe().borrow().contains("\"healing\":null"));
+        assert_eq!((first.outcome, second.outcome), ("ok", "failed"), "a double tap heals once");
+        assert_eq!(Nav::load(path.clone(), Driver::Simulated).data.lock().unwrap().settings.heal_speed, HealSpeed::Fast, "kept between runs");
+        std::fs::remove_file(path).ok();
+    }
+
     #[test]
     fn reads_a_file_from_the_first_version() {
         // Saved before the route key: a "route" point, no routeKey.
@@ -1292,6 +1387,7 @@ mod tests {
             "points":{"search":{"x":0.1,"y":0.1},"result":{"x":0.2,"y":0.3},"route":{"x":0.8,"y":0.9}}}}"#;
         let file: NavFile = serde_json::from_str(old).unwrap();
         assert_eq!(file.settings.route_key, "R");
+        assert_eq!(file.settings.heal_speed, HealSpeed::Medium);
         assert_eq!(file.settings.points.result, Some(Point { x: 0.2, y: 0.3 }));
     }
 

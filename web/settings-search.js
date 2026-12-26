@@ -38,6 +38,7 @@ const INDEX = [
   ['keys', 'used', [
     ['Star Map / mobiGlas', 'touche, clavier'], ["Tracer l'itinéraire", 'touche, clavier, route'], ['Réinitialiser la vue', 'touche, caméra'],
     ["Demander l'accès au hangar", 'touche, atterrir, décoller, tour de contrôle'], ['Réinitialiser', 'touche, énergie, synchroniser'],
+    ["Soin d'urgence", 'soigner, seringue, délai, rapide, lent, macro'],
   ]],
   ['keys', 'shortcuts', [['Mes raccourcis', 'touche, clavier, tuile'], ['Ajouter un raccourci', 'touche, clavier, tuile']]],
   ['keys', 'gamekeys', [['Aide-mémoire', 'touches du jeu, clavier, chercher'], ['Changées par toi', 'touches du jeu, relire']]],

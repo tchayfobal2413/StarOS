@@ -36,6 +36,9 @@ const saveNav = (connection, nav, patch) => {
     'Réglage enregistré');
 };
 
+/** How long the emergency heal waits between its steps (HealSpeed in nav.rs), and the whole time it takes. */
+const HEAL_SPEEDS = [['fast', 'Rapide', 1.8], ['medium', 'Moyen', 3], ['slow', 'Lent', 4.8]];
+
 const ready = (nav) => POINTS.every((id) => nav.calibrated[id]);
 /** The route macro still has to be shown where to click. */
 const toSetUp = (nav) => !!nav && nav.driver !== 'unavailable' && !ready(nav);
@@ -306,6 +309,16 @@ function KeySettings({ connection, state }) {
         <${KeyField} label="Tracer l'itinéraire" hint="Set Route, dans la Star Map" value=${s.routeKey} onSave=${(v) => saveNav(connection, nav, { routeKey: v })} />
         <${KeyField} label="Réinitialiser la vue" hint="Par défaut F4 + * du pavé numérique" value=${s.viewKey} onSave=${(v) => saveNav(connection, nav, { viewKey: v })} />
         <${KeyField} label="Demander l'accès au hangar" hint="Demande à atterrir ou à décoller. Par défaut Alt gauche + N" value=${s.hangarKey} onSave=${(v) => saveNav(connection, nav, { hangarKey: v })} />
+      <//>
+      <${Card} title="Soin d'urgence" note="La tuile de la page À pied presse la touche 4 (ta seringue), clique, puis presse la touche 1 (ton arme). Mets un soin sur la touche 4 : sans lui, le clic peut tirer.">
+        <div class="set-field">
+          <span>Délai entre les actions</span>
+          <div class="segmented">
+            ${HEAL_SPEEDS.map(([id, label]) => html`
+              <button class="mode ${s.healSpeed === id ? 'on' : ''}" aria-pressed=${s.healSpeed === id} onClick=${() => connection.request('healSpeed', { speed: id }, 'Réglage enregistré')}>${label}</button>`)}
+          </div>
+        </div>
+        <p class="muted small">${`Environ ${(HEAL_SPEEDS.find(([id]) => id === s.healSpeed)?.[2] ?? 3).toLocaleString(LOCALE)} s en tout. Choisis plus lent si le jeu saute une étape.`}</p>
       <//>
       ${p && html`
         <${Card} title="Énergie" note="Sans touche « diminuer », StarOS réinitialise puis remonte.">
