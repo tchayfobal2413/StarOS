@@ -112,6 +112,21 @@ export function StarMapView({ state, connection }) {
     if (already && !watching) map.current?.recenter(); // the view may have been moved away since
     else focus.show(n);
   };
+  /** To where the player is, close up; along with the ship during a jump. */
+  const locate = () => {
+    const at = here ? catalog.byId.get(here) : null;
+    if (trip?.phase === 'traveling') {
+      if (watching) map.current?.recenter();
+      else focus.trip(trip.view);
+    } else if (at) {
+      setPick(null);
+      map.current?.approach(at.id);
+      show(at);
+    } else {
+      map.current?.recenter();
+      connection.showFeedback("Le jeu ne donne pas ta position pour l'instant", true);
+    }
+  };
   const pickFavorite = (d, n) => {
     if (n) show(n);
     else focus.select(null);
@@ -161,7 +176,7 @@ export function StarMapView({ state, connection }) {
       <div class="sm-tools">
         <${CatalogStatus} catalog=${catalog} status=${state.catalog} onRefresh=${() => connection.request('catalogRefresh', {})} />
         <button class="sm-btn" aria-label=${paused ? 'Relancer les orbites' : 'Figer les orbites'} onClick=${togglePause}>${paused ? '▶' : '❚❚'}</button>
-        <button class="sm-btn" aria-label="Recentrer" onClick=${() => map.current?.recenter()}>⌖</button>
+        <button class="sm-btn" aria-label="Aller à ma position" onClick=${locate}>⌖</button>
       </div>
       <div class="sm-bottom">
         <div class="sm-above">

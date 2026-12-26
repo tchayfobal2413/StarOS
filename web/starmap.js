@@ -1291,10 +1291,15 @@ export class StarMap {
     else this.limits();
   }
 
+  /** The next aim at this place comes close to it, even on the ground. */
+  approach(id) { this.closeTo = id; }
+
   /** Brings the place picked into view (and keeps it there while it moves). */
   aim(ease) {
     if (this.state.watching && this.view && this.aimTrip(ease)) return;
-    const item = this.state.selected ? this.byId.get(this.state.selected) : null;
+    // A place inside another one isn't drawn: the one it is in stands for it.
+    let item = null;
+    for (let n = this.catalog?.byId.get(this.state.selected); n && !item; n = this.catalog.byId.get(n.parent)) item = this.byId.get(n.id) ?? null;
     if (!item || !this.view) {
       // Nothing picked any more: back from the station to the whole level.
       if (this.follow && this.view) this.fly(this.frameOf(), 1500);
@@ -1304,10 +1309,11 @@ export class StarMap {
     const p = item.pos(new THREE.Vector3());
     if (item.surface) {
       // On the ground: turn round the world to face it.
-      const dist = this.view.radius * 2.6;
+      const close = this.closeTo === this.state.selected;
+      const dist = this.view.radius * (close ? 1.7 : 2.6);
       const n = item.surface(new THREE.Vector3());
       const up = new THREE.Vector3(0, 1, 0);
-      const dir = n.clone().multiplyScalar(0.92).add(up.multiplyScalar(0.25)).normalize();
+      const dir = n.clone().multiplyScalar(0.92).add(up.multiplyScalar(close ? 0.03 : 0.25)).normalize();
       this.track(null);
       this.fly({ target: new THREE.Vector3(0, 0, 0), position: dir.multiplyScalar(dist) }, 1400, { ease });
       return;

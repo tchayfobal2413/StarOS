@@ -2193,5 +2193,12 @@
  "Crans Moteurs": "Triebwerksstufen",
  "Crans Boucliers": "Schildstufen",
  "Appeler": "Rufen",
- "Allumer ou éteindre": "Ein- oder ausschalten"
+ "Allumer ou éteindre": "Ein- oder ausschalten",
+ "Aller à ma position": "Zu meiner Position",
+ "Le jeu ne donne pas ta position pour l'instant": "Das Spiel gibt deine Position gerade nicht an",
+ "Un fichier a changé chez son éditeur : StarOS doit être mis à jour": "Eine Datei wurde von ihrem Herausgeber geändert: StarOS muss aktualisiert werden",
+ "La carte te retrouve": "Die Karte findet dich",
+ "Le bouton ⌖ de la carte va maintenant jusqu'à l'endroit où tu es et zoome dessus.": "Die Taste ⌖ auf der Karte springt jetzt zu deinem Standort und zoomt heran.",
+ "Voix améliorée réparée": "Bessere Stimme repariert",
+ "Son téléchargement s'arrêtait à la fin. Relance-le dans Réglages, Touches et voix : ce qui est déjà téléchargé est gardé.": "Der Download brach am Ende ab. Starte ihn unter Einstellungen, Tasten und Stimme neu: Bereits Geladenes bleibt erhalten."
 }

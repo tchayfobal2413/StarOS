@@ -2193,5 +2193,12 @@
  "Crans Moteurs": "Niveles de motores",
  "Crans Boucliers": "Niveles de escudos",
  "Appeler": "Llamar",
- "Allumer ou éteindre": "Encender o apagar"
+ "Allumer ou éteindre": "Encender o apagar",
+ "Aller à ma position": "Ir a mi posición",
+ "Le jeu ne donne pas ta position pour l'instant": "El juego no da tu posición por ahora",
+ "Un fichier a changé chez son éditeur : StarOS doit être mis à jour": "Un archivo ha cambiado en su editor: hay que actualizar StarOS",
+ "La carte te retrouve": "El mapa te encuentra",
+ "Le bouton ⌖ de la carte va maintenant jusqu'à l'endroit où tu es et zoome dessus.": "El botón ⌖ del mapa va ahora hasta donde estás y hace zoom.",
+ "Voix améliorée réparée": "Voz mejorada reparada",
+ "Son téléchargement s'arrêtait à la fin. Relance-le dans Réglages, Touches et voix : ce qui est déjà téléchargé est gardé.": "Su descarga se detenía al final. Vuelve a iniciarla en Ajustes, Teclas y voz: lo ya descargado se conserva."
 }
