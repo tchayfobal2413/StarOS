@@ -78,9 +78,10 @@ const PACKAGES: [Package; 4] = [
     Package {
         folder: "ecoute",
         url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
-        size: 488_343_609,
-        sha256: "daf34ca320386195087cf4a8fe1080b50cc3da2a5648a6a06291f69be5ca18e8",
-        files: &["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", "README.md"],
+        // Published again on 2026-12-25, with the encoder's weights in a file of their own.
+        size: 488_140_948,
+        sha256: "45894326b0394a80b928be7f80dad937e94275acd0ebbd8de356c95f4d539f9d",
+        files: &["encoder.int8.onnx", "encoder.int8.weights", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", "README.md"],
     },
 ];
 
@@ -141,6 +142,8 @@ pub async fn install(dir: &Path, progress: impl Fn(u64)) -> anyhow::Result<()> {
 async fn fetch(client: &reqwest::Client, p: &Package, part: &Path, progress: impl Fn(u64)) -> anyhow::Result<()> {
     use tokio::io::AsyncWriteExt;
     let mut answer = client.get(p.url).send().await?.error_for_status()?;
+    // Said before the download rather than after hundreds of megabytes.
+    anyhow::ensure!(answer.content_length().is_none_or(|n| n == p.size), "Un fichier a changé chez son éditeur : StarOS doit être mis à jour");
     let mut file = tokio::fs::File::create(part).await?;
     let (mut hash, mut received) = (Sha256::new(), 0);
     while let Some(chunk) = answer.chunk().await? {

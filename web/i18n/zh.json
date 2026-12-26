@@ -2193,5 +2193,12 @@
  "Crans Moteurs": "引擎格数",
  "Crans Boucliers": "护盾格数",
  "Appeler": "呼叫",
- "Allumer ou éteindre": "打开或关闭"
+ "Allumer ou éteindre": "打开或关闭",
+ "Aller à ma position": "前往我的位置",
+ "Le jeu ne donne pas ta position pour l'instant": "游戏暂未提供你的位置",
+ "Un fichier a changé chez son éditeur : StarOS doit être mis à jour": "文件已被其发布者更改：需要更新 StarOS",
+ "La carte te retrouve": "地图找到你",
+ "Le bouton ⌖ de la carte va maintenant jusqu'à l'endroit où tu es et zoome dessus.": "地图上的 ⌖ 按钮现在会前往你所在的位置并放大。",
+ "Voix améliorée réparée": "增强语音已修复",
+ "Son téléchargement s'arrêtait à la fin. Relance-le dans Réglages, Touches et voix : ce qui est déjà téléchargé est gardé.": "下载会在最后中断。请在设置的按键与语音中重新开始：已下载的内容会保留。"
 }

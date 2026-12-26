@@ -13,6 +13,14 @@ const html = htm.bind(h);
 /** Newest first. `items`: icon (icons.js), title, one or two sentences. */
 export const NEWS = [
   {
+    id: 8,
+    date: '2026-12-26',
+    items: [
+      ['pin', 'La carte te retrouve', "Le bouton ⌖ de la carte va maintenant jusqu'à l'endroit où tu es et zoome dessus."],
+      ['mic', 'Voix améliorée réparée', "Son téléchargement s'arrêtait à la fin. Relance-le dans Réglages, Touches et voix : ce qui est déjà téléchargé est gardé."],
+    ],
+  },
+  {
     id: 7,
     date: '2026-12-26',
     items: [
