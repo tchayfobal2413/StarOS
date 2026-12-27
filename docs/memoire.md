@@ -6,7 +6,7 @@ Ce qui s'est dit et décidé dans les conversations avec Claude, pour ne pas rep
 - Le dépôt est **public** : pas d'infos personnelles, pas de clé ni de mot de passe ici.
 - Le détail des fonctions est dans le [README](../README.md), l'historique dans `git log`.
 
-Dernière mise à jour : 25/12/2026.
+Dernière mise à jour : 27/12/2026.
 
 ## Décisions en vigueur
 
@@ -68,6 +68,7 @@ Dernière mise à jour : 25/12/2026.
 - [ ] Voix améliorée (#125, #126) : essayée avec des voix de synthèse et du bruit, jamais avec un vrai micro ni sous Windows. Le 25/12, sherpa-onnx a remplacé l'archive de reconnaissance sous la même adresse (poids à part, `encoder.int8.weights`) : StarOS la refusait. Corrigé le 26/12 ; si cela se reproduit, comparer à leur `checksum.txt`, relancer le test `says_and_hears`, puis changer taille et empreinte dans `speech.rs`. Héberger nos copies l'éviterait (à décider).
 
 **À faire ou à décider**
+- [ ] Overlay League of Legends (demande de Léo, 27/12) : première version dans `lol-overlay/`, sur la branche `claude/optimistic-mccarthy-d9huvn`, **pas sur `PROD`** : c'est une application séparée de StarOS. Jamais essayée sous Windows ni avec le vrai jeu. À décider : lui donner son propre dépôt.
 - [ ] Modèles 3D par constructeur (choix d'Alexis, 25/12) : Crusader (#49 à #53), Drake (#54, #55, #57 à #61) et Esperia (#63 à #67) terminés sur `feature/alexis`, publiés le 25/12. Reste chez Drake : Dragonfly et MULE. Constructeur suivant dans la liste des issues : Gatac (#68 à #71).
 - [ ] Véhicules terrestres en 3D (demande d'Alexis, 25/12) : Tumbril terminé sur `feature/alexis` (Cyclone #135, Nova #136, Storm #137), puis les RSI Ursa (#139 : Rover, Fortuna, Medivac), publiés le 25/12 (0.2.75). Famille Anvil (#138 : trois Ballista, Centurion, Spartan) publiée le 25/12. Suite : #140 à #152.
 - [ ] Alertes du personnage (#153, Alexis, 25/12) : jouées par le personnage 3D à la place des encarts. Publié le 25/12 (0.2.75) ; à essayer en jeu (froid, chaleur, vide). Bras qui passaient dans le dos sur l'air irrespirable (#157) : corrigé, publié le 25/12.
