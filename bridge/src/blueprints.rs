@@ -527,7 +527,7 @@ impl Store {
             let channels: BTreeMap<_, _> = saved.channels.iter().map(|(c, s)| (c, &s.names)).collect();
             serde_json::json!({ "type": "blueprints", "data": {
                 "channel": live.channel, "channels": channels,
-                "folder": live.folder, "scanned": live.scanned, "left": live.left, "images": self.images.count(),
+                "folder": live.folder, "scanned": live.scanned, "left": live.left, "images": self.images.count(), "near": self.images.near(),
                 "list": { "count": list.entries.len(), "updatedAt": list.updated_at, "revision": self.revision.load(Ordering::SeqCst),
                           "loading": self.refreshing.load(Ordering::SeqCst), "error": live.error },
             } })
@@ -760,6 +760,7 @@ impl Store {
             ("ADP-mk4 Core Woodland", "Char_Armor_Torso"), ("Karna Rifle", "WeaponPersonal"), ("Defiance Helmet", "Char_Armor_Helmet"),
             ("JS-300", "PowerPlant"), ("Arclight Pistol", "WeaponPersonal"), ("Morozov-SH Helmet Thule", "Char_Armor_Helmet"),
             ("Gallant Rifle Battery (45 cap)", "WeaponAttachment"), ("CF-337 Panther Repeater", "WeaponGun"),
+            ("P4-AR Rifle Magazine (40 cap)", "WeaponAttachment"), ("Corbel Helmet", "Char_Armor_Helmet"), ("Snowfall", "Cooler"),
         ].map(|(name, kind)| Entry { id: format!("demo-{name}"), name: name.into(), kind: kind.into(), ..Entry::default() });
         let entries = entries.chain(real);
         let mission = |id: &str, title: &str, rank: Option<(&str, f64)>, gives: &[usize]| Mission {
