@@ -1,0 +1,26 @@
+name: Essai Jessica sous Windows
+on:
+  push:
+    branches: [claude/epic-bohr-u53tfc]
+jobs:
+  essai:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bridge
+      - name: Jessica et Pierre
+        shell: bash
+        working-directory: bridge
+        run: |
+          mkdir -p "$RUNNER_TEMP/voix" "$RUNNER_TEMP/wav"
+          STAROS_SPEECH="$RUNNER_TEMP/voix" STAROS_WAV="$RUNNER_TEMP/wav" cargo test jessica -- --ignored --nocapture
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wav
+          path: ${{ runner.temp }}/wav
