@@ -2204,5 +2204,8 @@
  "Crans Moteurs": "Engine steps",
  "Crans Boucliers": "Shield steps",
  "Appeler": "Call",
- "Allumer ou éteindre": "Turn on or off"
+ "Allumer ou éteindre": "Turn on or off",
+ "image du même modèle": "picture of the same model",
+ "Des images en plus": "More pictures",
+ "Bien plus de blueprints ont leur image. Quand elle montre une autre couleur ou l'ensemble complet, c'est écrit à côté.": "Many more blueprints have their picture. When it shows another color or the whole set, it is written beside it."
 }

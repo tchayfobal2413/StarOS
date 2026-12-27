@@ -243,6 +243,7 @@ function Blueprints({ connection, data }) {
   const owned = inGroup.filter((r) => r.owned).length;
   const found = search(inGroup.filter(SHOWN[show]), query).sort(SORTS[sort]);
   const full = data.list.count > 0;
+  const near = new Set(data.near); // the picture shows other colors, or the whole set
   const groups = GROUPS.filter(([id]) => id === 'all' || rows.some((r) => r.group === id));
   const mark = (row) => connection.request('blueprintMark',
     { channel: current, names: [...new Set([...row.names, row.name])], owned: !row.owned }, `${row.name} : ${row.owned ? 'retiré' : 'ajouté'}`);
@@ -273,7 +274,7 @@ function Blueprints({ connection, data }) {
           <${Picture} row=${r} images=${data.images ?? 0} />
           <button class="bp-main" aria-expanded=${open === r.key} disabled=${!r.needs.length && (r.owned || !r.listed)} onClick=${() => setOpen(open === r.key ? null : r.key)}>
             <b>${r.name}</b>
-            <small>${[r.label, r.seconds ? duration(r.seconds) : null, r.given ? 'fourni à tous' : r.at ? `reçu ${ago(r.at / 1000)}` : r.owned ? 'coché par toi' : null, full && !r.listed && 'hors liste',
+            <small>${[r.label, r.seconds ? duration(r.seconds) : null, r.given ? 'fourni à tous' : r.at ? `reçu ${ago(r.at / 1000)}` : r.owned ? 'coché par toi' : null, full && !r.listed && 'hors liste', near.has(r.name) && 'image du même modèle',
               !r.owned && r.missions != null && (r.missions > 1 ? `${r.missions} missions` : r.missions ? '1 mission' : 'aucune mission connue')].filter(Boolean).join(' · ')}</small>
           </button>
           <button class="bp-check" role="checkbox" aria-checked=${r.owned} aria-label=${`Je possède ${r.name}`} disabled=${r.given} onClick=${() => mark(r)}><i></i></button>
