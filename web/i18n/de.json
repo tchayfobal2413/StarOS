@@ -632,6 +632,7 @@
  "fourni à tous": "für alle verfügbar",
  "reçu {0}": "erhalten {0}",
  "coché par toi": "von dir abgehakt",
+ "image du même modèle": "Bild des gleichen Modells",
  "{0} missions": "{0} Missionen",
  "aucune mission connue": "keine bekannte Mission",
  "Je possède {0}": "Ich besitze {0}",
@@ -1153,6 +1154,8 @@
  "Ferme la Star Map dans le jeu avant de tester : la macro l'ouvre elle-même.": "Schließe die Star Map im Spiel vor dem Test: Das Makro öffnet sie selbst.",
  "Recommencer": "Neu beginnen",
  "Configurer la navigation": "Navigation einrichten",
+ "Des images en plus": "Mehr Bilder",
+ "Bien plus de blueprints ont leur image. Quand elle montre une autre couleur ou l'ensemble complet, c'est écrit à côté.": "Viel mehr Blueprints haben ihr Bild. Zeigt es eine andere Farbe oder das ganze Set, steht es daneben.",
  "Tes blueprints en images": "Deine Blueprints in Bildern",
  "Chaque blueprint montre son image. La liste tient sur une seule colonne et commence par les derniers reçus.": "Jeder Blueprint zeigt sein Bild. Die Liste hat nur eine Spalte und beginnt mit den zuletzt erhaltenen.",
  "La carte te retrouve": "Die Karte findet dich",
@@ -2204,8 +2207,5 @@
  "Crans Moteurs": "Triebwerksstufen",
  "Crans Boucliers": "Schildstufen",
  "Appeler": "Rufen",
- "Allumer ou éteindre": "Ein- oder ausschalten",
- "image du même modèle": "Bild des gleichen Modells",
- "Des images en plus": "Mehr Bilder",
- "Bien plus de blueprints ont leur image. Quand elle montre une autre couleur ou l'ensemble complet, c'est écrit à côté.": "Viel mehr Blueprints haben ihr Bild. Zeigt es eine andere Farbe oder das ganze Set, steht es daneben."
+ "Allumer ou éteindre": "Ein- oder ausschalten"
 }

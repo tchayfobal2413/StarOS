@@ -632,6 +632,7 @@
  "fourni à tous": "given to everyone",
  "reçu {0}": "received {0}",
  "coché par toi": "ticked by you",
+ "image du même modèle": "picture of the same model",
  "{0} missions": "{0} missions",
  "aucune mission connue": "no known mission",
  "Je possède {0}": "I own {0}",
@@ -1153,6 +1154,8 @@
  "Ferme la Star Map dans le jeu avant de tester : la macro l'ouvre elle-même.": "Close the Star Map in the game before testing: the macro opens it itself.",
  "Recommencer": "Start over",
  "Configurer la navigation": "Set up navigation",
+ "Des images en plus": "More pictures",
+ "Bien plus de blueprints ont leur image. Quand elle montre une autre couleur ou l'ensemble complet, c'est écrit à côté.": "Many more blueprints have their picture. When it shows another color or the whole set, it is written beside it.",
  "Tes blueprints en images": "Your blueprints in pictures",
  "Chaque blueprint montre son image. La liste tient sur une seule colonne et commence par les derniers reçus.": "Each blueprint shows its picture. The list is a single column and starts with the latest received.",
  "La carte te retrouve": "The map finds you",
@@ -2204,8 +2207,5 @@
  "Crans Moteurs": "Engine steps",
  "Crans Boucliers": "Shield steps",
  "Appeler": "Call",
- "Allumer ou éteindre": "Turn on or off",
- "image du même modèle": "picture of the same model",
- "Des images en plus": "More pictures",
- "Bien plus de blueprints ont leur image. Quand elle montre une autre couleur ou l'ensemble complet, c'est écrit à côté.": "Many more blueprints have their picture. When it shows another color or the whole set, it is written beside it."
+ "Allumer ou éteindre": "Turn on or off"
 }

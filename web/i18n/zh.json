@@ -632,6 +632,7 @@
  "fourni à tous": "所有人默认拥有",
  "reçu {0}": "获得于 {0}",
  "coché par toi": "由你勾选",
+ "image du même modèle": "同款模型图片",
  "{0} missions": "{0} 个任务",
  "aucune mission connue": "无已知任务",
  "Je possède {0}": "我拥有 {0}",
@@ -1153,6 +1154,8 @@
  "Ferme la Star Map dans le jeu avant de tester : la macro l'ouvre elle-même.": "测试前请先在游戏中关闭 Star Map：宏会自己打开它。",
  "Recommencer": "重新开始",
  "Configurer la navigation": "设置导航",
+ "Des images en plus": "更多图片",
+ "Bien plus de blueprints ont leur image. Quand elle montre une autre couleur ou l'ensemble complet, c'est écrit à côté.": "更多蓝图有了图片。若图片显示的是其他颜色或整套装备，旁边会注明。",
  "Tes blueprints en images": "蓝图配图",
  "Chaque blueprint montre son image. La liste tient sur une seule colonne et commence par les derniers reçus.": "每个蓝图都会显示图片。列表改为单列，最新获得的排在最前。",
  "La carte te retrouve": "地图找到你",
@@ -2204,8 +2207,5 @@
  "Crans Moteurs": "引擎格数",
  "Crans Boucliers": "护盾格数",
  "Appeler": "呼叫",
- "Allumer ou éteindre": "打开或关闭",
- "image du même modèle": "同款模型图片",
- "Des images en plus": "更多图片",
- "Bien plus de blueprints ont leur image. Quand elle montre une autre couleur ou l'ensemble complet, c'est écrit à côté.": "更多蓝图有了图片。若图片显示的是其他颜色或整套装备，旁边会注明。"
+ "Allumer ou éteindre": "打开或关闭"
 }
