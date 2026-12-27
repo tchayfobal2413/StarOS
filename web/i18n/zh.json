@@ -2200,5 +2200,10 @@
  "Crans Moteurs": "引擎格数",
  "Crans Boucliers": "护盾格数",
  "Appeler": "呼叫",
- "Allumer ou éteindre": "打开或关闭"
+ "Allumer ou éteindre": "打开或关闭",
+ "Plus récents": "最新",
+ "Trier": "排序",
+ "Liste et images : Star Citizen Wiki, {0}": "列表和图片：Star Citizen Wiki，{0}",
+ "Tes blueprints en images": "蓝图配图",
+ "Chaque blueprint montre son image. La liste tient sur une seule colonne et commence par les derniers reçus.": "每个蓝图都会显示图片。列表改为单列，最新获得的排在最前。"
 }

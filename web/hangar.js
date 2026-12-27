@@ -11,7 +11,7 @@ import { Card } from './settings-parts.js';
 import { ago, useCatalog } from './explorer.js';
 import { focus } from './navfocus.js';
 import { Sessions } from './sessions.js';
-import { GROUPS, merge, search } from './blueprint-match.js';
+import { GROUPS, SORTS, merge, search } from './blueprint-match.js';
 import { LOCALE } from './i18n.js';
 
 const html = htm.bind(h);
@@ -211,11 +211,25 @@ const STEP = 80;
 const duration = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`);
 const amount = (n) => (n.scu != null ? `${n.scu.toLocaleString(LOCALE)} SCU` : n.count != null ? `× ${n.count}` : '');
 const SHOWN = { all: () => true, owned: (r) => r.owned, missing: (r) => !r.owned, findable: (r) => !r.owned && r.missions > 0 };
-let kept = { show: 'all', group: 'all' };
+const ORDER = [['recent', 'Plus récents'], ['name', 'A → Z']];
+let kept = { show: 'all', group: 'all', sort: 'recent' };
+
+const PICTURES = { armor: 'helmet', weapon: 'weapons', gear: 'print', ship: 'ship', other: 'print' };
+
+/** What the blueprint makes; an icon when the wiki has no picture. `images` grows as the PC finds them. */
+function Picture({ row, images }) {
+  const [failed, setFailed] = useState(-1);
+  return html`
+    <span class="bp-pic" aria-hidden="true">
+      ${row.listed && images > 0 && failed !== images
+        ? html`<img src=${`/blueprint-image?name=${encodeURIComponent(row.name)}`} alt="" loading="lazy" decoding="async" onError=${() => setFailed(images)} />`
+        : html`<${Icon} name=${PICTURES[row.group]} />`}
+    </span>`;
+}
 
 function Blueprints({ connection, data }) {
   const [channel, setChannel] = useState(null);
-  const [{ show, group }, setFilter] = useState(kept);
+  const [{ show, group, sort }, setFilter] = useState(kept);
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(STEP);
   const [open, setOpen] = useState(null);
@@ -224,10 +238,10 @@ function Blueprints({ connection, data }) {
   const current = channel ?? data.channel ?? channels[0] ?? 'LIVE';
   const names = data.channels[current];
   const rows = useMemo(() => merge(list, names), [list, names]);
-  const filter = (patch) => { kept = { show, group, ...patch }; setFilter(kept); setLimit(STEP); };
+  const filter = (patch) => { kept = { show, group, sort, ...patch }; setFilter(kept); setLimit(STEP); };
   const inGroup = group === 'all' ? rows : rows.filter((r) => r.group === group);
   const owned = inGroup.filter((r) => r.owned).length;
-  const found = search(inGroup.filter(SHOWN[show]), query);
+  const found = search(inGroup.filter(SHOWN[show]), query).sort(SORTS[sort]);
   const full = data.list.count > 0;
   const groups = GROUPS.filter(([id]) => id === 'all' || rows.some((r) => r.group === id));
   const mark = (row) => connection.request('blueprintMark',
@@ -249,12 +263,14 @@ function Blueprints({ connection, data }) {
     <div class="bp-filters">
       ${full && html`<div class="bp-row">${SHOW.map(([id, label]) => html`<button key=${id} class="mode ${show === id ? 'on' : ''}" aria-pressed=${show === id} onClick=${() => filter({ show: id })}>${label}</button>`)}</div>`}
       <div class="bp-row">${groups.map(([id, label]) => html`<button key=${id} class="mode ${group === id ? 'on' : ''}" aria-pressed=${group === id} onClick=${() => filter({ group: id })}>${label}</button>`)}</div>
+      <div class="bp-row" role="group" aria-label="Trier">${ORDER.map(([id, label]) => html`<button key=${id} class="mode ${sort === id ? 'on' : ''}" aria-pressed=${sort === id} onClick=${() => filter({ sort: id })}>${label}</button>`)}</div>
       ${channels.length > 1 && html`<div class="bp-row">${channels.map((c) => html`<button key=${c} class="mode ${c === current ? 'on' : ''}" onClick=${() => setChannel(c)}>${c}</button>`)}</div>`}
     </div>
     <${HowTo} />
     <div class="bp-list">
       ${found.slice(0, limit).map((r) => html`
         <div class="bp-item ${r.owned ? 'owned' : ''}" key=${r.key}>
+          <${Picture} row=${r} images=${data.images ?? 0} />
           <button class="bp-main" aria-expanded=${open === r.key} disabled=${!r.needs.length && (r.owned || !r.listed)} onClick=${() => setOpen(open === r.key ? null : r.key)}>
             <b>${r.name}</b>
             <small>${[r.label, r.seconds ? duration(r.seconds) : null, r.given ? 'fourni à tous' : r.at ? `reçu ${ago(r.at / 1000)}` : r.owned ? 'coché par toi' : null, full && !r.listed && 'hors liste',
@@ -270,7 +286,7 @@ function Blueprints({ connection, data }) {
     <div class="bp-row bp-end">
       <button class="mode" onClick=${() => connection.request('blueprintScan', {}, 'Relecture des journaux du jeu')}>Relire les journaux</button>
       <button class="mode" disabled=${data.list.loading} onClick=${() => connection.request('blueprintList', {})}>Actualiser la liste</button>
-      <small class="muted">${full ? `Liste : Star Citizen Wiki, ${ago(data.list.updatedAt)}` : data.list.error ?? ''}</small>
+      <small class="muted">${full ? `Liste et images : Star Citizen Wiki, ${ago(data.list.updatedAt)}` : data.list.error ?? ''}</small>
     </div>`;
 }
 

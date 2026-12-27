@@ -13,6 +13,13 @@ const html = htm.bind(h);
 /** Newest first. `items`: icon (icons.js), title, one or two sentences. */
 export const NEWS = [
   {
+    id: 9,
+    date: '2026-12-27',
+    items: [
+      ['print', 'Tes blueprints en images', "Chaque blueprint montre son image. La liste tient sur une seule colonne et commence par les derniers reçus."],
+    ],
+  },
+  {
     id: 8,
     date: '2026-12-26',
     items: [

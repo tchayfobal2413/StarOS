@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::watch;
 
+use crate::blueprint_images::{Images, IMAGES_FILE};
 use crate::config::{channel_folders, find_game_folder};
 use crate::hub::TriggerReply;
 
@@ -427,6 +428,7 @@ pub struct Store {
     revision: AtomicU64,
     refreshing: AtomicBool,
     status: watch::Sender<Arc<str>>,
+    images: Images,
 }
 
 /// What the web app asks for.
@@ -445,7 +447,11 @@ impl Store {
         let saved = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         let list_path = path.with_file_name(LIST_FILE);
         let list = std::fs::read_to_string(&list_path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        // "demo-staros-blueprints.json" → "demo-staros-blueprints-images.json".
+        let own = path.file_name().and_then(|n| n.to_str()).unwrap_or(BLUEPRINTS_FILE).replace(BLUEPRINTS_FILE, IMAGES_FILE);
+        let images = Images::load(path.with_file_name(own));
         let store = Arc::new(Self {
+            images,
             path, list_path,
             saved: Mutex::new(saved),
             live: Mutex::default(),
@@ -521,7 +527,7 @@ impl Store {
             let channels: BTreeMap<_, _> = saved.channels.iter().map(|(c, s)| (c, &s.names)).collect();
             serde_json::json!({ "type": "blueprints", "data": {
                 "channel": live.channel, "channels": channels,
-                "folder": live.folder, "scanned": live.scanned, "left": live.left,
+                "folder": live.folder, "scanned": live.scanned, "left": live.left, "images": self.images.count(),
                 "list": { "count": list.entries.len(), "updatedAt": list.updated_at, "revision": self.revision.load(Ordering::SeqCst),
                           "loading": self.refreshing.load(Ordering::SeqCst), "error": live.error },
             } })
@@ -640,6 +646,26 @@ impl Store {
         }
     }
 
+    /// Looks for the pictures of the whole list, whatever the player owns.
+    pub async fn run_images(self: Arc<Self>) {
+        loop {
+            let names = self.list.read().unwrap().entries.iter().map(|e| e.name.clone()).collect();
+            let wait = match self.images.look(names, || self.publish()).await {
+                Ok(()) => 20,
+                Err(error) => {
+                    tracing::warn!(%error, "images des blueprints injoignables (Star Citizen Wiki)");
+                    600
+                }
+            };
+            tokio::time::sleep(Duration::from_secs(wait)).await;
+        }
+    }
+
+    /// The picture of an item of the list, served at /blueprint-image?name=….
+    pub async fn image(&self, name: &str) -> Option<Vec<u8>> {
+        self.images.get(name).await
+    }
+
     async fn refresh(&self) {
         if self.refreshing.swap(true, Ordering::SeqCst) {
             return;
@@ -729,6 +755,13 @@ impl Store {
             needs: vec![need("Fer", 0.04 * (i + 1) as f64), need("Titane", 0.02)],
             missions: None,
         });
+        // Real names, for their pictures; nothing else is said of them.
+        let real = [
+            ("ADP-mk4 Core Woodland", "Char_Armor_Torso"), ("Karna Rifle", "WeaponPersonal"), ("Defiance Helmet", "Char_Armor_Helmet"),
+            ("JS-300", "PowerPlant"), ("Arclight Pistol", "WeaponPersonal"), ("Morozov-SH Helmet Thule", "Char_Armor_Helmet"),
+            ("Gallant Rifle Battery (45 cap)", "WeaponAttachment"), ("CF-337 Panther Repeater", "WeaponGun"),
+        ].map(|(name, kind)| Entry { id: format!("demo-{name}"), name: name.into(), kind: kind.into(), ..Entry::default() });
+        let entries = entries.chain(real);
         let mission = |id: &str, title: &str, rank: Option<(&str, f64)>, gives: &[usize]| Mission {
             id: id.into(), title: title.into(), giver: Some("Essai Sécurité".into()), active: true, systems: vec!["Stanton".into(), "Pyro".into()],
             rank: rank.map(|r| r.0.into()), points: rank.map_or(0.0, |r| r.1), kind: Some("Mercenary".into()),
@@ -746,7 +779,7 @@ impl Store {
             ("demo-m3".into(), Details::default()),
         ]);
         let day = 86_400_000;
-        let names = ["Essai Helmet Arctic", "Essai Fusil", "Essai \"Nuit\" Pistol", "Essai Objet hors liste"];
+        let names = ["Karna Rifle", "ADP-mk4 Core Woodland", "Essai Helmet Arctic", "JS-300", "Defiance Helmet", "Essai Fusil", "Essai \"Nuit\" Pistol", "Essai Objet hors liste"];
         self.saved.lock().unwrap().channels = BTreeMap::from([("LIVE".into(), Channel {
             names: names.iter().enumerate().map(|(i, n)| ((*n).to_owned(), now_ms() - day * i as u64)).collect(), ..Channel::default()
         })]);

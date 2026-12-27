@@ -2200,5 +2200,10 @@
  "Crans Moteurs": "Engine steps",
  "Crans Boucliers": "Shield steps",
  "Appeler": "Call",
- "Allumer ou éteindre": "Turn on or off"
+ "Allumer ou éteindre": "Turn on or off",
+ "Plus récents": "Latest",
+ "Trier": "Sort",
+ "Liste et images : Star Citizen Wiki, {0}": "List and pictures: Star Citizen Wiki, {0}",
+ "Tes blueprints en images": "Your blueprints in pictures",
+ "Chaque blueprint montre son image. La liste tient sur une seule colonne et commence par les derniers reçus.": "Each blueprint shows its picture. The list is a single column and starts with the latest received."
 }
