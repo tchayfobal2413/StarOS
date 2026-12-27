@@ -6,7 +6,7 @@ Ce qui s'est dit et décidé dans les conversations avec Claude, pour ne pas rep
 - Le dépôt est **public** : pas d'infos personnelles, pas de clé ni de mot de passe ici.
 - Le détail des fonctions est dans le [README](../README.md), l'historique dans `git log`.
 
-Dernière mise à jour : 25/12/2026.
+Dernière mise à jour : 27/12/2026.
 
 ## Décisions en vigueur
 
@@ -16,6 +16,7 @@ Dernière mise à jour : 25/12/2026.
 | 25/12 | Structure de l'app (choix d'Alexis sur maquettes) : barre du bas à 7 entrées avec icônes, page **Carte** (NAV ne désigne plus que le mode de vol), minage et anti-AFK dans **Activités**, 8 tuiles par défaut sur Vol, toujours modifiables. Une disposition déjà personnalisée ne bouge pas. |
 | 24/12 | Une **issue par tâche**, ouverte au début et complétée à la fin (demande d'Alexis). |
 | 24/12 | Chaque passage sur `PROD` ajoute une entrée en haut de `web/news.js` : c'est la fenêtre « Nouveautés » de l'iPad. |
+| 27/12 | Voix de réponse : Léo prend Jessica, mais chacun garde le choix entre toutes les voix. Personne ne change de voix sans l'avoir demandé. |
 | 24/12 | Voix améliorée : moteur local téléchargé à la demande (sherpa-onnx, Parakeet, Supertonic). Celle de Windows reste en secours. |
 | 24/12 | `PROD` sert de branche de test tant qu'on n'est que 2 utilisateurs (voir [CLAUDE.md](../CLAUDE.md)). |
 | 24/12 | Commande vocale : c'est le micro du **PC** qui écoute, reconnaissance locale de Windows, déclenchée par « OK » ou une touche. Désactivée par défaut. |
@@ -55,6 +56,7 @@ Dernière mise à jour : 25/12/2026.
 ## En attente
 
 **À essayer en jeu**
+- [ ] Voix Jessica et Pierre (choix de Léo, 27/12) : en plus des dix voix, dites par Piper (`bridge/src/piper.rs`), un programme à part, car sherpa-onnx 2 ne sait plus transformer un texte en sons pour ces voix. Installation et phrases essayées sur un Windows de GitHub ; jamais entendues en jeu. Si leur modèle change chez sherpa-onnx, relancer le test `jessica_and_pierre`.
 - [ ] Nouvelle structure : essayée en démo seulement ; la connexion par étapes et l'ouverture du minage au poste sont à voir avec le vrai jeu.
 - [ ] Tuile *Hangar · Appeler* et « OK, appelle le hangar » (Alt gauche + N) : essayées en démo seulement.
 - [ ] Commande vocale : jamais essayée avec un vrai micro ni sous Windows. Point le plus incertain : les noms de lieux anglais prononcés à la française.
