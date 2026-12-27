@@ -150,6 +150,7 @@ pub fn router(
         .route("/mining.json", get(mining_file))
         .route("/blueprints.json", get(blueprints_file))
         .route("/blueprint-how/{id}", get(blueprint_how))
+        .route("/blueprint-image", get(blueprint_image))
         .route("/models/index.json", get(model_list))
         .route("/models/{file}", get(model_file))
         .route("/local/show", post(show))
@@ -244,6 +245,20 @@ async fn blueprints_file(State(state): State<AppState>) -> Response {
 /// The missions that give a blueprint of the list (community wiki), public too.
 async fn blueprint_how(State(state): State<AppState>, axum::extract::Path(id): axum::extract::Path<String>) -> Response {
     axum::Json(state.blueprints.how(&id).await).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct Item {
+    name: String,
+}
+
+/// The picture of what a blueprint of the list makes (community wiki), public too.
+async fn blueprint_image(State(state): State<AppState>, axum::extract::Query(item): axum::extract::Query<Item>) -> Response {
+    let picture = state.blueprints.image(&item.name).await.and_then(|b| Some((crate::blueprint_images::kind(&b)?, b)));
+    match picture {
+        Some((kind, bytes)) => ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "max-age=604800")], bytes).into_response(),
+        None => (StatusCode::NOT_FOUND, [(header::CACHE_CONTROL, "no-store")], "Not found").into_response(),
+    }
 }
 
 async fn static_file(uri: Uri, headers: axum::http::HeaderMap) -> Response {

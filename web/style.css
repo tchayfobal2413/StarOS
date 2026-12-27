@@ -1584,7 +1584,11 @@ main.floating .hx-place { max-width: calc(100% - var(--panel) - 150px); }
 .bp-filters { display: flex; flex-wrap: wrap; gap: 10px 24px; }
 .bp-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .bp-row small { margin-left: 8px; font-size: 12px; }
-.bp-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; align-items: start; }
+.bp-list { display: grid; grid-template-columns: minmax(0, 1fr); }
+.bp-pic { flex: none; width: 104px; height: 78px; margin: 8px 16px 8px 0; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.35); color: var(--muted); }
+.bp-pic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.bp-pic svg { width: 28px; height: 28px; opacity: 0.6; }
+.bp-item:not(.owned) .bp-pic img { opacity: 0.55; }
 .bp-item { display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--line); }
 .bp-main { flex: 1; min-width: 0; min-height: 60px; padding: 8px 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; text-align: left; border: 0; background: none; color: var(--muted); }
 .bp-main:disabled { opacity: 1; }
@@ -1616,7 +1620,7 @@ main.floating .hx-place { max-width: calc(100% - var(--panel) - 150px); }
 .bp-help p { margin: 0 0 14px; }
 .bp-help summary svg { width: 18px; height: 18px; color: var(--accent); }
 .bp-help ol { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; line-height: 1.45; }
-@media (max-width: 760px) { .bp-list { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .bp-pic { width: 76px; height: 64px; margin-right: 12px; } }
 
 /* The Hathor guide (hathor-wiki.js) */
 .hw { --accent: var(--amber); display: flex; flex-direction: column; background: #0b0a0a; padding: 16px 0 0 22px; }

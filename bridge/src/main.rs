@@ -10,6 +10,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod activities;
+mod blueprint_images;
 mod blueprints;
 mod catalog;
 mod config;
@@ -229,6 +230,7 @@ pub async fn start(args: &Args, config_path: PathBuf, mut config: Config, on_sho
     } else {
         tokio::spawn(blueprints.clone().run(config.game_folder.clone()));
     }
+    tokio::spawn(blueprints.clone().run_images());
     let activities = activities::Store::load(own_file(activities::ACTIVITIES_FILE));
     let online = online::Online::load(own_file(online::ONLINE_FILE), hathor.clone(), activities.clone(), catalog.clone());
     online.run();

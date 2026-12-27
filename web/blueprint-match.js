@@ -74,6 +74,12 @@ export function merge(list, names) {
   return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name, LOCALE, { numeric: true, sensitivity: 'base' }));
 }
 
+export const SORTS = {
+  /** Latest received first; then those owned since an unknown date, and those missing. */
+  recent: (a, b) => b.at - a.at || b.owned - a.owned || a.given - b.given,
+  name: () => 0,
+};
+
 /** The rows that answer a search: every word typed is in the name (or in its kind). */
 export function search(rows, query) {
   const parts = fold(query).split(/\s+/).filter(Boolean);
