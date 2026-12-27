@@ -135,6 +135,7 @@ export function VoiceSay({ connection, state: { voice } }) {
 export function BetterVoice({ connection, state: { voice } }) {
   const onPick = (n) => saver(connection, voice)({ voice: n });
   const { state, progress, error } = voice.better;
+  const { more } = voice;
   const at = voice.settings.voice;
   const ready = state === 'ready';
   return html`
@@ -149,7 +150,20 @@ export function BetterVoice({ connection, state: { voice } }) {
         <div class="voice-pick" role="radiogroup" aria-label="Voix de StarOS">
           ${Array.from({ length: voice.voices }, (_, n) => html`
             <button key=${n} class="mode ${n === at ? 'on' : ''}" role="radio" aria-checked=${n === at} onClick=${() => n !== at && onPick(n)}>Voix ${n + 1}<small>${n < 5 ? 'Féminine' : 'Masculine'}</small></button>`)}
+          ${voice.moreVoices.map((name, i) => {
+            const n = voice.voices + i;
+            // Downloaded together, the first time one of them is chosen.
+            const pick = () => (more.state === 'ready' ? n !== at && onPick(n) : connection.request('voiceMore', { voice: n }));
+            const on = n === at && more.state === 'ready';
+            return html`
+            <button key=${n} class="mode ${on ? 'on' : ''}" role="radio" aria-checked=${on} disabled=${more.state === 'downloading'} onClick=${pick}><span translate=${false}>${name}</span><small>${i ? 'Masculine' : 'Féminine'}${more.state !== 'ready' && ` · ${voice.moreSize} Mo`}</small></button>`;
+          })}
         </div>
+        ${more.state === 'downloading' && html`
+          <div class="voice-load" role="progressbar" aria-valuenow=${more.progress} aria-valuemin="0" aria-valuemax="100"><i style=${`width: ${more.progress}%`}></i></div>
+          <p class="muted small">${more.progress < 100 ? `Téléchargement : ${more.progress} %` : 'Installation, encore une minute…'}</p>`}
+        ${more.error && html`<p class="warning small">${more.error}</p>`}
+        ${more.state === 'absent' && html`<p class="muted small">Jessica et Pierre se téléchargent ensemble, une seule fois.</p>`}
         <button class="mode voice-try" onClick=${() => connection.request('voiceTry', {}, 'Écoute le PC')}>Écouter cette voix</button>`
       : html`
         ${error && html`<p class="warning small">${error}</p>`}

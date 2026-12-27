@@ -69,7 +69,7 @@ pub struct Settings {
     pub strictness: Strictness,
     /// The PC says what it understood.
     pub speak: bool,
-    /// Which of the better voice's ten voices.
+    /// Which of the better voice's voices: ten, then Jessica and Pierre.
     pub voice: u8,
 }
 
@@ -412,6 +412,19 @@ fn clear(said: &Said<Target>) -> bool {
     matches!(said, Said::Phrase(_, score, ahead) if *score >= 0.92 && *ahead >= 0.12)
 }
 
+/// What the PC says for a command: « Sortir le train » becomes « Je sors le train ». i18n: off
+fn aloud(label: &str) -> String {
+    const VERBS: [(&str, &str); 18] = [
+        ("Allumer", "J'allume"), ("Éteindre", "J'éteins"), ("Couper", "Je coupe"), ("Passer", "Je passe"), ("Sortir", "Je sors"), // i18n: off
+        ("Rentrer", "Je rentre"), ("Ouvrir", "J'ouvre"), ("Fermer", "Je ferme"), ("Verrouiller", "Je verrouille"), // i18n: off
+        ("Déverrouiller", "Je déverrouille"), ("Activer", "J'active"), ("Désactiver", "Je désactive"), ("Appeler", "J'appelle"), // i18n: off
+        ("Réinitialiser", "Je réinitialise"), ("Synchroniser", "Je synchronise"), ("Annuler", "J'annule"), ("Essuyer", "J'essuie"), // i18n: off
+        ("Arrêter", "J'arrête"), // i18n: off
+    ];
+    let known = label.split_once(' ').and_then(|(verb, rest)| VERBS.iter().find(|(v, _)| *v == verb).map(|(_, said)| format!("{said} {rest}")));
+    known.unwrap_or_else(|| label.to_owned())
+}
+
 /// Adds a phrase unless it is empty or already taken: the first one wins.
 fn add(list: &mut Vec<(String, Target)>, seen: &mut HashSet<String>, phrase: &str, target: Target) {
     let phrase = spoken(phrase);
@@ -619,6 +632,8 @@ impl Better {
 
 pub struct Voice {
     better: Mutex<Better>,
+    /// Jessica and Pierre, downloaded apart: absent, downloading or ready.
+    more: Mutex<Better>,
     path: PathBuf,
     demo: bool,
     hub: Hub,
@@ -680,8 +695,10 @@ impl Voice {
         let file = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         let engine = if demo { "demo" } else if cfg!(windows) { "off" } else { "unavailable" };
         let better = if !demo && speech::installed(&speech::folder(&path)) { "ready" } else { "absent" };
+        let more = if !demo && speech::more_installed(&speech::folder(&path)) { "ready" } else { "absent" };
         let voice = Arc::new(Self {
             better: Mutex::new(Better::new(better)),
+            more: Mutex::new(Better::new(more)),
             path, demo, hub, nav, power, catalog,
             file: Mutex::new(file),
             listening: Mutex::default(),
@@ -741,6 +758,7 @@ impl Voice {
                 "settings": file.settings, "state": state, "error": error, "commands": commands,
                 "places": places, "heard": *self.heard.lock().unwrap(),
                 "better": *self.better.lock().unwrap(), "betterSize": speech::size() / 1_000_000, "voices": speech::VOICES,
+                "more": *self.more.lock().unwrap(), "moreSize": speech::more_size() / 1_000_000, "moreVoices": speech::MORE_VOICES,
             }
         });
         let message: Arc<str> = Arc::from(message.to_string());
@@ -829,11 +847,26 @@ impl Voice {
 
     /// Downloads it, then uses it at once.
     pub fn install_better(self: &Arc<Self>) -> TriggerReply {
+        self.download(|v| &v.better, |_| {})
+    }
+
+    /// Downloads Jessica and Pierre, then takes that one.
+    pub fn install_more(self: &Arc<Self>, n: u8) -> TriggerReply {
+        if !(speech::VOICES..speech::VOICES + speech::MORE_VOICES.len() as u8).contains(&n) {
+            return TriggerReply::new("notAllowed", "Voix inconnue");
+        }
+        self.download(|v| &v.more, move |v| {
+            v.change(|f| f.settings.voice = n);
+        })
+    }
+
+    /// Downloads one of the two parts, shown as it goes; `then` runs once it is there.
+    fn download(self: &Arc<Self>, part: fn(&Self) -> &Mutex<Better>, then: impl FnOnce(&Self) + Send + 'static) -> TriggerReply {
         if !cfg!(windows) && !self.demo {
             return TriggerReply::new("notAllowed", "StarOS doit tourner sur le PC Windows du jeu.");
         }
         {
-            let mut better = self.better.lock().unwrap();
+            let mut better = part(self).lock().unwrap();
             if better.state == "downloading" || better.state == "ready" {
                 return TriggerReply::new("ok", "");
             }
@@ -842,25 +875,35 @@ impl Voice {
         self.publish();
         let voice = self.clone();
         tokio::spawn(async move {
+            let set = |better: Better| {
+                *part(&voice).lock().unwrap() = better;
+                voice.publish();
+            };
             let progress = |percent: u8| {
-                if voice.better.lock().unwrap().progress != percent {
-                    voice.set_better(Better { progress: percent, ..Better::new("downloading") });
+                if part(&voice).lock().unwrap().progress != percent {
+                    set(Better { progress: percent, ..Better::new("downloading") });
                 }
             };
+            let more = std::ptr::eq(part(&voice), &voice.more);
             let done = if voice.demo {
                 for percent in 0..=100 {
                     progress(percent); // nothing to download in the demo: only shown
                     tokio::time::sleep(std::time::Duration::from_millis(30)).await;
                 }
                 Ok(())
+            } else if more {
+                speech::install_more(&voice.better_dir(), |bytes| progress((bytes * 100 / speech::more_size()) as u8)).await
             } else {
                 speech::install(&voice.better_dir(), |bytes| progress((bytes * 100 / speech::size()) as u8)).await
             };
             match done {
-                Ok(()) => voice.set_better(Better::new("ready")),
+                Ok(()) => {
+                    set(Better::new("ready"));
+                    then(&voice);
+                }
                 Err(error) => {
                     tracing::warn!(%error, "voix améliorée");
-                    voice.set_better(Better { error: Some(format!("Téléchargement interrompu : {error}")), ..Better::new("absent") });
+                    set(Better { error: Some(format!("Téléchargement interrompu : {error}")), ..Better::new("absent") });
                 }
             }
         });
@@ -873,7 +916,7 @@ impl Voice {
             return TriggerReply::new("notAllowed", "Active d'abord la commande vocale");
         }
         if !self.demo {
-            self.to_say.lock().unwrap().push("Train sorti. Route vers Everus Harbor.".into()); // i18n: off
+            self.to_say.lock().unwrap().push("Je sors le train. Route vers Everus Harbor.".into()); // i18n: off
         }
         TriggerReply::new("ok", "")
     }
@@ -978,7 +1021,7 @@ impl Voice {
             }
         };
         tracing::info!(phrase = %heard.text, confidence = heard.confidence, "commande vocale");
-        self.say(heard.label.as_deref().unwrap_or_default());
+        self.say(&aloud(heard.label.as_deref().unwrap_or_default()));
         self.show(heard.clone());
         let reply = self.act(&target).await;
         heard.outcome = if reply.outcome == "ok" { "ok" } else { "failed" };
@@ -1490,6 +1533,17 @@ mod tests {
             }
         }
         assert_eq!(COMMANDS.iter().map(|c| c.id).collect::<HashSet<_>>().len(), COMMANDS.len());
+    }
+
+    #[test]
+    fn says_what_it_does() {
+        assert_eq!(aloud("Sortir le train"), "Je sors le train");
+        assert_eq!(aloud("Route vers Everus Harbor"), "Route vers Everus Harbor");
+        // Every label that begins with a verb is known.
+        for c in &COMMANDS {
+            let first = c.label.split(' ').next().unwrap();
+            assert!(!(first.ends_with("er") || first.ends_with("ir") || first.ends_with("dre")) || aloud(c.label) != c.label, "{}", c.label);
+        }
     }
 
     #[test]

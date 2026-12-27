@@ -47,7 +47,7 @@
 //!   {"type":"miningMarket","id":n,"data":Market|null,"error":string|null} (UEX prices, see mining.rs).
 //! Voice commands (see voice.rs): {"type":"voiceSettings","id":n,"settings":{...}},
 //!   {"type":"voicePhrases","id":n,"command":"gearDown","phrases":["…"]|null}, {"type":"voiceSay","id":n,"text":"…"} (demo),
-//!   {"type":"voiceInstall","id":n} (downloads the better voice), {"type":"voiceTry","id":n};
+//!   {"type":"voiceInstall","id":n} (downloads the better voice), {"type":"voiceMore","id":n,"voice":10} (Jessica and Pierre, then takes that one), {"type":"voiceTry","id":n};
 //!   each answered by a result. State, phrases and last phrase heard come as {"type":"voice","data":{...}}.
 //! Mining status (seat, readings read on screen, table) comes as {"type":"mining","data":...}; the
 //! signature table itself is at /mining.json.
@@ -510,6 +510,7 @@ async fn client(
                                     VoiceIn::VoicePhrases { id, command, phrases } => (id, voice.save_phrases(&command, phrases)),
                                     VoiceIn::VoiceSay { id, text } => (id, voice.simulate(&text).await),
                                     VoiceIn::VoiceInstall { id } => (id, voice.install_better()),
+                                    VoiceIn::VoiceMore { id, voice: n } => (id, voice.install_more(n)),
                                     VoiceIn::VoiceTry { id } => (id, voice.try_voice()),
                                 }).await;
                             });
@@ -604,6 +605,8 @@ enum VoiceIn {
     VoiceSay { id: u64, text: String },
     /// Downloads the better voice (speech.rs).
     VoiceInstall { id: u64 },
+    /// Downloads Jessica and Pierre, then takes this one.
+    VoiceMore { id: u64, voice: u8 },
     /// Says a sentence with the voice chosen.
     VoiceTry { id: u64 },
 }

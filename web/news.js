@@ -13,6 +13,13 @@ const html = htm.bind(h);
 /** Newest first. `items`: icon (icons.js), title, one or two sentences. */
 export const NEWS = [
   {
+    id: 11,
+    date: '2026-12-27',
+    items: [
+      ['mic', 'Deux voix de plus', "Jessica et Pierre rejoignent les dix voix de StarOS, dans Réglages › Touches et voix › Voix améliorée. Les réponses sont aussi plus naturelles : « Je sors le train »."],
+    ],
+  },
+  {
     id: 10,
     date: '2026-12-27',
     items: [

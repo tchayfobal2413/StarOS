@@ -34,10 +34,15 @@ libloading = "0.9"
 sha2 = "0.10"
 tar = { version = "0.4", default-features = false }
 
+# Piper (src/piper.rs) comes as a .zip for Windows, as a .tar.gz elsewhere.
+[target.'cfg(not(windows))'.dependencies]
+flate2 = "1"
+
 # Windows desktop app: tray icon, status window (WebView2), start with Windows.
 [target.'cfg(windows)'.dependencies]
 # The microphone, for src/speech.rs.
 cpal = "0.18"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 tao = "0.38"
 wry = "0.58"
 tray-icon = "0.28"

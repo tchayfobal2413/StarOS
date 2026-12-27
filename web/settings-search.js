@@ -34,7 +34,7 @@ const INDEX = [
   ['keys', null, [['Commande vocale', 'micro, parler, écouter, activer'], ['Touches utilisées par StarOS', 'clavier, accorder']]],
   ['keys', 'trigger', [["Mot d'appel", 'voix, micro, OK'], ['Touche à maintenir', 'voix, micro, parler']]],
   ['keys', 'say', [['Ce que tu peux dire', 'voix, phrases, commandes', 'Phrases'], ['Naviguer', 'voix, phrases, destination']]],
-  ['keys', 'better', [['Voix améliorée', 'reconnaissance, télécharger, installer, féminine, masculine']]],
+  ['keys', 'better', [['Voix améliorée', 'reconnaissance, télécharger, installer, féminine, masculine, Jessica, Pierre']]],
   ['keys', 'more', [['Exigence', 'voix, micro, stricte, souple'], ['Le PC répond à voix haute', 'voix, son']]],
   ['keys', 'used', [
     ['Star Map / mobiGlas', 'touche, clavier'], ["Tracer l'itinéraire", 'touche, clavier, route'], ['Réinitialiser la vue', 'touche, caméra'],

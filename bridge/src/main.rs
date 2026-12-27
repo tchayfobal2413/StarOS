@@ -29,6 +29,7 @@ mod model;
 mod nav;
 mod ocr;
 mod online;
+mod piper;
 mod places;
 mod power;
 mod report;

@@ -6,7 +6,7 @@
 //! - Recognition: Parakeet TDT 0.6b v3 (NVIDIA, CC BY 4.0). It writes free French; `sounds` then finds
 //!   the phrase meant.
 //! - Silence between phrases: Silero VAD (MIT).
-//! - Voice: Supertonic 3 (Supertone Inc.), ten voices.
+//! - Voice: Supertonic 3 (Supertone Inc.), ten voices. Two more on demand, Jessica and Pierre (piper.rs).
 #![cfg_attr(not(windows), allow(dead_code))] // the microphone is Windows only
 
 use std::{
@@ -20,6 +20,7 @@ use std::{
 use sha2::{Digest, Sha256};
 
 use crate::{
+    piper::{self, Piper},
     sherpa::{empty, GenerationConfig, Handle, Library, RecognizerConfig, TtsConfig, VadConfig},
     voice::{Listening, Voice},
 };
@@ -27,6 +28,8 @@ use crate::{
 /// What the engine works with.
 pub const RATE: u32 = 16_000;
 pub const VOICES: u8 = 10;
+/// The voices after those ten, said by Piper: their number there is their place here.
+pub const MORE_VOICES: [&str; 2] = ["Jessica", "Pierre"];
 
 // MARK: - The files
 
@@ -85,9 +88,46 @@ const PACKAGES: [Package; 4] = [
     },
 ];
 
-/// What is left to download, in bytes.
+#[cfg(windows)]
+const PIPER: Package = Package {
+    folder: piper::PROGRAM,
+    url: "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip",
+    size: 22_477_236,
+    sha256: "f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea",
+    files: &[],
+};
+#[cfg(not(windows))]
+const PIPER: Package = Package {
+    folder: piper::PROGRAM,
+    url: "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz",
+    size: 26_460_462,
+    sha256: "a50cb45f355b7af1f6d758c1b360717877ba0a398cc8cbe6d2a7a3a26e225992",
+    files: &[],
+};
+/// Jessica and Pierre.
+const MORE: [Package; 2] = [
+    PIPER,
+    Package {
+        folder: piper::MODEL,
+        url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-upmc-medium.tar.bz2",
+        size: 80_422_639,
+        sha256: "e9830a331a16f6cc5ef3116a287065e015d3495c3f56b974889a266da7f89a7f",
+        files: &[piper::MODEL_FILE, "fr_FR-upmc-medium.onnx.json", "MODEL_CARD"],
+    },
+];
+
+/// What there is to download, in bytes.
 pub fn size() -> u64 {
-    PACKAGES.iter().map(|p| p.size).sum()
+    total(&PACKAGES)
+}
+
+/// The same for Jessica and Pierre.
+pub fn more_size() -> u64 {
+    total(&MORE)
+}
+
+fn total(packages: &[Package]) -> u64 {
+    packages.iter().map(|p| p.size).sum()
 }
 
 /// Where the files go: beside the settings, or in ProgramData when that path has accents (the
@@ -104,28 +144,50 @@ pub fn installed(dir: &Path) -> bool {
     dir.join("complet").is_file()
 }
 
+/// Whether Jessica and Pierre are there. Each folder takes its name once complete.
+pub fn more_installed(dir: &Path) -> bool {
+    MORE.iter().all(|p| dir.join(p.folder).is_dir())
+}
+
 /// Downloads, checks and unpacks everything into `dir`; `progress` gets the bytes received.
 pub async fn install(dir: &Path, progress: impl Fn(u64)) -> anyhow::Result<()> {
+    fetch_all(dir, &PACKAGES, progress).await?;
+    tokio::fs::write(dir.join("complet"), "sherpa-onnx 2.0.4\n").await?;
+    Ok(())
+}
+
+/// The same for Jessica and Pierre.
+pub async fn install_more(dir: &Path, progress: impl Fn(u64)) -> anyhow::Result<()> {
+    fetch_all(dir, &MORE, progress).await
+}
+
+async fn fetch_all(dir: &Path, packages: &'static [Package], progress: impl Fn(u64)) -> anyhow::Result<()> {
     use anyhow::Context;
     let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(60)).build()?;
     tokio::fs::create_dir_all(dir).await.with_context(|| format!("Impossible de créer {}", dir.display()))?;
     let mut before = 0;
-    for p in &PACKAGES {
+    for p in packages {
         let target = dir.join(p.folder);
         // Kept from an earlier try that stopped after it.
         if !target.is_dir() {
             let part = dir.join(format!("{}.part", p.folder));
             fetch(&client, p, &part, |n| progress(before + n)).await?;
             let (unpacked, to) = (dir.join(format!("{}.tmp", p.folder)), target.clone());
-            let files = p.files;
+            let (files, folder) = (p.files, p.folder);
             tokio::task::spawn_blocking(move || {
                 let _ = std::fs::remove_dir_all(&unpacked);
                 std::fs::create_dir_all(&unpacked)?;
-                if files.is_empty() {
+                if folder == piper::PROGRAM {
+                    unpack_program(&part, &unpacked)?;
+                    std::fs::remove_file(&part)?;
+                } else if files.is_empty() {
                     std::fs::rename(&part, unpacked.join("silero_vad.onnx"))?;
                 } else {
                     unpack(&part, files, &unpacked)?;
                     std::fs::remove_file(&part)?;
+                }
+                if folder == piper::MODEL {
+                    piper::adapt(&unpacked.join(piper::MODEL_FILE))?;
                 }
                 std::fs::rename(&unpacked, &to)
             })
@@ -135,7 +197,6 @@ pub async fn install(dir: &Path, progress: impl Fn(u64)) -> anyhow::Result<()> {
         before += p.size;
         progress(before);
     }
-    tokio::fs::write(dir.join("complet"), "sherpa-onnx 2.0.4\n").await?;
     Ok(())
 }
 
@@ -178,6 +239,15 @@ fn unpack(archive: &Path, files: &[&str], to: &Path) -> std::io::Result<()> {
     if left.is_empty() { Ok(()) } else { Err(std::io::Error::other(format!("absent de l'archive : {}", left.join(", ")))) }
 }
 
+/// Takes everything out of Piper's archive.
+fn unpack_program(archive: &Path, to: &Path) -> std::io::Result<()> {
+    let file = std::io::BufReader::new(std::fs::File::open(archive)?);
+    #[cfg(windows)]
+    return zip::ZipArchive::new(file).and_then(|mut z| z.extract(to)).map_err(std::io::Error::other);
+    #[cfg(not(windows))]
+    tar::Archive::new(flate2::read::GzDecoder::new(file)).unpack(to)
+}
+
 // MARK: - The engine
 
 /// Texts lent to the engine while it loads.
@@ -202,6 +272,8 @@ pub struct Engine {
     vad: Handle,
     /// Loaded at the first thing to say.
     tts: Handle,
+    /// Running while Jessica or Pierre is chosen.
+    piper: Option<Piper>,
     dir: PathBuf,
     /// What was already said, ready to play again.
     said: HashMap<(String, u8), Arc<[u8]>>,
@@ -258,7 +330,7 @@ impl Engine {
                 (library.recognizer_free)(recognizer);
                 return Err("Moteur vocal : l'écoute ne se charge pas".into());
             }
-            Ok(Self { library, recognizer, vad, tts: std::ptr::null(), dir: dir.to_owned(), said: HashMap::new(), waiting: Vec::new(), past: Vec::new(), past_at: 0 })
+            Ok(Self { library, recognizer, vad, tts: std::ptr::null(), piper: None, dir: dir.to_owned(), said: HashMap::new(), waiting: Vec::new(), past: Vec::new(), past_at: 0 })
         }
     }
 
@@ -330,11 +402,35 @@ impl Engine {
         }
     }
 
+    /// Has the voice chosen ready: Piper runs only for its own voices.
+    pub fn prepare(&mut self, voice: u8) {
+        if voice < VOICES {
+            self.piper = None;
+        } else if self.piper.is_none() && more_installed(&self.dir) {
+            match Piper::start(&self.dir) {
+                Ok(piper) => self.piper = Some(piper),
+                Err(error) => tracing::warn!(%error, "voix améliorée"),
+            }
+        }
+    }
+
     /// Says a text with one of the voices: a WAV file, in memory.
     pub fn say(&mut self, text: &str, voice: u8) -> Result<Arc<[u8]>, String> {
         let key = (text.to_owned(), voice);
         if let Some(wav) = self.said.get(&key) {
             return Ok(wav.clone());
+        }
+        if voice >= VOICES {
+            self.prepare(voice);
+            match self.piper.as_mut().ok_or("Piper absent".to_owned()).and_then(|p| p.say(text, voice - VOICES)) {
+                Ok((sound, rate)) => return Ok(self.keep(key, wav(&sound, rate).into())),
+                Err(error) => {
+                    // Started again next time; another woman's or man's voice says it meanwhile.
+                    tracing::warn!(%error, "voix améliorée");
+                    self.piper = None;
+                    return self.say(text, if voice == VOICES { 0 } else { VOICES / 2 });
+                }
+            }
         }
         // SAFETY: as in `load`; the sound is copied before it is freed.
         let wav = unsafe {
@@ -373,11 +469,15 @@ impl Engine {
             (self.library.audio_free)(audio);
             wav
         };
+        Ok(self.keep(key, wav))
+    }
+
+    fn keep(&mut self, key: (String, u8), wav: Arc<[u8]>) -> Arc<[u8]> {
         if self.said.len() >= 100 {
             self.said.clear();
         }
         self.said.insert(key, wav.clone());
-        Ok(wav)
+        wav
     }
 }
 
@@ -560,6 +660,7 @@ pub fn run(voice: &Arc<Voice>, runtime: &tokio::runtime::Handle) {
     let mut engine: Option<Engine> = None;
     let mut mic: Option<Microphone> = None;
     let mut playing = None;
+    let mut speaker = None;
     let (mut retry_at, mut last_sound) = (Instant::now(), Instant::now());
     let (mut key_seen, mut called): (Option<Instant>, Option<Instant>) = (None, None);
     loop {
@@ -567,6 +668,7 @@ pub fn run(voice: &Arc<Voice>, runtime: &tokio::runtime::Handle) {
         if !voice.better() || wanted.vocab.is_none() {
             if engine.take().is_some() {
                 mic = None;
+                speaker = None;
                 voice.set_engine("off", None);
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -585,8 +687,12 @@ pub fn run(voice: &Arc<Voice>, runtime: &tokio::runtime::Handle) {
             retry_at = Instant::now();
         }
         let e = engine.as_mut().expect("just loaded");
+        let chosen = voice.speaker();
+        if speaker.replace(chosen) != Some(chosen) {
+            e.prepare(chosen); // loads while nothing is asked yet
+        }
         for text in voice.take_said() {
-            match e.say(&text, voice.speaker()) {
+            match e.say(&text, chosen) {
                 Ok(wav) => play(&mut playing, wav),
                 Err(error) => tracing::warn!(%error, "voix améliorée"),
             }
@@ -660,6 +766,28 @@ mod tests {
                 assert!((out.len() as i32 - 16_000).abs() < 30, "{}", out.len());
                 let level = (out[500..].iter().map(|s| s * s).sum::<f32>() / (out.len() - 500) as f32).sqrt();
                 assert!(if kept { (level - 0.707).abs() < 0.05 } else { level < 0.05 }, "{note} Hz : {level}");
+            }
+        }
+    }
+
+    /// Jessica and Pierre, installed from GitHub, say texts they were never prepared for.
+    #[tokio::test]
+    #[ignore = "downloads 100 MB"]
+    async fn jessica_and_pierre() {
+        let dir = PathBuf::from(std::env::var("STAROS_SPEECH").unwrap());
+        if !more_installed(&dir) {
+            install_more(&dir, |_| {}).await.unwrap();
+        }
+        assert!(more_installed(&dir));
+        let mut piper = Piper::start(&dir).unwrap();
+        for (text, speaker) in [("Demande envoyée à la tour", 0), ("Énergie aux armes. Route vers Pyro, puis Ruin Station.", 1), ("Je sors le train", 0)] {
+            let start = Instant::now();
+            let (sound, rate) = piper.say(text, speaker).unwrap();
+            let lasts = sound.len() as f32 / rate as f32;
+            println!("{text} ({}) : {lasts:.1} s, dit en {:.2?}", MORE_VOICES[usize::from(speaker)], start.elapsed());
+            assert!((0.5..8.0).contains(&lasts) && sound.iter().any(|s| s.abs() > 0.1));
+            if let Ok(to) = std::env::var("STAROS_WAV") {
+                std::fs::write(Path::new(&to).join(format!("{speaker}-{}.wav", text.len())), wav(&sound, rate)).unwrap();
             }
         }
     }
