@@ -15,6 +15,7 @@ import { forgetPlace } from './discover.js';
 import { cancelMeet, meetNode, proposeMeet } from './meet.js';
 import { hideMe, iAmAt, mateText, matesOnMap } from './whereabouts.js';
 import { onward, useOnward } from './onward.js';
+import { QuantumBanner } from './quantum.js';
 import { openMap, viewFor } from './starmap.js';
 import { lookOf } from './worlds.js';
 
@@ -145,6 +146,8 @@ export function StarMapView({ state, connection }) {
   const then = catalog?.byId.get(next?.to) ?? null; // the place beyond the jump point
   // A route sent from here, or one the game reports: it can be cancelled until the jump.
   const routed = quantum?.state !== 'traveling' && (trip ? trip.phase !== 'traveling' : !!(destination || nav?.route));
+  // The jump under way, with the time left. A route only plotted has its own note.
+  const jump = quantum?.state === 'traveling' || (quantum?.state === 'aligning' && trip?.phase === 'aligning') ? quantum : null;
   const cancel = () => (wizard.missing || !nav.calibrated.cancel ? wizard.show() : cancelRoute(connection));
   // In a group, a place can be where everyone meets.
   const group = state.online?.connected ? state.online.group : null;
@@ -186,7 +189,12 @@ export function StarMapView({ state, connection }) {
           <div class="sm-notes">
             ${nav?.running && html`<p class="sm-note running">Macro en cours : ne touche ni la souris ni le clavier du PC.</p>`}
             ${nav?.driver === 'unavailable' && html`<p class="sm-note">Tracer une route demande que StarOS tourne sur le PC Windows du jeu.</p>`}
-            ${trip ? html`
+            ${jump ? html`
+              <button class="sm-jump" disabled=${watching || !trip} onClick=${() => focus.trip(trip.view)}>
+                <${QuantumBanner} quantum=${jump} />
+                ${trip && !watching && html`<small>Voir le trajet ›</small>`}
+              </button>`
+              : trip ? html`
               <div class="sm-note dest">
                 <button disabled=${watching} onClick=${() => focus.trip(trip.view)}>
                   ${PHASES[trip.phase]} <b>${catalog?.byId.get(trip.to)?.name}</b>${!watching && ' · Voir le trajet ›'}
