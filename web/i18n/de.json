@@ -2211,5 +2211,8 @@
  "Crans Moteurs": "Triebwerksstufen",
  "Crans Boucliers": "Schildstufen",
  "Appeler": "Rufen",
- "Allumer ou éteindre": "Ein- oder ausschalten"
+ "Allumer ou éteindre": "Ein- oder ausschalten",
+ "Le temps de saut sur la carte": "Sprungzeit auf der Karte",
+ "Pendant un saut quantique, la carte affiche le temps et la distance qu'il reste, comme sur la page Vol.": "Während eines Quantensprungs zeigt die Karte die verbleibende Zeit und Strecke, wie auf der Flugseite.",
+ "Voir le trajet ›": "Strecke ansehen ›"
 }

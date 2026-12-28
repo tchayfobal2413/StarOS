@@ -2211,5 +2211,8 @@
  "Crans Moteurs": "引擎格数",
  "Crans Boucliers": "护盾格数",
  "Appeler": "呼叫",
- "Allumer ou éteindre": "打开或关闭"
+ "Allumer ou éteindre": "打开或关闭",
+ "Le temps de saut sur la carte": "地图显示跃迁时间",
+ "Pendant un saut quantique, la carte affiche le temps et la distance qu'il reste, comme sur la page Vol.": "量子跃迁期间，地图会显示剩余时间和距离，与飞行页面相同。",
+ "Voir le trajet ›": "查看行程 ›"
 }

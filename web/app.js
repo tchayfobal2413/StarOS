@@ -19,6 +19,7 @@ import { Onward } from './onward.js';
 import { StarMapView } from './mapview.js';
 import { useCatalog } from './explorer.js';
 import { autoNav, useTripTracking } from './trip.js';
+import { QuantumBanner } from './quantum.js';
 import { CombatAlert, useCombat } from './combat.js';
 import { ServerChip, useServerHealth } from './server-health.js';
 import { Recover } from './recover.js';
@@ -514,17 +515,6 @@ function FuelAlerts({ vehicle: v }) {
         </button>`)}
     </div>`;
 }
-
-function QuantumBanner({ quantum: q }) {
-  return html`
-    <div class="quantum">
-      <div><b>${q.state === 'traveling' ? 'SAUT QUANTIQUE' : 'ALIGNEMENT QUANTIQUE'}</b>${q.destination && ` → ${q.destination}`}</div>
-      ${q.state === 'traveling'
-        ? html`<div class="eta">${q.etaSeconds != null && html`<b>${F.duration(q.etaSeconds)}</b>`} ${q.remainingDistance != null && F.distance(q.remainingDistance)}</div>`
-        : html`<progress value=${q.calibration} max="1"></progress>`}
-    </div>`;
-}
-
 
 // MARK: - Building blocks
 

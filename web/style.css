@@ -635,6 +635,10 @@ div.sm-note { padding: 0; display: flex; pointer-events: auto; }
 .sm-mark.k-ship .lbl { transform: translateX(calc(-100% - 28px)); }
 .sm-note button:disabled { opacity: 1; }
 .sm-mark.k-ship .lbl b { color: #d9c2ff; font-weight: 700; }
+.sm-jump { pointer-events: auto; display: flex; flex-direction: column; padding: 0; border: 0; background: none; color: #e0d2ff; font-size: 14px; text-align: left; }
+.sm-jump:disabled { opacity: 1; }
+.sm-jump .quantum { margin: 0; align-self: stretch; background: rgba(20, 10, 40, 0.84); }
+.sm-jump small { padding: 6px 14px; color: var(--purple); background: rgba(5, 11, 20, 0.84); }
 .sm-note.setup { pointer-events: auto; min-height: 44px; border-left-color: var(--accent); }
 .sm-note.cancel { pointer-events: auto; min-height: 44px; color: var(--red); border-left-color: var(--red); }
 .sm-note.cancel:disabled { opacity: 0.45; }

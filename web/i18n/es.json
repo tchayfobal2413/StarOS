@@ -2211,5 +2211,8 @@
  "Crans Moteurs": "Niveles de motores",
  "Crans Boucliers": "Niveles de escudos",
  "Appeler": "Llamar",
- "Allumer ou éteindre": "Encender o apagar"
+ "Allumer ou éteindre": "Encender o apagar",
+ "Le temps de saut sur la carte": "El tiempo de salto en el mapa",
+ "Pendant un saut quantique, la carte affiche le temps et la distance qu'il reste, comme sur la page Vol.": "Durante un salto cuántico, el mapa muestra el tiempo y la distancia que quedan, como en la página Vuelo.",
+ "Voir le trajet ›": "Ver el trayecto ›"
 }

@@ -2211,5 +2211,8 @@
  "Crans Moteurs": "Engine steps",
  "Crans Boucliers": "Shield steps",
  "Appeler": "Call",
- "Allumer ou éteindre": "Turn on or off"
+ "Allumer ou éteindre": "Turn on or off",
+ "Le temps de saut sur la carte": "Jump time on the map",
+ "Pendant un saut quantique, la carte affiche le temps et la distance qu'il reste, comme sur la page Vol.": "During a quantum jump, the map shows the time and distance left, as on the Flight page.",
+ "Voir le trajet ›": "See the trip ›"
 }

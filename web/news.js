@@ -13,6 +13,13 @@ const html = htm.bind(h);
 /** Newest first. `items`: icon (icons.js), title, one or two sentences. */
 export const NEWS = [
   {
+    id: 12,
+    date: '2026-12-28',
+    items: [
+      ['nav', 'Le temps de saut sur la carte', "Pendant un saut quantique, la carte affiche le temps et la distance qu'il reste, comme sur la page Vol."],
+    ],
+  },
+  {
     id: 11,
     date: '2026-12-27',
     items: [
